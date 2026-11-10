@@ -1,0 +1,87 @@
+# Testing strategy
+
+Version 0 (Stage 0). No tests exist yet; the first are written in Stage 1.
+
+## 1. Principles
+
+- Tests are the evidence that the code works. A stage report quotes the exact command and the actual pass, fail and skip counts. If tests were not run, it says **NOT RUN**.
+- A test that cannot run in a given place is skipped **with a printed reason**, and the skip is counted and reported. Nothing is skipped silently.
+- Accuracy claims come only from backtests, never from unit tests.
+- No test touches the network. Tests that need real data use small recorded responses stored under `tests/fixtures/real/` (provenance kept) or the labelled synthetic dataset.
+
+## 2. Where tests run
+
+| Place | Python | Has | Lacks | What it can prove |
+|---|---|---|---|---|
+| The assistant's workspace | 3.13.18, Linux | numpy, pandas, scipy, matplotlib, openpyxl, PyYAML, pytest | pyarrow, fastf1, internet from code | Logic, determinism, engine behaviour, statistics |
+| Your computer | 3.15 (or 3.14), Windows 11 | Everything installed | – | All of the above, plus Parquet, Windows multiprocessing, real downloads, run times on your hardware |
+
+Until the working protocol is settled (P-002), every stage report gives both: what the assistant ran, and the one command for you to run.
+
+```powershell
+cd C:\Users\jacob\PycharmProjects\F1RaceSimulator
+uv run pytest -q
+```
+
+## 3. Kinds of test
+
+| Kind | Purpose | Marker |
+|---|---|---|
+| Unit | One function, one rule | – |
+| Integration | Components together: data → parameters → engine → storage → report | `integration` |
+| Data validation | Bad files are rejected with row-level errors; missing is never zero | – |
+| Simulation behaviour | The engine does what racing logic says it should | – |
+| Regression | A stored result hash for a fixed seed | `regression` |
+| Performance | A time budget for a fixed workload | `performance` |
+| Needs Parquet | Anything reading or writing Parquet | `needs_pyarrow` (skipped with a reason where pyarrow is absent) |
+| Windows only | Spawned worker processes on Windows, console encoding, paths | `windows` |
+
+## 4. Tests the brief requires
+
+| Requirement (brief, Section 16) | Test | Stage |
+|---|---|---|
+| Same configuration and seed give identical results, for any worker count | Run the demo experiment with 1, 2 and 4 workers; all result hashes equal | 1 |
+| A single race reproduces from its manifest | Store an experiment; `reproduce_race(manifest, i)` equals the stored race for several `i` | 1 |
+| Invalid datasets are rejected or flagged | A file per defect (wrong type, out of range, duplicate key, bad time zone, missing required column); each yields a `ValidationError` naming row and column | 2 |
+| Missing data is never treated as zero | A missing lap time stays missing through import, storage and estimation; an estimator given a missing input raises instead of returning a number | 1, 2, 4 |
+| Tyre age updates and resets | Age rises by one each lap; resets at a stop and at a red-flag tyre change; never resets otherwise | 1 |
+| Fuel and energy constraints | Fuel never rises; state of charge stays in its window; Recharge per lap never exceeds the limit, in every lap of 200 simulated races | 4, 5 |
+| A pit stop changes race time by the expected amount | Same seed with and without one stop in clean air: the difference equals lane loss + stationary time + tyre effects, to a tight tolerance | 1 |
+| Safety cars compress the field | Same seed with and without a forced Safety Car: the spread of gaps at the restart is smaller | 5 |
+| Classifications are internally consistent | The ten integrity checks in `CONTRACTS.md` 5.3 pass for every simulated race in the suite | 1 |
+| Optimisation is reproducible | Two runs with the same seed give the same ranking and the same final statistics | 6 |
+| Backtests cannot read race data | With `as_of` at the race start, asking for race laps, stints, pit stops, results or telemetry raises `LeakageError` | 2 |
+
+## 5. Further tests by area
+
+**Leakage (run in the normal suite, every time).** Every table type is requested for a session after `as_of` and must raise. A scan fails the build if any module other than `data.asof` reads processed data files. A backtest run is traced and the latest `available_from` it touched must not exceed `as_of`.
+
+**Purity of the engine.** An import scan of `f1sim/engine` fails on file, network or data-layer imports. A scan for known regulation numbers in engine source fails if any is hard-coded.
+
+**Regulations.** One version in force for each date in the season; overlapping or missing date ranges fail; the points table sums as expected; an event override replaces only its own parameter.
+
+**Grid.** The computed grid for the 2026 São Paulo Grand Prix equals the FIA Final Starting Grid in all 22 positions (recorded real data). Further cases: two penalised drivers landing on the same slot; a pit-lane start; an unclassified driver allowed to race.
+
+**Provenance.** Every parameter in a resolved set has a status, a source and a layer. A report built from synthetic inputs contains the banner **SYNTHETIC DATA — NOT REAL F1 RESULTS**. Overriding a value changes the content hash.
+
+**Random streams.** Changing one car's strategy leaves every other car's lap-noise, reliability and pit draws unchanged. Adding a purpose does not change existing streams.
+
+**Statistics.** Interval functions are checked against known cases. The paired-comparison function recovers a planted difference and reports a variance-reduction ratio above 1 when outcomes are correlated.
+
+**Estimation.** Each estimator is run on data generated from known parameters and must recover them within its stated uncertainty. Shrinkage: a group with few observations is pulled toward the pooled value more than a group with many.
+
+## 6. Regression hashes across machines
+
+Random numbers from NumPy are identical on Linux and Windows for the same version. Functions such as `exp` can differ in the last decimal place between builds, and a difference that small can flip one overtaking decision.
+
+So the stored hash is tagged with the platform that produced it (operating system, Python and NumPy versions). The reference platform is your Windows machine. On any other platform the regression test compares summary statistics within a tolerance and reports that it did so. A hash is replaced only on purpose, with the reason logged in `DECISIONS.md`.
+
+## 7. Performance
+
+A fixed workload (the demo event, 1,000 simulations) has a time budget set from the first measurement on your laptop plus a margin. The stage report gives the run time at every stage. Profiling comes before any optimisation.
+
+## 8. Not covered by automated tests
+
+- Whether live services still respond as recorded. A separate, manual `f1sim data status --check-live` command covers that.
+- Whether a regulation value in a file matches the FIA PDF. That is a human check, tracked in `REGULATIONS.md` section 7.
+- Predictive accuracy. That is the validation harness and `MODEL_PERFORMANCE.md`.

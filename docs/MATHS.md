@@ -1,0 +1,388 @@
+# Maths specification
+
+Version 0 (Stage 0). This is the plan for the models, how each is estimated, and what was considered and set aside. Nothing is fitted yet, so this file contains **no parameter values**. Thresholds mentioned are settings to be fixed in `DECISIONS.md` when the code is written, and tuned only on races outside the holdout.
+
+Three rules run through it:
+
+1. Start simple. A more complex model replaces a simpler one only if it lowers out-of-sample error in backtests.
+2. Say what the data can and cannot separate.
+3. Every estimate carries an uncertainty and a sample size, and every simulation draws from that uncertainty.
+
+Notation: `i` car, `d` driver, `g` team, `l` lap, `s` segment, `c` compound. Times in seconds.
+
+---
+
+## 1. Lap-time model
+
+### 1.1 Structure
+
+The lap time is the sum of its segment times, and each segment time is a sum of named terms:
+
+```
+T(i,l)   = sum over segments s of  tau(i,l,s)
+
+tau(i,l,s) = ref(s)                              reference time for the segment
+           + ref(s) * car(g, type(s))            car effect, by segment type
+           + w(s) * [ drv(d)                     driver pace
+                    + comp(c)                    compound offset
+                    + deg(c, age, conditions)    tyre degradation and warm-up
+                    + fuel_effect * mass(l)      fuel mass
+                    + evo(l)                     track evolution
+                    + wet(c, wetness(l)) ]       weather
+           + energy(i,l,s)                       energy mode and Overtake, on straights
+           + traffic(i,l,s)                      time lost behind another car
+           + w(s) * noise(d,l)                   lap-to-lap variation
+```
+
+- `ref(s)` is the segment time of a reference car in clean air on a reference tyre. Summed over the lap it is the brief's `circuit_base`.
+- `type(s)` is one of straight, braking, corner, traction. `car(g, type)` is a fraction: a car that is 0.3% slower in corners has `car(g, corner) = 0.003`. Writing it as a fraction is what lets car pace carry from one circuit to another: a car's lap-level offset at any circuit is `sum over types of car(g,type) × reference time spent in that type`.
+- `w(s) = ref(s) / sum of ref`. Effects that public data cannot place on the track (driver, tyre, fuel, evolution, noise) are spread in proportion to time. Tyre terms can instead be weighted toward corners and traction zones through a setting; the default is proportional.
+- The model stays additive in seconds at lap level, as the brief asks, and every term is recorded separately. That is what makes time-loss attribution exact: summing a term over a stint gives the time attributed to that cause.
+
+Sector times are sums of the segments in each FIA sector.
+
+### 1.2 What the data can separate
+
+| Pair | Problem | What is done |
+|---|---|---|
+| Car and driver | Two drivers share a car, so only the teammate difference and the team average are observed | Driver effects are modelled as deviations around the team (partial pooling). The team term absorbs the average. Driver changes mid-season add a little cross-team information. The uncertainty of each driver effect is reported and it is wide |
+| Fuel, tyre age and track evolution in practice | Fuel loads are unknown, and all three change with lap count | Long runs are corrected with an explicit, uncertain fuel assumption. The assumption and its effect on the degradation estimate are reported |
+| Fuel and track evolution in races | Both change steadily with lap number; tyre age resets at stops and they do not | Race data identify the tyre-age effect and one combined **lap-number trend**. The split between fuel and evolution is an assumption (section 4) |
+| Compound offset and engine mode in practice | Teams run different power modes and fuel on different compounds | Compound offsets are taken from same-driver, same-session comparisons and from races; practice-only offsets are flagged |
+| Qualifying pace and race pace | Different fuel, modes and tyre state | A team-level qualifying-to-race offset is estimated from earlier 2026 races, with shrinkage |
+| Energy deployment | Not observable at all | Section 5 |
+| Car pace over time | Upgrades move teams during the season | Car effects are time-weighted toward recent events; the weighting is a setting tested in backtests |
+
+### 1.3 Representative laps
+
+Estimation uses only laps that pass every filter. Each filter is a named setting, and the number of laps removed by each is reported.
+
+Excluded: in-laps and out-laps; lap 1 of a race; laps under Safety Car, VSC or red flag, and the lap after a restart; laps with a yellow flag in a sector the car passed; laps in Low Grip Conditions (kept for the wet model only); laps slower than a set margin above the stint median (traffic, mistakes); laps with missing sector times; in practice, any run shorter than a set number of consecutive laps.
+
+"In traffic" (gap to the car ahead below a set value at the start of the lap) is recorded as a flag. Clean-air laps estimate pace; traffic laps estimate the following penalty.
+
+### 1.4 Estimation
+
+**Model.** A linear mixed model on representative laps:
+
+```
+lap_time = session_level + team + driver_within_team + compound
+         + f(tyre age; compound) + trend * lap_in_run + error
+```
+
+Team and driver terms are random effects with estimated variances, which is what produces shrinkage: a driver with ten laps is pulled toward the team average, a driver with three hundred is not. Solved with the standard mixed-model equations in NumPy; variances by restricted maximum likelihood, falling back to method of moments when a group is too small. No Bayesian sampling package is used (see Alternatives).
+
+**Uncertainty.** From the model's own covariance, cross-checked by a bootstrap that resamples whole stints, because laps within a stint are not independent. The larger of the two is stored.
+
+**Through a weekend.** Before the event, each team's pace is predicted from its segment-type profile at earlier 2026 events and this circuit's mix of segment types. After each session the prediction is updated by precision-weighted averaging (a normal approximation to Bayesian updating). Each update is a new dataset snapshot, so `f1sim params diff` shows how the estimate moved from Friday to Sunday.
+
+**Segment-type profile.** Telemetry gives speed about every 0.27 s. Integrating speed gives distance; the time between two distances is a segment time. One lap is too coarse (a 150 m segment spans only six samples), so segment times are averaged over all representative laps of a stint. `car(g, type)` is the team's average fractional gap to the field median in each segment type, pooled over events, with a bootstrap interval. The four type effects are then scaled so that they add up to the team's lap-level offset.
+
+---
+
+## 2. Circuit segmentation
+
+Built from speed, throttle and brake traces, so it needs OpenF1 telemetry only.
+
+1. **Reference trace.** Take the fastest clean laps from qualifying across drivers. For each, compute distance by integrating speed and scale it so the lap equals the official length. Resample speed, throttle and brake on a 5 m grid and take the median across laps.
+2. **Label.** Braking: brake applied and speed falling faster than a threshold. Corner: around each local speed minimum, from brake release to throttle pick-up. Traction: from throttle pick-up until full throttle with acceleration below a threshold. Straight: everything else at full throttle.
+3. **Tidy.** Merge fragments shorter than a minimum length. Snap boundaries to the FIA sector ends, the pit entry and exit, and the Overtake detection and activation points.
+4. **Zones.** Overtaking zones start as braking zones that follow straights above a set length, and are then weighted by where position changes actually occur. Straight Mode zones come from the FIA circuit map and are entered by hand, because the map gives them only as a drawing.
+5. **Blocks.** Consecutive segments between overtaking zones, pit entry, pit exit and the timing line are grouped into blocks (`ARCHITECTURE.md` 5.2).
+
+The result is a versioned, editable YAML file. Validation: segments are contiguous and sum to the lap length; every segment has a type and a sector.
+
+For a new circuit (Madrid) or one without usable history (Sepang), segmentation is possible as soon as one session has run. Before that, only a three-sector model is available, and the report says so.
+
+---
+
+## 3. Tyres
+
+Four things are kept apart, as the brief requires.
+
+| Aspect | Model | Estimated from |
+|---|---|---|
+| Performance | `comp(c)`: offset of each compound from a reference compound at this event | Same-driver comparisons in practice, sprint and earlier stints |
+| Degradation | `deg(c, age)`: one of the candidate curves below | Long runs and race stints |
+| Thermal behaviour | Warm-up penalty on the first laps of a stint; optional sensitivity to track temperature | Out-lap and early-lap residuals; kept only if it improves held-out error |
+| Strategic limits | Longest sensible stint per compound; sets available; the two-specification rule | Derived from the fitted curve, the allocation and the regulations |
+
+**Candidate degradation curves** (age `a` in laps):
+
+- Linear: `k1 × a`
+- Quadratic: `k1 × a + k2 × a²`
+- Exponential: `k1 × (exp(a / k2) − 1)`
+- Piecewise with a cliff: `k1 × a + k3 × max(0, a − a_cliff)`
+
+**Selection.** Leave-one-stint-out cross-validation, per compound and circuit group. The score is the root-mean-square error of predicted lap times on the held-out stint. The simplest curve within one standard error of the best is chosen. In-sample fit is never used to choose.
+
+**Pooling.** Each team's curve parameters are deviations from the compound's field-wide parameters, with shrinkage. A team with one short stint on the hard tyre gets nearly the field value and a wide interval.
+
+**Driver tyre management.** A multiplier on the degradation rate, estimated from teammates' stint slopes on the same compound, shrunk toward 1.
+
+**Only if the evidence supports them:** extra degradation when following closely; graining; blistering. Each is tested as an added term and kept only if cross-validated error falls.
+
+**Sets available.** Derived per driver from the allocation, the stints run in every session and the return rules. Public data does not identify individual sets, so the result is `estimated`, with the method recorded. For the Ferrari cars you can override it.
+
+---
+
+## 4. Fuel
+
+```
+mass(l)  = start_mass − burn × (laps completed, with fewer counted under Safety Car and VSC)
+fuel term = fuel_effect × mass(l)
+```
+
+- No public data gives fuel load, burn rate or the time cost per kilogram for 2026 cars, and pre-2026 values may not be carried over. All three start as `assumed`, with wide uncertainty.
+- What race data do identify is the **lap-number trend**: how lap time changes with lap number once tyre age is accounted for. It equals `−fuel_effect × burn + evolution rate`. The simulator is constrained so that its fuel and evolution terms together reproduce the estimated trend. In a normal dry race the split does not matter. It matters a little after long Safety Car periods, and the sensitivity analysis reports how much.
+- Fuel modes (normal, save) change burn and pace by assumed amounts, flagged.
+- The fuel energy-flow limit (3000 MJ/h, C5.2.3) is not a lap-level quantity. It is applied as a consistency check on the assumed burn rate, not as a driver of pace.
+
+---
+
+## 5. Energy and active aerodynamics
+
+There is no public state-of-charge, deployment or wing-position data. The model is therefore small, configurable and openly assumption-based, as the brief requires.
+
+**State.** Each car carries `soc(l)` within a window of 4 MJ (C5.2.9). Each lap: `soc(l+1) = soc(l) + recharge − deploy`, with `recharge` no more than the Recharge limit for the event (plus 0.5 MJ when Overtake is active).
+
+**Energy modes.** A strategy chooses `save`, `neutral` or `attack` per stint or per situation. `neutral` leaves the state of charge unchanged and adds nothing to lap time, because the measured pace already contains normal deployment. `attack` spends stored energy for a lap-time gain; `save` does the reverse. The exchange rate (seconds per MJ, per circuit) is `assumed`. A car cannot attack with an empty store. This is the "deployment-aggressiveness level" the brief asks for.
+
+**Overtake.** Following the regulations: at the Detection Line, a car closer than the Detection Gap to the car ahead gets Overtake from the Activation Line. It is unavailable before the leader first crosses the Detection Line after a start or restart, under Safety Car, and in Low Grip Conditions. In the model it does two things: raises the Recharge allowance, and adds a term to the overtaking probability in the zones that follow (section 8).
+
+*Calibration idea.* The Detection Gap is a sharp threshold. Comparing pass rates for cars just inside and just outside it isolates the effect of Overtake from the general advantage of being close. Whether the timing data are fine enough to do this is not yet known.
+
+**Active aero.** In normal grip every car uses Straight Mode in every zone on every lap, so its effect is already inside the reference segment times. It is not a strategic choice and is not modelled as one. In Low Grip Conditions only partial activation is allowed; that loss is part of the wet-pace model (section 13).
+
+**Indirect evidence used.** A *clipping index* per team and circuit: the fraction of peak speed lost by the end of each main straight on race laps. It ranks teams by how energy-limited they are and feeds the straight-segment car effect. It is evidence about behaviour, not a state-of-charge measurement, and is labelled that way.
+
+---
+
+## 6. Drivers
+
+Each trait is a data-derived estimate with a sample size, shrunk toward a neutral value, and adjustable by you.
+
+| Trait | Measure | Data | Note |
+|---|---|---|---|
+| Baseline pace | Deviation from team, all representative laps | 2026 | |
+| Qualifying pace | Gap to teammate in the last qualifying segment both reached | 2026 | |
+| Race pace | Deviation from team in race stints | 2026 | |
+| Consistency | Robust spread of lap-time residuals | 2026 | Sets `noise(d)` |
+| Tyre management | Degradation-rate multiplier | 2026 | Section 3 |
+| Overtaking, defending | Attacker and defender effects in the battle model | 2026 | Section 8 |
+| Starts | Places gained from grid to the end of lap 1, adjusted for grid position | 2026, with a multi-season prior | Prior flagged, recent data weighted more |
+| Wet weather | Wet-session pace relative to teammate against the dry gap | 2026, with a multi-season prior | Few wet sessions; wide interval |
+| Error frequency | Rate of race laps with a large unexplained time loss, or a retirement classed as an accident | 2026, with a multi-season prior | |
+| Under pressure | Not modelled | – | No measure was found that separates it from the effect of following or being followed. Revisited only if one is |
+
+Rivals get the same structure with fewer traits estimated individually; sparse traits fall back to the field value.
+
+---
+
+## 7. Ferrari effective performance profile
+
+No true aerodynamic or power-unit figures are invented. The profile is a table of observable quantities for each Ferrari car, each with evidence and sample size:
+
+- fractional time gap to the field by segment type, per event and pooled;
+- speed-trap and peak speeds, and the clipping index;
+- degradation parameters by compound;
+- qualifying-to-race pace offset;
+- pit-stop stationary-time distribution;
+- reliability record.
+
+Both cars share one car profile unless a test for a difference between them (beyond the driver effect) is passed. Given the car and driver confound in section 1.2, that test can pass only with a known specification difference that you supply.
+
+"Higher fidelity than competitors" means: every Ferrari parameter is estimated individually where data allow, tyre sets are tracked per car, parameter uncertainty is sampled per car, the two cars have independent strategies and team-order settings, and time-loss attribution is stored for every lap.
+
+---
+
+## 8. Traffic and overtaking
+
+**Following.** A car cannot leave a block ahead of the car in front unless it has passed it. When held, its block time is the leader's exit time plus a minimum gap. A separate corner-speed loss in dirty air is added only if clean-air and traffic laps show one.
+
+**Battles.** At an overtaking zone, a car within the battle gap of the car ahead makes one attempt:
+
+```
+P(pass) = p_max(z) / (1 + exp(−x))
+
+x = k(z) × (advantage − threshold(z))
+  + b_tyre × (tyre age of defender − tyre age of attacker)
+  + b_overtake × [attacker has Overtake active]
+  + attack(attacker) − defend(defender)
+```
+
+`advantage` is the attacker's clean-air pace advantage on that lap, in seconds per lap. The faster car never passes automatically. A pass costs both cars a small amount of time.
+
+**Your priors.** `tracks.py` gives a per-lap chance for each circuit: `maximum_chance / (1 + exp(−steepness × (advantage − threshold)))`. With several zones per lap, zone `z` with weight `u(z)` (weights sum to 1) is given
+
+```
+p(z) = 1 − (1 − p_lap) ^ u(z)
+```
+
+so that the chance of at least one pass over a lap equals your `p_lap` exactly. These enter as `assumed` priors with provenance `user_supplied`.
+
+**Calibration.** From 2026 races: for each lap and zone, find cars within the battle gap at zone entry (from intervals and lap timing) and whether the order changed before the next zone. Position changes caused by pit stops, lap 1, retirements and penalties are removed first; OpenF1's `overtakes` records are position changes with no location, so they are used only as a cross-check. The model is a logistic regression with circuit-level parameters shrunk toward your priors and attacker and defender effects shrunk toward zero. With about twenty races, circuit-level values will stay close to the priors; the fitted global terms (tyre-age effect, Overtake effect) are where data add most.
+
+**Lapped cars.** A lapped car being passed loses a set time and the lapping car a smaller one, estimated from laps with blue flags.
+
+---
+
+## 9. Pit stops
+
+```
+time lost = lane_time − bypass_time + stationary + queue
+```
+
+- `lane_time`: pit entry line to exit line at the speed limit, per circuit. Measured: OpenF1 `lane_duration` minus `stop_duration`.
+- `bypass_time`: what a car at racing speed takes between the same two lines on track, from the circuit file and the reference segment times.
+- `stationary`: per team, a main distribution plus a rare delay. With probability `1 − q` the stop comes from the team's log-normal; with probability `q` an extra delay is added. Team parameters are shrunk toward the field; the delay tail is pooled across teams because slow stops are rare.
+- `queue`: for a double stack, the second car waits until the first has left plus a buffer.
+- Under Safety Car or VSC the field is slower, so `bypass_time` is multiplied by the ratio of neutralised to green lap time. That is the whole reason a stop is cheaper then.
+- A 5 s or 10 s penalty served at a stop is added before work begins (B1.9.6).
+- Cold tyres on the out-lap are the tyre model's warm-up term, not part of pit loss. Traffic at pit exit is handled by the traffic model, because the car rejoins at its real cumulative time.
+
+Pit-lane geometry persists between seasons, so `lane_time` may use earlier years (justified in `DECISIONS.md`). Stationary times are 2026 only.
+
+---
+
+## 10. Start and lap 1
+
+Each car gets a launch time: a driver and team start effect plus noise. Launch time and grid slot give the order into the first braking zone. Lap 1 then runs with a compressed field, a raised incident hazard and the normal battle model. The distribution of places gained on lap 1 in simulation is compared with 2026 data as a validation check.
+
+---
+
+## 11. Safety Car, VSC and red flags
+
+**How often.** Each simulated incident (section 12) triggers a Safety Car, a VSC, a red flag or nothing, with probabilities by incident type. These are calibrated so that the number of neutralisations per race matches the circuit's rate. The circuit's rate uses gamma–Poisson shrinkage: `(prior strength × global rate + events at this circuit) / (prior strength + races at this circuit)`. A new circuit gets the global rate and a wide interval.
+
+**Fallback.** If coupling to incidents does not reproduce the observed pattern, neutralisations are drawn as an independent process with the same rates. The backtest decides.
+
+**Safety Car.** The leader's lap time becomes the Safety Car lap time. Cars behind close up at a catch-up pace until the queue gap is reached, which is what compresses the field. The pit lane stays open; which cars can pit on the deployment lap depends on where each is on track at that moment, known from block times. Lapped cars may unlap when permitted. Overtake is disabled and returns after the restart (B7.2.2).
+
+**VSC.** Every car laps at the VSC pace and gaps are held. Pit stops are cheaper by the ratio in section 9.
+
+**Red flag.** Cars return to the pit lane; tyres may be changed (B5.14.4); the race resumes with a standing or rolling restart; gaps are reset. The two-hour and three-hour limits can end the race early, in which case the points bands in A2.2.1 apply.
+
+Durations (laps under Safety Car, under VSC) are drawn from the observed distributions.
+
+---
+
+## 12. Incidents and reliability
+
+| Event | Model | Data |
+|---|---|---|
+| Mechanical failure | Per-lap hazard by team, shrunk toward the power-unit supplier and the field | 2026 only |
+| Driver error | Per-lap hazard by driver; outcome is a time loss or a retirement | 2026 with a multi-season prior |
+| Collision | Probability per battle, raised on lap 1 and in low grip | 2026 |
+| Puncture | Not included unless the data show a rate worth modelling | – |
+
+Hazards are small numbers from few events, so each is stored with a beta or gamma uncertainty and re-drawn for every simulation. That makes retirement risk honestly uncertain instead of a fixed percentage.
+
+Scenario profiles (`clean`, `normal`, `high-risk`, `custom`) multiply these hazards. `normal` uses the estimates; the multipliers for the others are settings and are labelled as assumptions.
+
+---
+
+## 13. Weather
+
+- **Input:** a timeline of rain probability for the race, supplied by you or taken from a forecast published before the start. In a backtest only information dated before the start may be used.
+- **Rain:** a per-lap on/off process drawn from that timeline, with persistence.
+- **Track wetness** `0…1`: rises while it rains, falls at a drying rate otherwise.
+- **Pace:** each tyre family (slick, intermediate, wet) has a lap-time penalty that depends on wetness. The crossover points are where those curves meet.
+- **Low Grip Conditions** are declared above a wetness threshold: Overtake off, Straight Mode partial.
+- **Policies** switch tyres at the crossover, with a per-team spread in timing.
+
+Every number here starts as `assumed`. The 2026 wet and mixed races are the only calibration data, and there are few. The report states this whenever rain probability is above zero.
+
+---
+
+## 14. Strategy policies
+
+Each car, Ferrari or rival, runs a policy: a base plan plus contingency rules. Once per lap, before the pit entry, the policy sees the race state (lap, position, gaps, tyre age, compound, neutralisation, wetness, sets left) and returns: stay out or pit for a named compound; pace mode; energy mode.
+
+Rules are evaluated in a fixed order: forced stops (damage, a stop still needed to satisfy the tyre rule); weather crossover; Safety Car or VSC opportunity; covering an undercut; the planned window, optionally extended if the car would rejoin in traffic; otherwise continue.
+
+**Rival policies.** Each circuit is raced once a season, so there is no "typical 2026 strategy at this circuit" before the race. Instead, for each rival the model evaluates feasible plans in clean air using that team's tyre parameters and available sets, then samples among the good ones. How strongly teams favour the model's best plan, and each team's lean (early stops, extra stops), are estimated from earlier 2026 races with shrinkage. Sampling uses its own random stream, so rival choices do not change when a Ferrari strategy changes.
+
+**Team orders:** `none`; `hold_position` (teammates do not attack each other); `swap_if_faster` (if the car behind is faster by the threshold over a set number of laps, the positions are exchanged at a small time cost).
+
+---
+
+## 15. Monte Carlo
+
+- 1,000 simulations by default. Each draws its own parameter set, then its own race randomness (`ARCHITECTURE.md` 5.3, 5.4).
+- **Precision.** With 1,000 independent simulations, a probability near 50% has a standard error of about 1.6 percentage points, and one near 5% about 0.7. Reports show the interval beside every number.
+- **Intervals.** Probabilities: Wilson interval. Means: t-interval, checked against a bootstrap. Percentiles: order-statistic interval.
+- **Comparing strategies.** Both use the same seeds. The quantity reported is the mean of the per-simulation difference, its confidence interval, and whether the interval excludes zero.
+- **Does pairing help?** Reported every time as the correlation between the paired outcomes and the variance-reduction ratio `(var A + var B) / var(A − B)`. Once two strategies send a car into different traffic, their races diverge and the benefit shrinks. The ratio shows by how much.
+
+---
+
+## 16. Strategy optimisation
+
+1. **Enumerate** stop counts and compound sequences that satisfy the tyre rules and the sets available. This is a small set.
+2. **Coarse timing.** Pit laps on a coarse grid inside each stint's feasible range.
+3. **Screen** every candidate with a small number of simulations on common seeds.
+4. **Successive halving.** Double the simulations each round and drop candidates, but never one whose paired difference from the current best is not yet distinguishable from zero.
+5. **Refine** survivors by moving each stop a lap or two and by trying contingency settings.
+6. **Final evaluation** at the full 1,000 simulations, with the manual strategies in the same run on the same seeds.
+
+Two Ferrari cars: each is first optimised with the teammate on a baseline plan (independent mode). Joint mode then evaluates pairs of the best plans for each car against the constructors' objective.
+
+Each objective in the brief is reported on its own. The Pareto front is computed over expected points, 10th-percentile points, win probability and podium probability. Weighted scores are optional and always show their weights.
+
+Everything is driven by the master seed, so a rerun gives the same ranking. Evolutionary search is not planned: the space is small and structured, and nothing so far justifies it.
+
+**Explanation.** For each strategy, the attribution terms are averaged over simulations: time in the pit lane, time from tyre degradation, time in traffic, and the share of simulations in which a Safety Car helped or hurt.
+
+---
+
+## 17. Validation metrics
+
+For each race, simulations give every driver a probability for each outcome and an expected finishing position.
+
+| Metric | Definition |
+|---|---|
+| Finishing-position error | Mean absolute difference between expected and actual position, classified finishers |
+| Rank agreement | Spearman and Kendall correlation between predicted and actual order |
+| Brier score (win, podium, points, retirement) | Mean of `(probability − outcome)²` |
+| Log loss | Mean of `−log(probability of what happened)`. Probabilities are smoothed as `(count + 1) / (simulations + 2)` so that an event never seen in simulation is not given probability zero |
+| Ranked probability score | Mean squared difference between predicted and actual cumulative distributions over finishing positions |
+| Reliability diagram | Predicted probability against observed frequency, in bins |
+| Lap time | Mean absolute and root-mean-square error on representative race laps, and by sector |
+| Tyres | Error of predicted stint pace; error of the degradation rate against the rate fitted after the race |
+| Strategy | Pit-lap error; share of cars with the correct stop count and compounds |
+
+**Uncertainty.** A bootstrap that resamples whole races, with percentile intervals. Model-against-baseline differences are bootstrapped as paired differences. With about twenty races these intervals will be wide, and reports will say so in words.
+
+**Walk-forward.** To predict race *k*, only data with `available_from` before its start may be used, including the races before it. Nothing is tuned on a holdout race.
+
+**Baselines.** Grid order; qualifying pace order; long-run pace order; the simulator with incidents switched off; bookmaker probabilities if you supply them (normalised to remove the margin). Baselines that give only an order are turned into probabilities using the frequency of each finishing position from each starting rank in earlier 2026 races, smoothed. That conversion is itself walk-forward.
+
+---
+
+## 18. Sensitivity analysis
+
+For the parameters that are `estimated` or `assumed`, each is moved by plus and minus one standard deviation with all random numbers held fixed, and the change in Ferrari's expected points and finishing positions is recorded. A parameter is listed in the report as "matters" if the change exceeds twice the Monte Carlo standard error of the paired difference. This is how the report names the estimates you should check first.
+
+---
+
+## 19. Alternatives considered
+
+| Topic | Chosen | Set aside | Why |
+|---|---|---|---|
+| Lap model form | Additive in seconds, car effect as a fraction by segment type | Fully multiplicative; a physics lap simulator | Additive is what the brief specifies and makes attribution exact. A physics model needs aerodynamic, power and tyre data that are not public |
+| Shrinkage | Linear mixed model, closed form | Full Bayesian sampling (PyMC, Stan) | Adds a heavy dependency and long run times for little gain at this sample size; uncertainty still comes from the model and a bootstrap |
+| Degradation selection | Cross-validation by stint, one-standard-error rule | Information criteria on in-sample fit | The brief requires out-of-sample selection; stints are the independent unit |
+| Tyre model | Empirical curves | Thermal or wear physics model | No tyre temperature or wear data are public |
+| Energy | Three modes plus Overtake, state of charge at lap level | Segment-by-segment deployment optimiser | Would be false precision without any deployment data |
+| Overtaking | Logistic per battle at a zone | Automatic pass above a pace threshold; continuous-time car following | The brief rules out automatic passing; car following needs data at a finer scale than public timing |
+| Neutralisations | Triggered by simulated incidents, calibrated to circuit rates | Independent random process only | Coupling lets a simulated crash cause the Safety Car it would cause in reality; the independent process is kept as a fallback |
+| Rival strategy | Sampled from near-optimal plans under each team's own parameters | Fixed pit laps; copying the previous year's race | Fixed laps cannot react; previous-year strategies belong to different cars and tyres |
+| Engine layout | One race at a time, arrays across cars | One array across all simulations; numba | Simpler, and fast enough on the Stage 0 timing check (about 1 ms per simple race). Revisited after profiling |
+| Search | Enumeration, coarse grid, successive halving | Evolutionary search; Bayesian optimisation | Small structured space; simpler method is reproducible and explainable |
+
+---
+
+## 20. What starts as an assumption
+
+These have no public data behind them at the start and will show as `assumed` in every report until evidence replaces them: start fuel mass, fuel burn per lap, time cost per kilogram; the energy exchange rate and mode sizes; the lap-time effect of Overtake; all wet-weather pace curves and crossover points; Straight Mode zone positions; per-event Recharge limits; the battle gap and the time cost of a pass; scenario multipliers; and, until calibrated, your per-circuit overtaking parameters.

@@ -1,0 +1,44 @@
+# Risks and unknowns
+
+Version 0 (Stage 0), 2026-11-10. Reviewed at every stage checkpoint.
+
+## Risks
+
+| ID | Risk | Likelihood | Impact | What reduces it |
+|---|---|---|---|---|
+| R-01 | **A data source changes or closes again.** Formula 1 put its data API behind a sign-in in October 2026. OpenF1 and Jolpica are unofficial and volunteer-run, and Jolpica has said its free limits will fall | High: it has just happened once | High: no data, no calibration, no backtests | Download and freeze the raw 2026 timing data early (proposal P-006). Everything is rebuilt from the raw cache, offline. Adapters are separate and replaceable |
+| R-02 | **FastF1 needs a paid F1TV account** for most features | Certain | Medium: the brief names it as a source; history before 2023 depends on it | Decision P-001: OpenF1 and Jolpica as the base, FastF1 optional |
+| R-03 | **The assistant cannot run anything on your computer**, and its own workspace lacks `pyarrow`, `fastf1` and internet access from code | Certain in this setup | High: test evidence would be partial, and Windows problems found late | Decision P-002. Until then every report separates what was run where |
+| R-04 | **No public energy, active-aero or fuel data** | Certain | Medium: those model parts rest on assumptions | A small, configurable model; every assumption labelled; sensitivity analysis names the ones that matter |
+| R-05 | **Small sample.** Twenty races so far, three under earlier energy rules, at least one wet | Certain | High for any accuracy claim | Bootstrap intervals over races; a frozen holdout; conclusions worded to match the uncertainty |
+| R-06 | **Regulations change often and were read by machine.** Nine Sporting issues and thirteen Technical issues exist for 2026. Three extracted values were garbled by tracked changes | Medium | Medium: a wrong rule value in a backtest | Seven items to check by eye (`REGULATIONS.md` section 7). Versioned regulation files. Stage 2 compares all issues |
+| R-07 | **Per-event FIA values are not public** (Recharge limits per session, the 250 kW sectors) | High | Low to medium | Stored as `unverified` event overrides; base values used and flagged |
+| R-08 | **Names and numbers differ between sources**, and drivers change mid-season | High | Medium: silent mismatches would corrupt estimates | One crosswalk; an unresolved name is an error, never a skipped row |
+| R-09 | **Source quirks.** OpenF1 "overtakes" are position changes without location; `tyre_age_at_start` was 0 in 79 of 80 race stints; `gap_to_leader` mixes numbers and text; `rainfall` is on/off; lap 1 is timed differently by OpenF1 and Jolpica | Certain | Medium | Validation rules per table; cross-source checks; every discrepancy logged with the value chosen |
+| R-10 | **Leakage through timestamps.** A wrong `available_from`, or a source revising old sessions after the race | Medium | High: backtests would flatter the model | `available_from` on every record; one read path; leakage tests in the normal suite; snapshots are hashed and never edited |
+| R-11 | **Over-fitting.** Many settings, few races | High | High | Holdout races untouched until the end; settings recorded in `DECISIONS.md` before use; added complexity must lower held-out error |
+| R-12 | **Scope.** Eight stages of work | High | High: no usable result for a long time | A working end-to-end skeleton in Stage 1; every stage leaves something that runs; checkpoints |
+| R-13 | **Tiny numeric differences between Linux and Windows** can flip an overtake and change a hash | Low | Medium: false alarms in regression tests | Platform-tagged hashes; Windows is the reference |
+| R-14 | **Python 3.15 is one month old** | Low | Medium | Code kept compatible with 3.13 and later; 3.14 has every wheel as well |
+| R-15 | **Run time of the optimiser** | Medium | Medium | Staged evaluation; profiling first; worker processes; store summaries only for screening runs |
+| R-16 | **Terms of use.** The APIs are unofficial; FIA documents and timing data belong to their owners; FastF1 sign-in uses your F1TV account | Medium | Unknown | Personal, non-commercial use; polite request rates; raw data kept local and git-ignored, never redistributed. You should read each source's terms; this is not legal advice |
+| R-17 | **Circuits with no usable history:** Madrid (new) and Sepang (last raced in 2017) | Certain for those events | Medium there | Best-effort mode with global rates and wide intervals; limits stated in the report |
+| R-18 | **Wet races.** The weather model starts wholly assumed | Certain when it rains | High for those races | Clear warning in the report; calibrate on the 2026 wet and mixed races; expect poor calibration |
+| R-19 | **Context lost between sessions** | Medium | Medium | `SPEC.md`, `CONTRACTS.md`, `DECISIONS.md`, `LOG.md` kept current; the resume prompt in the brief |
+| R-20 | **Telemetry volume and rate limits.** Roughly 2,900 driver-session downloads for 2026; size not measured | Medium | Low to medium: slows Stage 4 | Timing data first; telemetry only for the sessions a model needs; resumable downloads |
+
+## Unknowns, and how each gets resolved
+
+| ID | Unknown | Resolved by |
+|---|---|---|
+| U-01 | Which Python your PowerShell starts, and whether the packages install on 3.15 | `probes/probe_env.py` and the install command in `STAGE0_ENVIRONMENT.md` |
+| U-02 | Raw responses, exact counts and rate-limit headers from OpenF1 and Jolpica on your connection | `probes/probe_sources.py` |
+| U-03 | What FastF1 returns without and with sign-in; whether its 2026 telemetry has any aero or energy channel | `probes/probe_fastf1.py`, only if you want FastF1 |
+| U-04 | Whether the MultiViewer circuit API (corner positions) is reachable and what it holds | `probes/probe_sources.py` prints it |
+| U-05 | How soon after a session the data appear | Run the probe after a Las Vegas session (20–22 November) |
+| U-06 | The seven regulation items to verify by eye | You or I open the PDFs; a few minutes each |
+| U-07 | Whether per-event Recharge limits are published anywhere | Read the FIA event notes for two or three events in Stage 2 |
+| U-08 | Whether OpenF1's tyre ages can be trusted in 2026 | Cross-check stints against laps run in earlier sessions, Stage 2 |
+| U-09 | Whether the effect of Overtake can be measured at the Detection Gap with timing data this coarse | A feasibility check at the start of Stage 5 |
+| U-10 | Telemetry size per session | Measured on the first download in Stage 2 |
+| U-11 | How many 2026 races were wet or mixed | Counted from race control messages once the data are frozen |

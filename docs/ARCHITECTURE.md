@@ -1,0 +1,183 @@
+# Architecture and module map
+
+Design version 0 (Stage 0). Nothing here is built yet. `CONTRACTS.md` holds the exact interfaces; this file explains the shape and the reasons.
+
+## 1. The shape in one picture
+
+```
+ public sources          your files
+ (OpenF1, Jolpica,       (CSV, XLSX,
+  FIA PDFs, Pirelli)      JSON, Parquet)
+        |                      |
+        v                      v
+ +--------------------------------------+
+ | A. DATA LAYER                        |   raw cache -> validated tables -> snapshots
+ |    every record: source, session,    |   all reads go through DataView(as_of)
+ |    retrieved_at, available_from      |
+ +--------------------------------------+
+        |  tables, filtered by as_of
+        v
+ +--------------------------------------+
+ | B. ESTIMATION LAYER                  |   data -> parameters with uncertainty
+ |    pace, tyres, fuel, energy,        |   output: ResolvedParameterSet
+ |    drivers, cars, circuits, pit,     |   (value + provenance per parameter,
+ |    incidents, overtaking             |    content hash)
+ +--------------------------------------+
+        |  defaults < estimates < user overrides        regulations (versioned files,
+        v                                               chosen by event date)
+ +--------------------------------------+                         |
+ | D. RACE MANAGEMENT                   | <-----------------------+
+ |    event, grid, strategies ->        |
+ |    RaceConfig (plain numbers only)   |
+ +--------------------------------------+
+        |  RaceConfig + seed
+        v
+ +--------------------------------------+        +---------------------------+
+ | C. SIMULATION ENGINE (pure)          | <----- | E. STRATEGY OPTIMISER     |
+ |    RaceConfig -> RaceResult          | -----> |    candidates, staged     |
+ |    no files, no network, no CLI      |        |    evaluation, ranking    |
+ +--------------------------------------+        +---------------------------+
+        |  RaceResult x N (Monte Carlo runner, seeded, parallel)
+        v
+ +--------------------------------------+        +---------------------------+
+ | experiments: Parquet + manifest.json | -----> | F. REPORTING              |
+ +--------------------------------------+        | G. VALIDATION (backtests) |
+                                                 +---------------------------+
+ H. CLI: a thin layer that calls the components above
+```
+
+## 2. Components
+
+| | Component | Responsibility | Takes | Gives |
+|---|---|---|---|---|
+| A | Data layer | Fetch, cache, import, validate, normalise, snapshot, filter by time | URLs, files, mapping files | Validated tables with provenance; `DataView` |
+| B | Estimation | Turn tables into model parameters with uncertainty | `DataView`, regulations | `ResolvedParameterSet` |
+| C | Engine | Simulate one race | `RaceConfig` | `RaceResult` |
+| D | Race management | Assemble an event: grid, cars, strategies, scenario; run integrity checks | Parameter set, grid, strategies | `RaceConfig`; stored results |
+| E | Strategy optimiser | Generate and rank strategies | `RaceConfig` template, objectives | Ranked strategies, Pareto front |
+| F | Reporting | Statistics, reports, graphs, exports, history | Stored experiments | Terminal text, files, images |
+| G | Validation | Backtests, metrics, baselines | Completed races, `DataView(as_of=race start)` | `MODEL_PERFORMANCE.md` entries |
+| H | CLI | Parse commands, call the above, print | Command line | Exit codes, output |
+
+## 3. The binding rules and how each is enforced
+
+| Rule (brief 5.2) | Enforcement |
+|---|---|
+| The engine is pure | `f1sim/engine` may import only `numpy`, the standard library and `f1sim/models`. A test scans its imports and fails on `pandas`, `requests`, `pathlib` file access, or anything from `data`, `cli`, `experiments`. |
+| Provenance lives at the parameter boundary | `ResolvedParameterSet.to_engine_values()` is the only way numbers reach a `RaceConfig`. The engine's types have no provenance fields. The full set and its hash are stored once per experiment. |
+| Configuration is layered | Three ordered layers (defaults, imported or estimated, user overrides). The resolver records which layer supplied each value. `f1sim params diff` reads that record. |
+| Regulations are versioned data | YAML files keyed by section, issue and effective date, with per-event overrides. No regulation number appears in engine code; a test greps for a list of known values. |
+| Results are deterministic | Every random number is addressed by (master seed, simulation index, purpose, car, lap). Nothing depends on the order in which workers finish. Tests run 1, 2 and 4 workers and compare hashes. |
+
+## 4. Package layout
+
+```
+f1sim/
+  models/        ids, params (Param, Status, ResolvedParameterSet), event, grid, tyres, strategy, results
+  config/        loader (layers), regulations loader
+                 regulations/2026/*.yaml   scenarios/*.yaml   defaults.yaml
+                 min_data.yaml   source_priority.yaml
+  data/          sources/  openf1.py  jolpica.py  fia_docs.py  fastf1_optional.py
+                 importers/ (CSV, XLSX, JSON, Parquet + mapping files)
+                 cache.py  validation.py  provenance.py  snapshot.py  asof.py (DataView)  grid.py
+  estimation/    lap_filter  pace  tyres  fuel  energy  drivers  cars  circuits  pit
+                 incidents  overtaking  resolve (builds the ResolvedParameterSet)
+  engine/        race (the loop)  lap_model  traffic  overtaking  pit  neutralisation
+                 incidents  weather  policies  integrity
+  strategy/      spec  validate  optimiser  objectives  compare
+  experiments/   seeding  runner  storage  manifest  history
+  reporting/     stats  terminal  report  attribution  plots  export
+  validation/    backtest  metrics  baselines  holdout
+  cli/           main + one module per command
+tests/   docs/   reference/ (regulation PDFs, event documents)   templates/
+data/    raw/  cache/  processed/  experiments/        (git-ignored)
+legacy/  the pre-existing scripts, if you approve P-003
+```
+
+This follows the brief's suggested layout with three changes: `estimation/pit`, `estimation/incidents` and `estimation/overtaking` are added because those parameters are estimated from data like the rest; the engine gains `traffic` and `integrity`; FastF1 becomes `fastf1_optional` (proposal P-001).
+
+## 5. Design choices that shape everything else
+
+### 5.1 One race at a time, arrays across cars
+
+The engine simulates a single race. Inside it, each quantity is a NumPy array with one entry per car (22 today, never hard-coded). The Monte Carlo runner calls the engine once per simulation and spreads simulations over worker processes.
+
+Why not one giant array across all 1,000 simulations? It would be faster but much harder to read, and strategy policies are full of branches (pit now or not, Safety Car or not). The Stage 0 timing check (about 1 ms for a deliberately simple race in a single process) says the simple design has room to spare. The decision is revisited only if Stage 1 or Stage 5 profiling shows a problem.
+
+### 5.2 Time is computed per segment; interaction is resolved per block
+
+Each lap, the lap-time model produces a matrix of segment times (cars × segments) in one step. Sector and lap times are sums of segments, so the three FIA sectors and the segment detail always agree.
+
+Cars can only change order at overtaking zones, at pit entry and exit, and when a car stops. So the track is also cut into **blocks**: runs of segments between those points. Traffic, following and overtaking are resolved once per block, not once per segment. That keeps the cost per lap near 10 array steps instead of 50, with no loss of detail in the times.
+
+### 5.3 Random numbers have addresses
+
+A random number is identified by `(master_seed, simulation, purpose, car, lap or stop index)`. Purposes are a fixed, append-only list: parameter draw, lap noise, tyre variation, pit stop, reliability, driver error, incident, start, overtake, rival policy, weather, safety car. Each (simulation, purpose, car) gets its own NumPy generator built from `SeedSequence(master_seed, spawn_key=(simulation, purpose, car))`, and the numbers for a whole race are drawn up front into fixed-shape arrays.
+
+Consequences:
+- A simulation's numbers do not depend on which worker runs it or in what order. (Checked in Stage 0: `SeedSequence(seed).spawn(n)[i]` equals `SeedSequence(seed, spawn_key=(i,))`.)
+- Changing one Ferrari's strategy does not shift the numbers any other car receives, or the weather, or the Safety Car draws. That is what makes common random numbers work for strategy comparison.
+- Any single race is rebuilt from the manifest plus its simulation index.
+
+### 5.4 Parameter uncertainty is sampled outside the engine
+
+For each simulation the runner draws one set of parameter values from the uncertainty stored in the `ResolvedParameterSet` (purpose "parameter draw"), builds the `RaceConfig` and calls the engine. The engine never sees a distribution. When two strategies are compared, both use the same parameter draw in simulation *i*.
+
+### 5.5 Storage in two tiers
+
+| Tier | Stored | Use |
+|---|---|---|
+| Named experiment | Manifest, resolved parameters, grid, strategies, and per simulation: classification, lap table (lap and sector times, position, gap, compound, tyre age, fuel, state of charge, flags), stints, pit stops, events. For the Ferrari cars also the time-loss components per lap | Reports, `inspect`, export |
+| Screening run (optimiser) | Summary statistics, seeds, configuration hash | Ranking only; any race can be re-simulated on demand |
+
+Full segment times for every car, lap and simulation are not stored (about half a gigabyte per experiment). `f1sim inspect` re-simulates one race and shows them.
+
+Layout: `data/experiments/<experiment_id>/manifest.json` plus one Parquet file per table.
+
+### 5.6 Time-awareness is a property of the data, not of the caller
+
+Every stored record has `available_from`. All reads go through `DataView(as_of)`, which never returns a record whose `available_from` is later than `as_of`, and raises `LeakageError` when a caller asks for a table that lies wholly after `as_of`. Backtests cannot switch this off; there is no "unsafe" read path. One point needs your approval (P-007 in `DECISIONS.md`): timestamped notices published before the start, such as the FIA's rain-risk message, live in the race session's feed but are legitimately known before the race.
+
+### 5.7 Missing is a value
+
+Tables use nullable types; parameters use an explicit `Missing(reason)` marker. No reader, importer or estimator may replace a missing value with zero. Strict mode stops and lists what is missing; best-effort mode fills by the documented hierarchy and records method and uncertainty.
+
+## 6. Command line
+
+| Command | Does | Stage |
+|---|---|---|
+| `f1sim event list / show` | List the calendar from data; show one event | 2 |
+| `f1sim data fetch / import / status / snapshot` | Download and cache; import files; show coverage; freeze a snapshot | 2 |
+| `f1sim params show / set / diff` | Inspect parameters with provenance; override; compare with the baseline | 1, 4 |
+| `f1sim grid show / compute / set` | Official, computed and user-modified grids | 2 |
+| `f1sim strategy new / show / validate` | Manual strategies in YAML | 6 |
+| `f1sim simulate` | Run an experiment (`--demo` uses the synthetic dataset) | 1 |
+| `f1sim optimise` | Search for strategies | 6 |
+| `f1sim compare` | Paired comparison of strategies | 6 |
+| `f1sim inspect` | One simulated race in detail | 7 |
+| `f1sim report / export` | Reports, graphs, CSV, XLSX, JSON, Parquet | 7 |
+| `f1sim experiments list / show / compare` | History | 7 |
+| `f1sim validate` | Backtests and baselines | 3 |
+
+`argparse` from the standard library (D-008). Every command is a thin function that calls a component, so a desktop or web front end can call the same functions later.
+
+## 7. Dependencies proposed
+
+| Package | Why | Weight |
+|---|---|---|
+| numpy | Arrays, random streams | Core |
+| pandas | Tables in the data, estimation and reporting layers (not in the engine) | Core |
+| pyarrow | Parquet (fixed requirement) | Core |
+| scipy | Optimisation, distributions, rank statistics | Core |
+| matplotlib | Graphs | Core |
+| openpyxl | XLSX import and export | Light, pure Python |
+| PyYAML | Regulations, strategies, scenarios, circuits | Light |
+| requests | HTTP downloads | Light, pure Python |
+| pytest | Tests | Development only |
+| fastf1 | Optional adapter, only if you enable it | Optional |
+
+Not proposed: typer, statsmodels, scikit-learn, PyMC, numba, hypothesis. None needs a compiler on Windows. Versions are pinned in `pyproject.toml` in Stage 1.
+
+## 8. Deliberately not built
+
+A game or UI, an LLM at run time, a championship simulator, simulation of practice, qualifying or sprint sessions, live in-race use, and any true aerodynamic or power-unit model of the Ferrari.

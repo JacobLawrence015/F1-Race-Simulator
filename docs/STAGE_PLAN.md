@@ -1,0 +1,77 @@
+# Stage plan (revised after Stage 0)
+
+Version 1, 2026-11-10. The brief's Section 17 stays the base. This file records what Stage 0 changes, and what needs your decision before Stage 1.
+
+## 1. Decisions needed from you
+
+**Outcome, 2026-11-10: all nine approved as recommended. For P-002 the user chose option C (Claude Code on the Windows machine).**
+
+Full reasoning for each is in `DECISIONS.md` under the same ID.
+
+| ID | Question | Recommendation | Why it is yours to decide |
+|---|---|---|---|
+| P-001 | **Data sources.** FastF1 now needs a paid F1TV account for most features. Build on OpenF1, Jolpica and FIA documents, with FastF1 as an optional add-on? | Yes | Changes a named source and defers the FastF1 adapter listed for Stage 2 |
+| P-002 | **Who runs the code.** I cannot run anything on your computer. Choose a working protocol (section 2) | Option C if you are willing to use a tool that runs on your PC; otherwise A | Changes how test evidence is produced |
+| P-003 | **Existing code.** Move the five existing `.py` files to `legacy/` at the start of Stage 1 and import `tracks.py` as `assumed` overtaking priors? | Yes | Your files; the brief said there were none |
+| P-004 | **Circuit history window.** Without FastF1, circuit history (Safety Car rates, pit-lane times) covers 2023–2025 instead of 2018–2025. Accept? | Yes for now | Affects simulation results |
+| P-005 | **Holdout races.** Rounds 10, 14 and 18, plus rounds 21, 22 and 23 once they are run | Yes | The brief asks for the set to be recorded; it must be fixed before any tuning |
+| P-006 | **Freeze the raw data early.** Download all completed 2026 timing data right after the Stage 1 skeleton works, ahead of the rest of Stage 2 | Yes | Reorders the plan |
+| P-007 | **Pre-start notices in backtests.** Allow timestamped race-control and weather records dated before the scheduled start (for example the FIA's rain-risk message), while all race laps and results stay blocked | Yes | Touches the leakage rule |
+| P-008 | **Three factual notes for `SPEC.md`:** the calendar has 23 races (Bahrain was reinstated at Sepang); FastF1 needs F1TV; existing code is present | Add as dated notes, original text unchanged | `SPEC.md` changes only with your approval |
+| P-009 | **Strict-mode minimum data table** in `MIN_DATA.md` | Approve as a starting point | Thresholds decide when strict mode refuses to run |
+
+## 2. Working protocol options (P-002)
+
+The brief assumes the assistant can run code and tests itself. In this session that is true only inside a separate Linux workspace with Python 3.13, no `pyarrow`, no `fastf1` and no internet from code.
+
+| Option | How it works | Evidence you get | Cost and risk |
+|---|---|---|---|
+| **A. Bridge** | I write files into this folder and run what I can in my workspace. You run one PowerShell command per checkpoint and paste the summary | My Linux results plus your Windows results | A few minutes of your time per step. Windows-only failures surface one round-trip late. Parquet and download code is first run by you |
+| **B. Bridge with installs** | As A, and you allow package installs in this workspace's network settings. A new chat is needed for the change to take effect | As A, with Parquet tests also run by me | Still not Windows; still no live downloads from my code |
+| **C. A tool that runs on your PC** | Use an assistant that executes commands in the project folder itself, for example Claude Code on Windows. Start it with the resume prompt in the brief's Appendix A | Tests, downloads and git run where the software will live | A different tool to set up. The documents in `docs/` are written so that any new session can continue from them |
+
+Option C matches the brief as written and removes risk R-03. Options A and B work, more slowly, and every report will mark what was run where.
+
+## 3. Changes to the plan
+
+| Stage | Change | Reason |
+|---|---|---|
+| 0b (new, small) | You run `probes/probe_env.py` and `probes/probe_sources.py` and answer P-001 to P-009. Seven regulation values are checked by eye | Closes every NOT RUN item in the Stage 0 reports |
+| 1 | Add: create the Python environment and pin dependencies; move the old scripts if P-003 is approved; record the first run time on your laptop | Housekeeping the brief did not need to mention |
+| 1b (new, moved forward from Stage 2) | A minimal, resumable downloader for OpenF1 and Jolpica timing data. Freeze raw copies of every completed 2026 session (no telemetry yet): about 1,100 and 450 requests | Risk R-01. Raw data in hand protects everything after it |
+| 2 | Adapters for OpenF1, Jolpica and FIA documents (starting grid, circuit map). FastF1 adapter becomes optional. Add: the identifier crosswalk; the compound-nominations table; comparing every 2026 regulation issue to fill in effective dates; per-event values from FIA documents | P-001; gaps found in Stage 0 |
+| 2 | Acceptance test for the computed grid: the 2026 São Paulo Grand Prix must match the FIA grid in all 22 positions | A real, already-verified case |
+| 3 | Holdout fixed as in P-005 before any metric is looked at. Baselines that give only an order are converted to probabilities walk-forward | Keeps the comparison fair |
+| 4 | Order inside the stage: lap filters, tyre model, pace model, circuit segmentation, lap-number trend, clipping index. Telemetry is downloaded here, only for the sessions needed | Each step feeds the next |
+| 5 to 8 | Unchanged | – |
+
+Testing and validation are not skipped or shortened anywhere.
+
+## 4. The plan at a glance
+
+| Stage | Outcome | Done when |
+|---|---|---|
+| 0 | Discovery and design | You approve the design (this checkpoint) |
+| 0b | Open items closed | Probe output received; decisions recorded |
+| 1 | Walking skeleton | `f1sim simulate --demo -n 1000` runs on Windows; determinism, reproduction and integrity tests pass; run time recorded |
+| 1b | Raw 2026 data frozen | Every completed session's timing data is cached and hashed; a rerun works offline |
+| 2 | Data acquisition | A completed race is fetched into a snapshot; bad files are rejected with row-level errors; leakage test passes |
+| 3 | Validation harness | Backtest over all completed non-holdout races produces the baseline table |
+| 4 | Performance models | Component metrics; backtest compared with Stage 3; segment-level Ferrari gain and loss for one event |
+| 5 | Race dynamics | Behaviour tests pass; backtest compared with earlier stages |
+| 6 | Strategy | Reproducible optimisation; manual against optimised with paired intervals |
+| 7 | Reporting | Reports, graphs, exports, `inspect`, history |
+| 8 | Validation campaign | Holdout evaluation, calibration review, sensitivity analysis, user guide |
+
+## 5. The rest of the 2026 season
+
+Three races remain: Las Vegas (22 November UTC), Qatar (29 November) and Abu Dhabi (6 December). They matter in two ways:
+
+- They are the only races that cannot have leaked into anything, which is why they are in the proposed holdout.
+- They are the only chance this year to measure how soon data are published after a session.
+
+Predicting them before they happen would need Stages 1 to 3 finished first. That is not promised.
+
+## 6. Next step
+
+On your "continue", and with P-001 to P-009 answered: Stage 0b if anything is still open, then Stage 1.
