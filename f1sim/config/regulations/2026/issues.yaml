@@ -1,0 +1,43 @@
+# Issue history of the 2026 FIA Formula 1 Regulations, from the FIA regulations archive, read 2026-11-10.
+# Source: docs/REGULATIONS.md section 2. Sections D and E (financial) are not used by the simulator.
+# Assumption A-01: an issue applies from its issue date. Used to report which issue was in force at an event.
+A:
+  - {issue: 1, date: 2025-12-10}
+  - {issue: 2, date: 2026-02-27}
+  - {issue: 3, date: 2026-06-25}
+B:
+  - {issue: 1, date: 2024-10-17}
+  - {issue: 2, date: 2024-12-11}
+  - {issue: 3, date: 2025-07-31}
+  - {issue: 4, date: 2025-12-10}
+  - {issue: 5, date: 2026-02-27}
+  - {issue: 6, date: 2026-04-28}
+  - {issue: 7, date: 2026-06-25}
+  - {issue: 8, date: 2026-08-05}
+  - {issue: 9, date: 2026-10-01}
+C:
+  - {issue: 9, date: 2024-10-17}
+  - {issue: 10, date: 2024-12-11}
+  - {issue: 11, date: 2025-02-26}
+  - {issue: 12, date: 2025-06-10}
+  - {issue: 13, date: 2025-07-31}
+  - {issue: 14, date: 2025-10-16}
+  - {issue: 15, date: 2025-12-10}
+  - {issue: 16, date: 2026-02-27}
+  - {issue: 17, date: 2026-04-28}
+  - {issue: 18, date: 2026-05-07}
+  - {issue: 19, date: 2026-06-25}
+  - {issue: 20, date: 2026-08-05}
+  - {issue: 21, date: 2026-10-19}
+F:
+  - {issue: 1, date: 2024-12-11}
+  - {issue: 2, date: 2025-06-10}
+  - {issue: 3, date: 2025-07-31}
+  - {issue: 4, date: 2025-10-17}
+  - {issue: 5, date: 2025-12-10}
+  - {issue: 6, date: 2026-02-27}
+  - {issue: 7, date: 2026-04-28}
+  - {issue: 8, date: 2026-05-07}
+  - {issue: 9, date: 2026-06-25}
+  - {issue: 10, date: 2026-08-05}
+  - {issue: 11, date: 2026-10-01}

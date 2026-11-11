@@ -1,6 +1,6 @@
 # Architecture and module map
 
-Design version 0 (Stage 0). Nothing here is built yet. `CONTRACTS.md` holds the exact interfaces; this file explains the shape and the reasons.
+Design version 0 (Stage 0), with Stage 1 updates (2026-11-11). Stage 1 built the walking skeleton: `models`, `config`, `engine`, `experiments`, `reporting`, `cli` and the synthetic `demo`. Section 4 marks what exists. `CONTRACTS.md` holds the exact interfaces; this file explains the shape and the reasons.
 
 ## 1. The shape in one picture
 
@@ -63,7 +63,7 @@ Design version 0 (Stage 0). Nothing here is built yet. `CONTRACTS.md` holds the 
 
 | Rule (brief 5.2) | Enforcement |
 |---|---|
-| The engine is pure | `f1sim/engine` may import only `numpy`, the standard library and `f1sim/models`. A test scans its imports and fails on `pandas`, `requests`, `pathlib` file access, or anything from `data`, `cli`, `experiments`. |
+| The engine is pure | `f1sim/engine` may import only `numpy`, the standard library, `f1sim/models` and `f1sim/errors`. For that reason the random-number addresses live in `f1sim/models/seeding.py`. A test (`tests/test_purity.py`) scans the engine's imports and fails on anything else. It also fails on calls such as `open` or `print`, and on distinctive regulation numbers written into engine code. |
 | Provenance lives at the parameter boundary | `ResolvedParameterSet.to_engine_values()` is the only way numbers reach a `RaceConfig`. The engine's types have no provenance fields. The full set and its hash are stored once per experiment. |
 | Configuration is layered | Three ordered layers (defaults, imported or estimated, user overrides). The resolver records which layer supplied each value. `f1sim params diff` reads that record. |
 | Regulations are versioned data | YAML files keyed by section, issue and effective date, with per-event overrides. No regulation number appears in engine code; a test greps for a list of known values. |
@@ -93,6 +93,24 @@ tests/   docs/   reference/ (regulation PDFs, event documents)   templates/
 data/    raw/  cache/  processed/  experiments/        (git-ignored)
 legacy/  the pre-existing scripts, if you approve P-003
 ```
+
+**Built in Stage 1** (D-022):
+- `models/`: `params`, `race`, `seeding`, `template`.
+- `config/`: `layers`, `regulations_loader`, `defaults.yaml`, `regulations/2026/`, `priors/`.
+- `engine/`: `race`, `integrity`.
+- `experiments/`: `assemble`, `runner`, `records`, `storage`, `experiment`.
+- `reporting/`: `stats`, `terminal`.
+- `cli/main.py`.
+- `demo/`: the synthetic dataset and its generator.
+- `tests/`.
+
+**Built in Stage 1b** (D-025): `data/raw_cache.py`, `data/http.py`, `data/plan.py`, `data/freeze.py` and `data/sources/openf1.py`, `data/sources/jolpica.py`. These are the raw-download half of the data layer.
+
+**Built in Stage 2a** (D-026 to D-029): `data/schema.py`, `data/crosswalk.py`, `data/normalise.py`, `data/snapshot.py`, `data/asof.py` (`DataView`), `config/source_priority.yaml`, `config/holdout.yaml` and `cli/data_commands.py`. Snapshots are season-wide, and `DataView(as_of)` makes the cut in time.
+
+**Built in Stage 2b** (D-030): `data/datasets.py`, `data/importer.py` and `templates/`. Imports enter snapshots as `user_<dataset>` tables.
+
+Everything else in the layout above is still to come.
 
 This follows the brief's suggested layout with three changes: `estimation/pit`, `estimation/incidents` and `estimation/overtaking` are added because those parameters are estimated from data like the rest; the engine gains `traffic` and `integrity`; FastF1 becomes `fastf1_optional` (proposal P-001).
 

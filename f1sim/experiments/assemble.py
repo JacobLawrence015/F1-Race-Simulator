@@ -1,0 +1,95 @@
+"""Race management (component D): template + engine values -> RaceConfig.
+
+This is the only place where parameter names are mapped onto engine arrays. A parameter the engine
+needs but the resolved set lacks (or holds as missing) raises MissingDataError naming it; nothing is
+replaced by zero.
+
+Parameter names used in Stage 1 (`<team>` is a team_id, `<driver>` a driver_id, `<ROLE>` a compound):
+
+    circuit.lap_length_m, circuit.sector_fraction, pace.reference_lap_s,
+    pace.car_offset_s.<team>, pace.driver_offset_s.<driver>, pace.lap_noise_sd_s.<driver>,
+    tyre.<ROLE>.offset_s, tyre.<ROLE>.deg_s_per_lap, tyre.deg_multiplier.<team>,
+    fuel.start_mass_kg, fuel.burn_kg_per_lap, fuel.time_per_kg_s,
+    pit.lane_loss_s, pit.stationary_s.<team>,
+    traffic.min_gap_s, overtake.p_max, overtake.steepness_per_s, overtake.threshold_s,
+    start.grid_slot_gap_s,
+    reg.points_full_distance, reg.classification_min_share, reg.dry_specs_required
+"""
+from __future__ import annotations
+
+from f1sim.errors import ConfigError
+from f1sim.models.params import EngineValues
+from f1sim.models.race import (
+    CarPlan, CarsConfig, FuelConfig, PaceConfig, PitConfig, RaceConfig, RulesConfig, TrafficConfig, TyreConfig,
+)
+from f1sim.models.template import RaceTemplate
+
+
+def build_race_config(template: RaceTemplate, values: EngineValues, master_seed: int,
+                      simulation_index: int) -> RaceConfig:
+    entries = template.entries
+    n = len(entries)
+    teams = sorted({e.team_id for e in entries})
+    team_index = [teams.index(e.team_id) for e in entries]
+    grid_pos = {car_id: pos for pos, car_id in enumerate(template.grid, start=1)}
+    grid = [grid_pos[e.car_id] for e in entries]
+    slot_gap = float(values["start.grid_slot_gap_s"])
+    if slot_gap < 0:
+        raise ConfigError("start.grid_slot_gap_s must be >= 0")
+
+    compounds = template.compounds
+    comp_index = {c: k for k, c in enumerate(compounds)}
+    offset = [[float(values[f"tyre.{c}.offset_s"]) for c in compounds]] * n
+    deg = [[float(values[f"tyre.{c}.deg_s_per_lap"]) * float(values[f"tyre.deg_multiplier.{e.team_id}"])
+            for c in compounds] for e in entries]
+
+    plans = []
+    for spec in template.strategies:
+        stints = spec.stints
+        stops = tuple((stints[i].end_lap, comp_index[stints[i + 1].compound]) for i in range(len(stints) - 1))
+        plans.append(CarPlan(comp_index[stints[0].compound], spec.start_tyre_age_laps, stops))
+
+    points = values["reg.points_full_distance"]
+    if not isinstance(points, tuple):
+        raise ConfigError("reg.points_full_distance must be a list of points")
+
+    return RaceConfig(
+        event_id=template.event_id,
+        n_laps=template.n_laps,
+        lap_length_m=float(values["circuit.lap_length_m"]),
+        master_seed=master_seed,
+        simulation_index=simulation_index,
+        cars=CarsConfig(
+            car_ids=template.car_ids, team_index=team_index, grid_position=grid,
+            start_offset_s=[slot_gap * (g - 1) for g in grid],
+        ),
+        pace=PaceConfig(
+            reference_lap_s=float(values["pace.reference_lap_s"]),
+            sector_fraction=values["circuit.sector_fraction"],
+            car_offset_s=[float(values[f"pace.car_offset_s.{e.team_id}"]) for e in entries],
+            driver_offset_s=[float(values[f"pace.driver_offset_s.{e.driver_id}"]) for e in entries],
+            lap_noise_sd_s=[float(values[f"pace.lap_noise_sd_s.{e.driver_id}"]) for e in entries],
+        ),
+        tyres=TyreConfig(compounds=compounds, is_dry=template.compound_is_dry, offset_s=offset, deg_s_per_lap=deg),
+        fuel=FuelConfig(
+            start_kg=[float(values["fuel.start_mass_kg"])] * n,
+            burn_kg_per_lap=[float(values["fuel.burn_kg_per_lap"])] * n,
+            time_per_kg_s=[float(values["fuel.time_per_kg_s"])] * n,
+        ),
+        pit=PitConfig(
+            lane_loss_s=float(values["pit.lane_loss_s"]),
+            stationary_s=[float(values[f"pit.stationary_s.{e.team_id}"]) for e in entries],
+        ),
+        traffic=TrafficConfig(
+            min_gap_s=float(values["traffic.min_gap_s"]),
+            overtake_p_max=float(values["overtake.p_max"]),
+            overtake_steepness_per_s=float(values["overtake.steepness_per_s"]),
+            overtake_threshold_s=float(values["overtake.threshold_s"]),
+        ),
+        rules=RulesConfig(
+            points=points,
+            classification_share=float(values["reg.classification_min_share"]),
+            dry_specs_required=int(values["reg.dry_specs_required"]),
+        ),
+        plans=tuple(plans),
+    )

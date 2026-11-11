@@ -1,0 +1,61 @@
+# Race format and classification (docs/REGULATIONS.md 4.2). "n/e": see points.yaml.
+- id: RACE-01
+  name: race_distance_min
+  description: Race distance is the fewest complete laps exceeding this distance
+  units: km
+  article: B2.5.2
+  versions:
+    - value: 305
+      section: B
+      issue: 9
+      effective_from: 2026-01-01
+      status: verified from FIA document
+      note: "n/e: assumed to apply all season (A-01)"
+- id: RACE-02
+  name: race_distance_min_monaco
+  description: Monaco race distance is the fewest complete laps exceeding this distance
+  units: km
+  article: B2.5.2(b)
+  versions:
+    - value: 260
+      section: B
+      issue: 9
+      effective_from: 2026-01-01
+      status: verified from FIA document
+      note: "n/e: assumed to apply all season (A-01)"
+- id: RACE-03
+  name: race_time_limit
+  description: Time limit from the start signal
+  units: h
+  article: B2.5.3
+  versions:
+    - value: 2
+      section: B
+      issue: 9
+      effective_from: 2026-01-01
+      status: verified from FIA document
+      note: "n/e: assumed to apply all season (A-01)"
+- id: RACE-04
+  name: race_time_limit_with_suspensions
+  description: Time limit including suspensions
+  units: h
+  article: B2.5.3
+  versions:
+    - value: 3
+      section: B
+      issue: 9
+      effective_from: 2026-01-01
+      status: verified from FIA document
+      note: "n/e: assumed to apply all season (A-01)"
+- id: RACE-08
+  name: classification_min_share
+  description: A car is not classified if it completed fewer than this share of the winner's laps (rounded down)
+  units: "%"
+  article: B2.5.5
+  versions:
+    - value: 90
+      section: B
+      issue: 9
+      effective_from: 2026-01-01
+      status: verified from FIA document
+      note: "n/e: assumed to apply all season (A-01)"

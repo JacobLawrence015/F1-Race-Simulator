@@ -1,0 +1,38 @@
+# Per-circuit overtaking priors supplied by the user (brief section 10.2; proposal P-003, approved 2026-11-10).
+# Copied unchanged from legacy/tracks.py (last edited 2026-10-13) on 2026-11-10.
+# These are the user's own estimates: origin user_supplied, status assumed. They are priors, to be
+# replaced by values calibrated on 2026 races when the data allow (Stage 5). Not used in Stage 1.
+#
+# Model (MATHS.md section 8): chance per lap that a car completes a pass on the car ahead,
+#   p_lap = maximum_chance / (1 + exp(-steepness_per_s * (advantage_s - threshold_s)))
+# where advantage_s is how many seconds per lap faster the attacker is.
+#
+# circuit_id: Jolpica circuitId, matched by name to https://api.jolpi.ca/ergast/f1/2026.json (retrieved 2026-11-10).
+origin: user_supplied
+status: assumed
+source: legacy/tracks.py
+units: {threshold_s: s, steepness_per_s: 1/s, maximum_chance: probability per lap}
+not_covered: [sepang]   # round 16 (Bahrain Grand Prix in Malaysia) has no entry in the source
+circuits:
+  - {name_in_source: Australia,   circuit_id: albert_park,   threshold_s: 0.30, steepness_per_s: 4, maximum_chance: 0.50}
+  - {name_in_source: China,       circuit_id: shanghai,      threshold_s: 0.25, steepness_per_s: 4, maximum_chance: 0.55}
+  - {name_in_source: Japan,       circuit_id: suzuka,        threshold_s: 0.40, steepness_per_s: 4, maximum_chance: 0.40}
+  - {name_in_source: Miami,       circuit_id: miami,         threshold_s: 0.25, steepness_per_s: 4, maximum_chance: 0.55}
+  - {name_in_source: Canada,      circuit_id: villeneuve,    threshold_s: 0.20, steepness_per_s: 4, maximum_chance: 0.60}
+  - {name_in_source: Monaco,      circuit_id: monaco,        threshold_s: 0.70, steepness_per_s: 4, maximum_chance: 0.25}
+  - {name_in_source: Barcelona,   circuit_id: catalunya,     threshold_s: 0.40, steepness_per_s: 4, maximum_chance: 0.40}
+  - {name_in_source: Austria,     circuit_id: red_bull_ring, threshold_s: 0.25, steepness_per_s: 4, maximum_chance: 0.55}
+  - {name_in_source: Silverstone, circuit_id: silverstone,   threshold_s: 0.30, steepness_per_s: 4, maximum_chance: 0.50}
+  - {name_in_source: Spa,         circuit_id: spa,           threshold_s: 0.20, steepness_per_s: 4, maximum_chance: 0.60}
+  - {name_in_source: Hungary,     circuit_id: hungaroring,   threshold_s: 0.50, steepness_per_s: 4, maximum_chance: 0.35}
+  - {name_in_source: Zandvoort,   circuit_id: zandvoort,     threshold_s: 0.50, steepness_per_s: 4, maximum_chance: 0.35}
+  - {name_in_source: Monza,       circuit_id: monza,         threshold_s: 0.15, steepness_per_s: 4, maximum_chance: 0.65}
+  - {name_in_source: Madrid,      circuit_id: madring,       threshold_s: 0.35, steepness_per_s: 4, maximum_chance: 0.45}
+  - {name_in_source: Baku,        circuit_id: baku,          threshold_s: 0.15, steepness_per_s: 4, maximum_chance: 0.65}
+  - {name_in_source: Singapore,   circuit_id: marina_bay,    threshold_s: 0.60, steepness_per_s: 4, maximum_chance: 0.30}
+  - {name_in_source: Austin,      circuit_id: americas,      threshold_s: 0.30, steepness_per_s: 4, maximum_chance: 0.50}
+  - {name_in_source: Mexico,      circuit_id: rodriguez,     threshold_s: 0.25, steepness_per_s: 4, maximum_chance: 0.55}
+  - {name_in_source: Brazil,      circuit_id: interlagos,    threshold_s: 0.25, steepness_per_s: 4, maximum_chance: 0.55}
+  - {name_in_source: Las Vegas,   circuit_id: vegas,         threshold_s: 0.15, steepness_per_s: 4, maximum_chance: 0.65}
+  - {name_in_source: Qatar,       circuit_id: losail,        threshold_s: 0.45, steepness_per_s: 4, maximum_chance: 0.40}
+  - {name_in_source: Abu Dhabi,   circuit_id: yas_marina,    threshold_s: 0.25, steepness_per_s: 4, maximum_chance: 0.55}

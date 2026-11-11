@@ -1,6 +1,18 @@
 # Testing strategy
 
-Version 0 (Stage 0). No tests exist yet; the first are written in Stage 1.
+Version 1 (Stage 1, 2026-11-11). The suite lives in `tests/` and runs on the Windows machine:
+
+```powershell
+uv run pytest -q
+```
+
+Results:
+- Stage 1: 78 passed.
+- Stage 1b: 90 passed.
+- Stage 2a: 124 passed, including the leakage tests on invented data and on the real São Paulo 2026 race (LOG.md, session 2).
+- Stage 2b: 151 passed. The importer tests cover every rejection rule with its row and column.
+
+Real-data tests read the local raw cache, are skipped with a printed reason where it is absent, and use only non-holdout rounds. The performance budget is 30 s, because run time on the laptop varies by up to about 2.5 times (LOG.md). The download tests use a fake transport and never touch the network (section 1). Markers: `integration`, `regression`, `performance`, `needs_pyarrow`, `windows`. Since P-002 (option C), tests run where the software lives, so section 2's split between the two places no longer applies.
 
 ## 1. Principles
 

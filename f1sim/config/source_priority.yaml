@@ -1,0 +1,22 @@
+# Source priority (brief 7.1; STAGE0_DATA_SOURCES.md). The first source listed wins; every disagreement
+# between sources is logged in the snapshot's `discrepancies` table with both values and the one chosen.
+#
+# Change from the Stage 0 table (D-026, 2026-11-11): session times now come from OpenF1 first. Jolpica gives
+# the 2026 Miami race start as 20:00 UTC; OpenF1 gives 17:00 and the race's own timing data begins at
+# 17:04 UTC. When the two disagree, the EARLIER start is used, so a backtest can never be given a race
+# start that falls after the race had begun.
+regulation_values: [fia_document, formula1_com, news]
+calendar_rounds: [jolpica, openf1]          # which rounds exist, their names and circuits
+session_times: [openf1, jolpica]            # scheduled start and end of each session (D-026)
+entry_list: [openf1, jolpica]
+starting_grid: [fia_document, openf1, jolpica, computed]
+classification: [jolpica, openf1]           # race and sprint results
+qualifying_times: [jolpica, openf1]
+lap_and_sector_times: [openf1, jolpica]
+stints_and_compounds: [openf1]
+pit_lane_and_stationary_time: [openf1, jolpica]
+race_control: [openf1]
+weather: [openf1, user_file]
+telemetry: [openf1]
+compound_nominations: [pirelli, user_file]
+circuit_lengths_and_sectors: [fia_document, telemetry, multiviewer]

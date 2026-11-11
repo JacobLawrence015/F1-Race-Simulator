@@ -1,0 +1,13 @@
+# Tyres (docs/REGULATIONS.md 4.9). "n/e": see points.yaml.
+- id: TYR-05
+  name: dry_specs_required
+  description: In a dry race each driver must use this many dry specifications, one of them a mandatory race specification; otherwise disqualified
+  units: specifications
+  article: B6.3.6
+  versions:
+    - value: 2
+      section: B
+      issue: 9
+      effective_from: 2026-01-01
+      status: verified from FIA document
+      note: "n/e: assumed to apply all season (A-01). The mandatory-specification part is per-event data (TYR-07) and is not applied in Stage 1"

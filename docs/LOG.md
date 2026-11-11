@@ -106,4 +106,222 @@ All commands run on the Windows machine (Windows 11 10.0.26200, 12 logical CPUs,
 
 **Decision recorded:** D-018 (the project runs on Python 3.15.2 through a uv-managed `.venv`; the plain `python` command is 3.14.7).
 
-**Commit:** `docs/` and `probes/` committed as the repository's first commit (the hash is in the Stage 1 section below). `probes/out/` stays git-ignored, so no downloaded data is in git (R-16).
+**Commit:** `docs/` and `probes/` committed as the repository's first commit, `a36d70d`, on `master`. `probes/out/` stays git-ignored, so no downloaded data is in git (R-16).
+
+### Stage 1: walking skeleton (at checkpoint)
+
+**Built:**
+- **Housekeeping (P-003).**
+  - The five old scripts moved to `legacy/`.
+  - The `tracks.py` priors copied to `f1sim/config/priors/overtaking_user_supplied.yaml`, mapped to Jolpica circuit IDs. Sepang has no entry.
+  - New `pyproject.toml` with every dependency pinned (numpy 2.5.4, pandas 3.1.1, pyarrow 26.0.1, scipy 1.18.1, matplotlib 3.11.2, openpyxl 3.1.5, PyYAML 6.0.3, requests 2.34.2; pytest 9.2.0 for development), plus `uv.lock`, `.python-version` (3.15), a root `.gitignore`, and the `.venv` rebuilt on Python 3.15.2.
+- **Parameters with provenance** (`models/params.py`) and the **three configuration layers** with `--set` overrides (`config/layers.py`, `config/defaults.yaml`).
+- **Effective-dated regulations** (`config/regulations_loader.py`, `config/regulations/2026/*.yaml`): points, race distance and time limits, classification, the two-specification tyre rule, four energy rules (EN-07 really changes at Miami) and the issue history.
+- **Engine** (`engine/race.py`, `engine/integrity.py`):
+  - full grid, lap by lap;
+  - base pace, linear degradation, fuel mass effect, lap-time noise and fixed pit loss;
+  - one logistic pass attempt per lap when a car closes within the minimum gap;
+  - chequered-flag and lapped-car handling, classification, points and the tyre-rule disqualification;
+  - time-loss attribution that sums exactly to each lap time;
+  - the ten integrity checks after every race.
+- **Random-number addresses** (`models/seeding.py`).
+- **Race assembly** (`experiments/assemble.py`).
+- **Monte Carlo runner** with spawn workers (`experiments/runner.py`).
+- **Storage**: a JSON manifest, `inputs.json` and Parquet tables (`experiments/storage.py`, `experiments/experiment.py`), with `reproduce_race`.
+- **Terminal summary** with Wilson and t intervals (`reporting/`).
+- **CLI** (`cli/main.py`): `simulate`, `params show/diff`, `experiments list/reproduce`, and stubs for the planned commands.
+- **Synthetic demo dataset** and its generator (`demo/`).
+
+**Decisions recorded:** D-019 (PyYAML built as pure Python), D-020 (demo dataset and the median rule), D-021 (worker count), D-022 (Stage 1 implementation choices), D-023 (P-003 carried out), D-024 (first regression reference). A-06 updated. `CONTRACTS.md` raised to version 1 to match the code. ARCHITECTURE, TESTING, STAGE_PLAN, RISKS (U-01, U-02, U-04 resolved; R-03 closed; R-14 updated; R-21 added), REGULATIONS section 8 and `probes/README.md` updated.
+
+**Problem met and solved:** `uv sync` stopped with "Microsoft Visual C++ 14.0 or greater is required". PyYAML 6.0.3 has no Windows wheel for Python 3.15, so uv built it from source. `pyproject.toml` now builds PyYAML's pure-Python version, which needs no compiler (D-019). This corrects D-009's claim that nothing needs a compiler.
+
+**Evidence** (Windows 11, Python 3.15.2, PowerShell, project folder):
+
+| Command | Result |
+|---|---|
+| `uv run pytest -q` | **78 passed** in 13.39 s, exit code 0. Nothing skipped |
+| `uv run f1sim simulate --demo -n 1000 --seed 2026` | Exit code 0. **Wall time 5.27 s** (`Measure-Command`) including start-up: simulate 2.12 s (4 workers, auto), tabulate 0.16 s, store 0.69 s. **Integrity: 1000/1000 races passed every check.** Stored as `data\experiments\20261111T112649Z-demo-71bfec92` (about 72 MB, 67 MB of it the lap table) |
+| Same command, `--workers 1`, `4` and `8` | simulate 5.58 s, 2.29 s and 1.95 s; **identical result hashes for all 1,000 races** in the three runs |
+| `uv run f1sim experiments reproduce 20261111T112649Z-demo --sim 417` | `match: the race was reproduced exactly` (stored and reproduced hash `99057cf8…4fa893`) |
+| `uv run python -m tests.test_regression --write` | First regression reference: `win32|python 3.15.2|numpy 2.5.4`, hash `bb17d7cf…88d3f` (D-024) |
+| `uv run f1sim optimise` | Prints that it arrives in Stage 6; exit code 1, as designed |
+
+**Done criteria (brief section 17, Stage 1):** `f1sim simulate --demo -n 1000` runs end to end on Windows: met. Determinism and single-race reproduction tests pass: met. Integrity checks pass: met. Run time recorded: met (above; performance budget 15 s for 1,000 single-worker simulations, `tests/test_performance.py`).
+
+**Open issues:**
+- Stage 1 is **not committed**. You asked only for `docs/` and `probes/` to be committed; so manifests show `code_dirty: true` until the code is committed.
+- A stored 1,000-simulation experiment takes about 72 MB (R-21). Reconsider in Stage 7; changing the stored format needs your approval.
+- Still open from Stage 0: the seven regulation values to check by eye (REGULATIONS.md section 7). A-01 to A-07 remain assumptions.
+- The demo's numbers are synthetic. Leclerc's and Hamilton's demo results reflect random draws and the median rule, not evidence (D-020).
+- **Not modelled yet, by design:** segment-level times, energy, Safety Car and VSC, red flags, incidents, failures, weather, strategy policies, pit-stop variation, team orders. The summary says "not modelled in Stage 1" for retirements; it never shows 0%.
+
+**Next step:** on your "continue", Stage 1b: a minimal resumable downloader that freezes the raw OpenF1 and Jolpica timing data for every completed 2026 session (P-006), then Stage 2.
+
+**Checkpoint outcome (2026-11-11):** the user said "continue". The question of whether to commit the Stage 1 code was not answered, so nothing was committed.
+
+### Stage 1b: raw 2026 timing data frozen (at checkpoint)
+
+**Start of work:** `uv run pytest -q`: 78 passed.
+
+**Built** (D-025):
+- `f1sim/data/raw_cache.py`: every response kept byte for byte, gzip-compressed, with a SHA-256 sidecar. Writes are atomic, entries are never overwritten, and calendars are kept as dated versions.
+- `f1sim/data/http.py`: one polite fetcher per source, with fixed spacing, HTTP 429 and `Retry-After`, and retries. The network layer is injectable, so tests use a fake.
+- `f1sim/data/sources/openf1.py` and `jolpica.py`: plans for every completed session and round.
+- `f1sim/data/freeze.py`: online, offline and dry-run modes; an index file with a content hash.
+- CLI: `f1sim data freeze` and `f1sim data verify`.
+- New error `SourceError` (exit code 9).
+- `f1sim/paths.py`, which now holds `default_data_dir`.
+- `tests/test_data_freeze.py`: 12 tests. None touches the network.
+
+**The plan, from the live calendars at 2026-11-11T12:13Z:**
+- **OpenF1, 920 requests:** 106 completed sessions (two pre-season tests of three days each, plus 20 Grands Prix of five sessions each; 26 are races or sprints) at 8 timing endpoints each, plus `intervals` and `overtakes` for the 26, plus 20 starting grids.
+- **Jolpica, 89 logical requests, 317 pages:** rounds 1 to 20, with sprints at rounds 2, 4, 5, 9, 12 and 17.
+- **Excluded:** the cancelled Bahrain (April) and Saudi Arabian meetings. The Bahrain Grand Prix held at Sepang is included.
+
+**Evidence** (Windows 11, Python 3.15.2, PowerShell, project folder):
+
+| Command | Result |
+|---|---|
+| `uv run f1sim data freeze --dry-run` | Plan as above; only the calendars were fetched |
+| `uv run f1sim data freeze` | Exit code 0, 12:13:03Z to 12:52:41Z (**39.6 min**). OpenF1: 920 entries, 922 requests sent, **0 failed, 0 throttled (HTTP 429)**, 72 "no results" answers, all from the `pit` endpoint in sessions without recorded stops. Jolpica: 317 pages, 318 requests, 0 failed, 0 throttled. Content hash `7a29dff1…7b9335`. Index `data\raw\freeze\2026-20261111T121303Z-online.json` |
+| `uv run f1sim data verify` | `checked 1243 cached responses … all hashes match` (920 + 317 + 6 calendar versions) |
+| Network blocked (`HTTPS_PROXY` and `HTTP_PROXY` pointed at `127.0.0.1:9`); control request | Fails with `NewConnectionError`, so the block works |
+| Same blocked network: `.venv\Scripts\f1sim.exe data freeze --offline` | Exit code 0, **0 requests sent, complete**, content hash `7a29dff1…7b9335`, identical to the online run |
+| `uv run pytest -q` | **90 passed**, exit code 0 |
+
+**Size:** 131.0 MB of OpenF1 JSON and 2.2 MB of Jolpica JSON, uncompressed; 15 MB and 1.9 MB on disk. All under `data/raw/`, which is git-ignored.
+
+**Done criteria (STAGE_PLAN, Stage 1b):** every completed session's timing data is cached and hashed: met. A rerun works offline: met. That covers rounds 1 to 20 and all pre-season testing.
+
+**Holdout (P-005):** rounds 10, 14 and 18 were frozen like the rest. Only counts, sizes and hashes were looked at; none of their race data was viewed.
+
+**Open issues:**
+- **Rounds 21 to 23** (Las Vegas 22 November, Qatar 29 November, Abu Dhabi 6 December) are not frozen yet. Running `uv run f1sim data freeze` again about 24 hours after each race adds them and fetches nothing else. They are holdout races.
+- **Publication delay (U-05)** is still unmeasured. A run of `uv run f1sim data freeze --min-age-hours 1` shortly after a Las Vegas session would show when data first appears.
+- **Rate limits (A-06):** neither source sent rate-limit headers, so the spacing remains an assumption. It caused no throttling.
+- **Not frozen:** telemetry (Stage 4), pre-2026 history (Stage 2, P-004), FIA documents (Stage 2).
+- **Nothing committed:** the Stage 1 and Stage 1b code is still uncommitted.
+
+**Next step:** on your "continue", Stage 2 (data acquisition). The first job is turning the frozen raw data into validated tables with provenance and `available_from`; then `DataView(as_of)` with the leakage test, the crosswalk, snapshots, the computed and official grids, and the file importer.
+
+**Checkpoint outcome (2026-11-11):** the user said "continue" (typed "contunue"). The commit question was again not answered, so nothing was committed.
+
+### Stage 2a: processed tables, crosswalk, snapshots and DataView (at checkpoint)
+
+Stage 2 is split into 2a, 2b and 2c (D-029).
+
+**Start of work:** `uv run pytest -q` gave **1 failed, 89 passed** in 33.47 s. I printed only the summary line, so the failing test's name was lost, and a rerun passed (90 passed). Diagnosis:
+- The suite normally takes 13 to 20 s, so this run was unusually slow.
+- The only timing-dependent test is the performance test (1,000 simulations, 15 s budget).
+- Identical runs of that workload took 11.4 to 13.3 s at the time, against 5.6 s in the morning and 6.5 to 7.7 s soon after. A code-independent micro-benchmark was unchanged (0.80 ms against 0.86 to 0.90 ms), so the CPU was being held back on sustained work.
+- **Most likely the performance test failed. That is inferred, not confirmed.**
+
+The budget was raised to 30 s, about 2.3 times the slowest time seen (`tests/test_performance.py` says why). Then three full runs with failures printed by name: 90 passed each time.
+
+**Run time on this laptop varies by up to about 2.5 times within an hour.** Run times in reports are quoted as observed, with that caveat.
+
+**Built:**
+- `f1sim/data/schema.py`: table definitions and validation.
+- `f1sim/data/crosswalk.py`: events, drivers and teams.
+- `f1sim/data/normalise.py`: raw cache to tables, unit conversion, cross-checks.
+- `f1sim/data/snapshot.py` and `f1sim/data/asof.py` (`DataView`).
+- `f1sim/config/source_priority.yaml` and `f1sim/config/holdout.yaml`.
+- `f1sim/cli/data_commands.py`: `event list/show`, `data snapshot/fetch/status`.
+- `run_freeze` gained a `select` filter for single-event fetches.
+- `code_version` moved to `f1sim/paths.py`.
+- `tests/test_data_layer.py`: 34 tests; the integration ones read the local raw cache, skip with a reason when it is absent, and use only rounds 4 and 20.
+
+**Findings from the real data** (no holdout results viewed):
+- **Miami race start (D-026).** Jolpica says 20:00 UTC; OpenF1 says 17:00 and the race's timing data starts at 17:04. With the Stage 0 source priority, a Miami backtest would have used race data. Fixed: OpenF1 first, and the earlier start whenever they differ.
+- **Crosswalk.** Every OpenF1 driver mapped: 17 practice stand-in numbers by permanent number or family name, and car 46 in Barcelona FP1 by its season-unique number. One record naming car 236 (Mexico City FP3 pit data) was left out as impossible. 11 OpenF1 team names map to 11 constructors.
+- **Cross-checks:**
+  - Race classification: Jolpica and OpenF1 differ once in 26 race-type sessions (one `laps_completed`).
+  - Pit-lane time: 220 stops differ by more than 2 ms, with a median of 0.05 s, 99% within 0.1 s, and one of 3.7 s. 15 stops appear in Jolpica only.
+  - Lap times: 439 differ, of which 429 are lap 1; the two sources time lap 1 differently. Of the other 10, 9 differ by 0.05 to 0.93 s and one by 174 s.
+- **Issues logged (39):** 24 weather zeros stored as missing; 12 laps whose sector times do not add up to the lap time; 2 impossible car numbers; 1 number mapped by the season rule.
+
+**Evidence** (Windows 11, Python 3.15.2, PowerShell):
+
+| Command | Result |
+|---|---|
+| `uv run f1sim data snapshot` | Snapshot built in about 7 s: events 23, sessions 115, entries 2,199, laps 59,537, stints 8,194, pit_stops 1,757, race_control 9,375, weather 9,980, results 572, qualifying 435, lap_positions 23,539, positions 70,226, intervals 572,092, overtakes 5,627; 676 discrepancies, 39 issues. 9.4 MB on disk |
+| `uv run f1sim event list` | 23 events; rounds 1 to 20 completed; holdout rounds 10, 14 and 18 flagged |
+| `uv run f1sim event show 2026-20-interlagos` | 5 sessions with 22 entries each, R 1,437 laps, 22 results, Q 22 qualifying rows (counts only) |
+| `uv run f1sim data fetch 2026-20-interlagos` | Exit code 0. Planned 43 OpenF1 and 7 Jolpica requests (21 pages), all already cached; snapshot `2026@20261111T134954Z-50b12a8b` |
+| Network blocked (`HTTPS_PROXY`, `HTTP_PROXY` at `127.0.0.1:9`): `.venv\Scripts\f1sim.exe data fetch 2026-20-interlagos --offline` | Exit code 0, **same content hash** `50b12a8b…` |
+| `uv run pytest -q` | **124 passed**, exit code 0 |
+
+**Leakage test** (`tests/test_data_layer.py`): with `as_of` set to the São Paulo race start, the race's laps, stints, pit stops, results, lap positions, positions, intervals and overtakes all raise `LeakageError`. Qualifying data, and the 16:48 "RISK OF RAIN FOR THE F1 RACE IS 80%" notice, are readable. `completed` and the race's actual end read as missing.
+
+**Done criteria (brief 17, Stage 2, the parts in 2a):**
+- A completed 2026 race can be selected and its data fetched into a snapshot: met.
+- The leakage test passes: met.
+- A rerun works offline from the cache: met.
+- Invalid files are rejected with row-level errors: Stage 2b (the importer). Downloaded data is already checked with row-level reports.
+
+**Open issues:**
+- 2b and 2c remain. That includes `scheduled_laps` and `lap_length_m`, which are missing until the FIA circuit maps are read.
+- Four snapshots now exist under `data/processed` (9.4 MB each). They are immutable; old ones can be deleted by hand.
+- Nothing committed.
+
+**Next step:** on your "continue", Stage 2b: the file importer, with mapping files, unit conversion, row-level rejection and templates.
+
+**Checkpoint outcome (2026-11-11):** the user said "continue". The commit question was again not answered, so nothing was committed.
+
+### Stage 2b: file importer (at checkpoint)
+
+**Start of work:** `uv run pytest -q`: 124 passed.
+
+**Built** (D-030):
+- `f1sim/data/datasets.py`: 8 dataset types with typed fields, SI units, ranges, choices and keys; it also generates the templates.
+- `f1sim/data/importer.py`: mapping files, CSV, XLSX, JSON and Parquet reading, conversion, row-level validation, storage of accepted imports.
+- `templates/`: header-only CSV and mapping per dataset, plus a README.
+- `user_<dataset>` tables in snapshots, read through `DataView` like the rest.
+- CLI: `f1sim data import <file> --mapping <m>` and `f1sim data imports`.
+- `tests/test_importer.py`: 27 tests.
+
+**Problems met and fixed:**
+- `92347 ms × 0.001` gave `92.34700000000001 s`. Conversions now divide (`92347 / 1000 = 92.347`), keeping exact decimals exact.
+- Two older tests used `data status` and `data import` as examples of unbuilt commands. Both commands now exist, so the tests use a command that is still planned.
+- Problems are now listed in row order, and files with a byte-order mark (common from Windows tools) are read correctly.
+
+**Evidence** (Windows 11, Python 3.15.2, PowerShell):
+
+| Command | Result |
+|---|---|
+| `uv run pytest -q` | **151 passed**, exit code 0 |
+| `uv run f1sim data import bad_sets.csv --mapping sets.mapping.yaml --data-dir <scratch>` | **Exit code 3, nothing imported.** Four problems listed: row 3 `New` 'maybe' (not true or false); row 3 `Laps` '-1' (out of range 0 to 100); row 3 duplicate key, same as row 2; row 4 `Compound` 'X' (not a known compound). The full report was written to `imports\rejected\…errors.csv` |
+| Same with `good_sets.csv` | Exit code 0, stored as `20261111T140528Z-tyre_sets-59ce139b` |
+| `uv run f1sim data imports --data-dir <scratch>` | Lists that import |
+
+The demonstration used a scratch data folder, so no invented rows reached the real `data/imports`, or from there the real snapshots.
+
+**Tests cover:**
+- each defect on its own row and column: wrong type, out of range, `0` checked rather than treated as missing, unknown choice, non-whole number, missing required value, unknown session code, malformed event id, unreadable time;
+- duplicate keys naming both rows;
+- missing time zones;
+- missing columns and empty files;
+- eight kinds of bad mapping;
+- unknown events and drivers;
+- XLSX, JSON and Parquet;
+- unit conversion (%, °F, ms, km/h);
+- templates matching their definitions;
+- CLI rejection and storage, and refusal of a second import of the same file;
+- an import reaching the snapshot and staying invisible before its declared `available_from` (`LeakageError`).
+
+**Done criterion (brief 17, Stage 2):** invalid files are rejected with row-level errors: met.
+
+**Open issues:** Stage 2c remains. Nothing committed.
+
+**Next step:** on your "continue", Stage 2c:
+- download the FIA event documents (Final Starting Grid, penalties, circuit maps) into `reference/`;
+- the computed grid, with the São Paulo 22/22 acceptance test, and reconciliation with the official grid;
+- compound nominations;
+- comparing all 2026 regulation issues to fill in effective dates.
+
+Reading PDFs needs a PDF text library: a new dependency, which I will propose first.
+
+**Your answers at this checkpoint (2026-11-11):**
+- PDF library: **pypdf** (P-010, approved).
+- **Commit now.** Everything from Stages 1 to 2b was committed on `master`. `data/` stays git-ignored, so no downloaded or imported data is in git.

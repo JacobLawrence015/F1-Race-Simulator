@@ -1,5 +1,7 @@
 # Stage 0 probe scripts (throwaway)
 
+> **Stage 0b (2026-11-10):** `probe_env.py`, `probe_sources.py`, `check_design_facts.py` and `bench_skeleton_loop.py` were run on the Windows machine with Python 3.15.2. Every check passed, and the source probe got 30 of 30 HTTP 200 responses. `probe_fastf1.py` was not run (FastF1 is optional, P-001). Results are in `docs/LOG.md`, session 2. The table below describes the Stage 0 state.
+
 These are not part of the simulator. They exist because the assistant that wrote Stage 0 could read and write files in this folder but could not run anything on this computer, and its own workspace had no internet access from the shell and could not install `pyarrow` or `fastf1`. Running them here closes the gaps marked **NOT RUN** in `docs/STAGE0_ENVIRONMENT.md` and `docs/STAGE0_DATA_SOURCES.md`.
 
 Run them in PowerShell from the project folder. Paste the printed output back into the chat.

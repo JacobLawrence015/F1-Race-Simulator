@@ -1,0 +1,18 @@
+# Mapping for a `pit_stops` file: Pit stops: pit-lane and stationary times.
+# Copy this file and the matching CSV, put your data in the CSV, then edit the lines marked EDIT.
+# Import with:  uv run f1sim data import <your file> --mapping <this file>
+# Each entry under `columns` is: <column name in your file>: {field: <internal field>, units: <your units>}.
+# Leave `units` out when the column is already in the internal unit shown.
+# `values` translates codes, for example {S: SOFT, M: MEDIUM, H: HARD}.
+dataset: pit_stops
+file_format: csv                       # csv, xlsx, json or parquet
+available_from: REPLACE-WITH-UTC-TIME  # EDIT: when this information became public, e.g. 2026-11-07T19:00:00Z
+status: measured                       # EDIT if needed: measured, estimated or assumed
+timezone: UTC                          # EDIT: time zone of any timestamps written without an offset
+columns:
+  event_id: {field: event_id}               # string; required; e.g. 2026-20-interlagos (see `f1sim event list`)
+  session_code: {field: session_code}       # choice; required; one of FP1/FP2/FP3/SQ/S/Q/R
+  driver_id: {field: driver_id}             # string; required; Jolpica driver id, e.g. leclerc
+  lap_number: {field: lap_number}           # int; required; range 1 to 200
+  lane_time_s: {field: lane_time_s}         # float, s; range 5 to 180
+  stationary_time_s: {field: stationary_time_s}# float, s; range 0.5 to 120

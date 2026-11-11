@@ -1,0 +1,15 @@
+# Project defaults (configuration layer 1 of 3: defaults < imported or estimated values < user overrides).
+
+# Settings: choices that do not change simulated race outcomes, except n_simulations (sample size).
+settings:
+  primary_team_id: ferrari                  # brief section 4: configurable, never hard-coded in code
+  primary_driver_ids: [leclerc, hamilton]
+  n_simulations: 1000                       # brief section 12
+  confidence_level: 0.95                    # intervals shown in reports
+
+# Default-layer parameters: values used for any event unless data or the user supply them.
+# Deliberately empty in Stage 1. The only event that can be simulated is the synthetic demo, which
+# supplies all of its own values. Defaults for real events arrive from Stage 2, each with status
+# `assumed`, a stated reason and an uncertainty. Regulation values join this layer from
+# f1sim/config/regulations/ (selected by event date).
+params: []

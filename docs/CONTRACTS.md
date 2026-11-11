@@ -1,6 +1,6 @@
 # Contracts: data models, interfaces and units
 
-Version 0 (Stage 0 design). Nothing here is implemented yet. From Stage 1 this file is updated in the same change as the code it describes; if code and contract disagree, that is a defect.
+Version 1 (Stage 1, 2026-11-11). Sections marked **implemented** describe the code in `f1sim/` as it stands; everything else is still the Stage 0 design, with the stage that builds it. This file is updated in the same change as the code it describes; if code and contract disagree, that is a defect. Stage 1 choices that extend the design are listed in `DECISIONS.md` D-022.
 
 ## 1. Conventions
 
@@ -45,11 +45,11 @@ Canonical identifiers come from Jolpica because they are stable across seasons a
 | `compound` | `C1` … `C5`, `INTERMEDIATE`, `WET` | |
 | `compound_role` | `HARD`, `MEDIUM`, `SOFT` | Mapped to a `compound` per event by the nominations table |
 | `experiment_id` | `<UTC timestamp>-<name>-<first 8 of config hash>` | |
-| `snapshot_id` | `<event_id>@<UTC timestamp>-<first 8 of content hash>` | |
+| `snapshot_id` | `<season>@<UTC timestamp>-<first 8 of content hash>` (D-027) | `2026@20261111T135022Z-50b12a8b` |
 
 A `crosswalk` table maps these to OpenF1 `meeting_key`, `session_key`, `driver_number`, `team_name`, `circuit_key` and, if enabled, FastF1 names. An unresolved mapping raises `CrosswalkError`.
 
-## 2. Provenance and parameters
+## 2. Provenance and parameters (implemented: `f1sim/models/params.py`, `f1sim/config/layers.py`)
 
 ```python
 class Status(StrEnum):          # brief rule 3 and section 7.6
@@ -62,6 +62,7 @@ class Status(StrEnum):          # brief rule 3 and section 7.6
 class Origin(StrEnum):          # where the value came from
     PUBLIC_API = "public_api"
     FIA_DOCUMENT = "fia_document"
+    SECONDARY_SOURCE = "secondary_source"   # Stage 1 addition: formula1.com, press releases
     USER_SUPPLIED = "user_supplied"   # brief rule 4: files you supply; never called Ferrari data
     DERIVED = "derived"
     DEFAULT = "default"
@@ -108,30 +109,49 @@ class ResolvedParameterSet:
     def to_frame(self) -> pandas.DataFrame: ...
 ```
 
-`to_engine_values` is the only route by which numbers reach a `RaceConfig`. With `draw=None` it returns point values; with a draw it returns one sample from each parameter's uncertainty.
+`to_engine_values` is the only route by which numbers reach a `RaceConfig`. With `draw=None` it returns point values. With a draw (a mapping from parameter name to a standard normal deviate, from `models.seeding.parameter_deviates`) it returns `value + sd × deviate` for every parameter with normal uncertainty. It returns an `EngineValues` object: asking it for a missing or absent parameter raises `MissingDataError`; it never returns 0.
 
-## 3. Data-layer tables
+Implemented details:
+- `Uncertainty.kind` supports `normal` only so far; the other kinds arrive with the estimators that need them.
+- A value of `NaN` or `None` is refused; a missing value must be `Missing(reason)`.
+- `ResolvedParameterSet` recomputes its content hash when it is built and refuses a mismatch, so a stored set that was edited cannot be loaded.
+- Layers: `config.layers.LayeredParameters(defaults, estimated, overrides)`, with `.resolve()` and `.baseline()` (no overrides). `parse_override("NAME=VALUE", baseline)` builds a `user_override` parameter and refuses unknown names and wrong types.
 
-Every table carries these provenance columns: `source`, `retrieved_at` (UTC), `available_from` (UTC), `snapshot_id`, `status`.
+## 3. Data-layer tables (implemented in Stage 2a: `f1sim/data/schema.py`, `normalise.py`, `crosswalk.py`, `snapshot.py`, `asof.py`)
 
-| Table | Key | Main columns |
-|---|---|---|
-| `events` | `event_id` | `season`, `round`, `name`, `circuit_id`, `format` (`standard`, `sprint`), `race_start`, `cancelled`, `scheduled_laps`, `lap_length_m` |
-| `sessions` | `session_id` | `event_id`, `session_code`, `start`, `end` |
-| `entries` | `session_id`, `car_id` | `driver_id`, `driver_code`, `car_number`, `team_id` |
-| `laps` | `session_id`, `driver_id`, `lap_number` | `lap_start`, `lap_time_s`, `s1_s`, `s2_s`, `s3_s`, `speed_i1_mps`, `speed_i2_mps`, `speed_trap_mps`, `is_pit_out`, `is_pit_in`, `stint_number`, `compound`, `tyre_age_laps`, `position`, `under_sc`, `under_vsc`, `yellow_in_lap`, `low_grip` |
-| `stints` | `session_id`, `driver_id`, `stint_number` | `compound_role`, `compound`, `lap_start`, `lap_end`, `tyre_age_at_start_laps` |
-| `pit_stops` | `session_id`, `driver_id`, `lap_number` | `time`, `lane_time_s`, `stationary_time_s` |
-| `race_control` | `session_id`, `time`, `sequence` | `lap_number`, `category`, `flag`, `scope`, `sector`, `driver_id`, `message`, `kind` (parsed: `SC_DEPLOYED`, `SC_IN`, `VSC_DEPLOYED`, `VSC_ENDING`, `RED_FLAG`, `LOW_GRIP_ON`, `LOW_GRIP_OFF`, `OVERTAKE_ENABLED`, `OVERTAKE_DISABLED`, `PENALTY`, `RAIN_RISK`, `OTHER`) |
-| `weather` | `session_id`, `time` | `air_temp_c`, `track_temp_c`, `humidity`, `pressure_pa`, `rain_flag`, `wind_speed_mps`, `wind_direction_deg` |
-| `telemetry` | `session_id`, `driver_id`, `time` | `speed_mps`, `rpm`, `gear`, `throttle`, `brake`, `lap_number`, `distance_m` (derived) |
-| `results` | `session_id`, `driver_id` | `position`, `classified`, `finish_status`, `laps_completed`, `total_time_s`, `points`, `grid_position` |
-| `qualifying` | `event_id`, `driver_id` | `position`, `q1_s`, `q2_s`, `q3_s` |
-| `penalties` | `event_id`, `driver_id`, `sequence` | `kind`, `value`, `reason`, `document`, `decided_at` |
-| `grids` | `event_id`, `grid_kind`, `driver_id` | `grid_kind` is `official`, `computed` or `user`; `position`, `pit_lane_start`, `version` |
-| `tyre_sets` | `event_id`, `driver_id`, `set_number` | `compound`, `new`, `laps_used`, `available_for_race`, `method` |
-| `compound_nominations` | `event_id` | `hard`, `medium`, `soft`, `mandatory_race_roles` |
-| `crosswalk` | `kind`, `canonical_id`, `source` | `source_id`, `valid_for` |
+Every data table carries these provenance columns:
+- `source` (for example `openf1:laps`);
+- `retrieved_at` (UTC, from the raw entry);
+- `available_from` (UTC);
+- `snapshot_id`;
+- `status` (`measured` for source records).
+
+Column types are nullable: `string`, `Int16`/`Int32`, `Float64`, `boolean`, UTC datetimes. The exact columns are in `schema.TABLES`. `schema.validate` refuses missing key or required values and duplicate keys, with a row-level report (`ValidationError`).
+
+| Table | Key | Main columns | Source |
+|---|---|---|---|
+| `events` | `event_id` | `season`, `round`, `name`, `circuit_id`, `circuit_name`, `locality`, `country`, `format` (`standard`, `sprint`), `race_start` (D-026), `race_start_jolpica`, `first_session_start`, `completed`, `holdout`, `openf1_meeting_key`, `scheduled_laps` and `lap_length_m` (missing until Stage 2c reads the FIA circuit maps) | Jolpica calendar + OpenF1 meetings |
+| `sessions` | `session_id` | `event_id`, `session_code`, `session_name`, `openf1_session_key`, `scheduled_start`, `scheduled_end`, `actual_start` (first timed lap), `actual_end` (latest timestamp seen, never before the scheduled end), `has_data` | OpenF1 sessions |
+| `entries` | `session_id`, `car_id` | `driver_id`, `team_id`, `driver_code`, `car_number`, `openf1_team_name`, `mapping_method` | OpenF1 drivers + crosswalk |
+| `laps` | `session_id`, `driver_id`, `lap_number` | `lap_start`, `lap_time_s`, `s1_s`–`s3_s`, `speed_i1_mps`, `speed_i2_mps`, `speed_trap_mps`, `is_pit_out`, `is_pit_in` (missing where a session records no pit entries), `stint_number`, `compound_role`, `tyre_age_laps`, `position` (race laps, from Jolpica). Flags such as `under_sc`, `under_vsc`, `yellow_in_lap` and `low_grip` arrive with the Stage 4 lap filters | OpenF1 laps, stints, pit |
+| `stints` | `session_id`, `driver_id`, `stint_number` | `compound_role`, `lap_start`, `lap_end`, `tyre_age_at_start_laps`. `compound` (C1–C5) arrives with the nominations, Stage 2c | OpenF1 |
+| `pit_stops` | `session_id`, `driver_id`, `lap_number` | `time`, `lane_time_s`, `stationary_time_s`, `jolpica_lane_time_s` | OpenF1 pit, with Jolpica beside it |
+| `race_control` | `session_id`, `sequence` | `time`, `lap_number`, `category`, `flag`, `scope`, `sector`, `driver_id`, `message`, `kind`. Kinds: `SC_DEPLOYED`, `SC_IN`, `VSC_DEPLOYED`, `VSC_ENDING`, `RED_FLAG`, `CHEQUERED`, `LOW_GRIP_ON`, `LOW_GRIP_OFF`, `OVERTAKE_ENABLED`, `OVERTAKE_DISABLED`, `PENALTY`, `RAIN_RISK`, `OTHER` | OpenF1 |
+| `weather` | `session_id`, `time` | `air_temp_c`, `track_temp_c`, `humidity` (0–1), `pressure_pa`, `rain_flag`, `wind_speed_mps`, `wind_direction_deg` | OpenF1 |
+| `results` | `session_id`, `driver_id` | Race and sprint: `team_id`, `car_number`, `position`, `position_text`, `classified`, `finish_status` (`FINISHED`, `LAPPED`, `RETIRED`, `DNS`, `DSQ`, `NOT_CLASSIFIED`), `status_text`, `laps_completed`, `elapsed_time_s`, `points`, `grid_position`, `pit_lane_start` | Jolpica (priority), checked against OpenF1 |
+| `qualifying` | `session_id`, `driver_id` | `team_id`, `car_number`, `position`, `q1_s`, `q2_s`, `q3_s` | Jolpica |
+| `lap_positions` | `session_id`, `driver_id`, `lap_number` | `lap_time_s`, `position` | Jolpica laps (race) |
+| `positions`, `intervals`, `overtakes` | session, driver(s), `time` | OpenF1 position changes; gaps (`gap_to_leader_s`, `interval_s`, `laps_behind_leader`, `laps_behind_ahead`); position-change records | OpenF1 |
+| `telemetry` | – | – | Stage 4 |
+| `penalties`, `grids`, `compound_nominations` | – | – | Stage 2c |
+| `tyre_sets` | – | – | Stage 4 |
+
+Audit tables, not served by `DataView` (D-027), read with `Snapshot.audit(name)`:
+- `crosswalk`: `kind`, `canonical_id`, `source`, `source_id`, `valid_for`, `method`;
+- `discrepancies`: `table`, `key`, `field`, `source_a`, `value_a`, `source_b`, `value_b`, `chosen`, `note`;
+- `issues`: `table`, `key`, `column`, `value`, `problem`, `action`.
+
+The rules applied when processing the sources are in D-028. Session codes: `FP1`, `FP2`, `FP3`, `SQ`, `S`, `Q`, `R`. Testing sessions stay in the raw cache but are not events.
 
 ### 3.1 `available_from`
 
@@ -139,32 +159,79 @@ When the information became public.
 
 | Kind of record | `available_from` |
 |---|---|
-| Per-lap and per-session tables (`laps`, `stints`, `pit_stops`, `results`, `telemetry`, `qualifying`) | The session's actual end, plus a publishing lag per source (setting; default 0 for backtests) |
+| `events`, `sessions` (the schedule) | 7 days before the event's first session (assumption A-08) |
+| `entries` | The session's scheduled start (A-09) |
+| Per-session timing tables (`laps`, `stints`, `pit_stops`, `results`, `qualifying`, `lap_positions`, `positions`, `intervals`, `overtakes`) | The session's `actual_end` (or its scheduled end if it has no data), plus a publishing lag (`--lag-hours`, default 0) |
 | Timestamped feeds (`race_control`, `weather`) | The record's own timestamp |
-| `grids` (official) | The document's publication time |
-| `penalties` | `decided_at` |
+| `grids` (official), `penalties` | The document's publication time (Stage 2c) |
 | Regulation entries | `effective_from` |
-| User-supplied files | Declared in the mapping file; required, no default |
+| User-supplied files | Declared in the mapping file; required, no default (Stage 2b) |
 
-### 3.2 `DataView`
+### 3.2 `DataView` and snapshots
 
 ```python
-class DataView:
-    def __init__(self, store: SnapshotStore, as_of: datetime, snapshot_id: str | None = None): ...
-    @property
-    def as_of(self) -> datetime: ...
-    def table(self, name: str, *, event_id: str | None = None,
-              session_id: str | None = None) -> pandas.DataFrame: ...
-    def pre_start_notices(self, event_id: str) -> pandas.DataFrame: ...   # needs approval, P-007
+def build_snapshot(data_dir, season, *, lag_hours=0.0, raw_root=None) -> Snapshot: ...   # data.snapshot
+def latest_snapshot(data_dir, season) -> Snapshot: ...
+def list_snapshots(data_dir, season) -> list[Snapshot]: ...
+
+class Snapshot:                      # path, manifest, snapshot_id; audit(name) for the audit tables
+    ...
+
+class DataView:                      # data.asof
+    def __init__(self, snapshot: Snapshot, as_of: datetime): ...       # as_of must be time-zone aware
+    def table(self, name, *, event_id=None, session_id=None) -> pandas.DataFrame: ...
+    def pre_start_notices(self, event_id) -> pandas.DataFrame: ...     # P-007
 ```
 
 - `table` returns only rows with `available_from <= as_of`.
-- If the caller names a session whose rows are all later than `as_of`, `table` raises `LeakageError`. In a backtest, `as_of` is the scheduled race start, so asking for race laps, stints, pit stops, results or telemetry raises. A test proves it.
-- No other module opens processed data files. A test scans imports and file access to prove that too.
+- Naming a session whose rows exist but are all later than `as_of` raises `LeakageError`. In a backtest `as_of` is the race start, so asking for that race's laps, stints, pit stops, results, lap positions, positions, intervals or overtakes raises. A test proves this on invented data and on the real São Paulo 2026 race.
+- Race control and weather are filtered by their own timestamps. `pre_start_notices` returns the race session's messages dated before `race_start`.
+- Masking: `sessions.actual_start`, `actual_end` and `has_data` and `events.completed` read as missing until the session (for events, the race) has ended by `as_of`.
+- Only `data.snapshot` reads processed files; a test scans the package for it.
+- Snapshot folder: `<data dir>/processed/snapshots/<season>/<snapshot_id>/`. It holds `manifest.json` (content hash, raw-input count and hash, code version, table row counts, holdout rounds), `raw_inputs.txt` (every raw entry read, with its SHA-256) and one Parquet file per table. Rebuilding from the same raw cache gives the same content hash.
+
+CLI (Stage 2a):
+- `f1sim event list [--season]` and `f1sim event show <event_id>`;
+- `f1sim data snapshot [--season] [--lag-hours]`;
+- `f1sim data fetch <event_id> [--offline]`: refreshes the calendars, downloads whatever that event lacks, then builds a snapshot;
+- `f1sim data status [--season]`.
+
+### 3.3 Raw cache and the season freeze (implemented in Stage 1b: `f1sim/data/`)
+
+The raw cache sits below everything in this section. It holds the responses exactly as received, and the snapshots of Stage 2 are built from it.
+
+```python
+class RawCache:                                   # data.raw_cache; root = <data dir>/raw
+    def path_for(self, source: str, url: str) -> Path: ...     # raw/<source>/<URL path>/<sorted query>.json.gz
+    def has(self, source, url) -> bool: ...
+    def put(self, source, url, response: Response, retrieved_at, *, versioned=False) -> CacheEntry: ...
+    def meta(self, source, url) -> CacheEntry: ...
+    def latest(self, source, url) -> CacheEntry | None: ...    # newest versioned retrieval
+    def read_entry(self, entry) -> bytes: ...                  # re-checks size and SHA-256
+    def verify(self, source=None) -> tuple[int, list[str]]: ...
+
+@dataclass(frozen=True)
+class CacheEntry: source; url; retrieved_at; http_status; bytes; sha256; path
+
+class PoliteFetcher:                              # data.http; one per source
+    def __init__(self, source, transport, *, min_interval_s, max_attempts=5, backoff_s=10.0, ...): ...
+    def get(self, url) -> Response: ...           # spacing, HTTP 429 with Retry-After, retries; else SourceError
+
+def run_freeze(data_dir, season, *, sources=("openf1", "jolpica"), offline=False, dry_run=False,
+               min_age_hours=24.0, now=None, transport_factory=requests_transport, ...) -> FreezeReport: ...
+```
+
+- **Storage.** Each entry is a gzip body plus a `.meta.json` sidecar: URL, `retrieved_at`, `http_status`, `bytes`, `sha256` of the uncompressed body, and any rate-limit headers. Both are written under a temporary name and renamed, so an interrupted write never looks complete.
+- **Immutability.** An entry is never overwritten. Calendars are `versioned`: every retrieval is kept, with the time in its name.
+- **What is cached.** Status 200 always. OpenF1's HTTP 404 "No results found" is cached too and counted as "no data". Anything else is a failure and is retried on the next run.
+- **Plans.** `data.sources.openf1.plan(meetings, sessions, now, min_age)` and `data.sources.jolpica.plan(calendar, now, min_age)` return `PlannedRequest(source, url, label, kind, paged)`. Endpoints and spacing are in each module's docstring.
+- **Index.** Each run writes `raw/freeze/<season>-<UTC>-<mode>.json`, listing every entry with its hash, and a content hash over that list.
+- **Offline.** No transport is ever created.
+- **CLI.** `f1sim data freeze [--season] [--source] [--offline] [--dry-run] [--min-age-hours] [--data-dir]` and `f1sim data verify [--source] [--data-dir]`.
 
 ## 4. Files people edit
 
-### 4.1 Regulations: `f1sim/config/regulations/<season>/<group>.yaml`
+### 4.1 Regulations: `f1sim/config/regulations/<season>/<group>.yaml` (implemented: `f1sim/config/regulations_loader.py`)
 
 ```yaml
 - id: EN-07
@@ -183,7 +250,7 @@ class DataView:
 
 The `event_overrides` entry is a placeholder showing the shape. No per-event value has been read yet.
 
-`load_regulations(season, on_date, event_id) -> dict[str, Param]`. Exactly one version must be in force on `on_date`; none or several raises `RegulationLookupError`.
+`load_regulations(season, on_date, event_id=None, *, directory=None) -> RegulationSet`. It has `params` (each rule as a `Param` named `reg.<name>`, value converted to SI units, layer `default`), `issues_in_force` (the issue of each section in force on the date, from `issues.yaml`, assumption A-01) and `issues_read` (the issues the values were read from). Exactly one version must be in force on `on_date`; none raises `RegulationLookupError`. Overlapping versions are refused when the files are loaded (`ConfigError`). A version may carry a `note`. Stage 1 files: `points.yaml`, `race.yaml`, `tyres.yaml`, `energy.yaml`, `issues.yaml`.
 
 ### 4.2 Circuits: `data/circuits/<circuit_id>.v<n>.yaml`
 
@@ -245,66 +312,89 @@ timezone: "Europe/London"                         # for any local timestamps
 
 `import_file(path, mapping) -> ImportResult`. Invalid input is rejected whole, with a row-level error report (row number, column, value, rule broken). Checks: types, ranges, timestamps and time zones, duplicates on the table key, missing required fields.
 
-## 5. Engine
+**Implemented in Stage 2b** (`f1sim/data/datasets.py`, `importer.py`; D-030):
+
+```python
+def load_mapping(path) -> Mapping: ...       # ConfigError for a bad mapping (unknown dataset, field or unit; no available_from; ...)
+def import_file(path, mapping, *, known_events=None, known_drivers=None) -> ImportResult: ...
+@dataclass
+class ImportResult: dataset; accepted; rows_read; problems: list[ImportProblem]; frame; ignored_columns; file_sha256
+@dataclass(frozen=True)
+class ImportProblem: row; column; value; rule    # row 1 = first data row; None = whole-file problem
+def store_import(data_dir, source, mapping, result) -> Path: ...   # data/imports/<dataset>/<import_id>/
+def accepted_tables(data_dir) -> dict[str, DataFrame]: ...         # user_<dataset> tables for the snapshot
+```
+
+- **Datasets:** `laps`, `stints`, `pit_stops`, `weather_forecast`, `tyre_sets`, `compound_nominations`, `bookmaker_odds`, `grid`. Their fields, internal units, ranges and keys are in `datasets.py`, with templates in `templates/`.
+- **Mapping keys:** `dataset`, `file_format`, `available_from` (required, with a time zone), `status` (`measured`, `estimated` or `assumed`), `timezone`, `columns` (each with `field` and optionally `units` and `values`), `sheet` (XLSX), `missing_values`. `origin`, if given, must be `user_supplied`. `0` may not be a missing-value marker.
+- **Snapshots** carry accepted imports as `user_<dataset>` tables. They have the dataset's fields (plus `session_id` where the dataset has `session_code`), `import_id`, and the provenance columns with `source` = `user:<file name>` and `available_from` as declared. The key is the dataset key plus `import_id`.
+- **CLI:** `f1sim data import <file> --mapping <mapping>` (exit code 3 with a report when rejected) and `f1sim data imports`.
+
+## 5. Engine (implemented in its Stage 1 form: `f1sim/models/race.py`, `f1sim/engine/`)
 
 ```python
 def simulate_race(config: RaceConfig) -> RaceResult: ...
 ```
 
-Pure: no file, network or clock access, no global state, no printing. The same `RaceConfig` always gives the same `RaceResult`.
+Pure: no file, network or clock access, no global state, no printing. The same `RaceConfig` always gives the same `RaceResult`. The engine may import only the standard library, `numpy`, `f1sim.models`, `f1sim.engine` and `f1sim.errors` (a test scans for this).
 
-### 5.1 `RaceConfig` (frozen; arrays read-only; `n` = number of cars)
+### 5.1 `RaceConfig` (frozen; arrays copied and read-only; `n` cars, `k` compounds)
 
-| Field | Content |
-|---|---|
-| `event_id`, `n_laps`, `lap_length_m` | |
-| `seed` | `master_seed`, `simulation_index` |
-| `cars` | Arrays of length `n` in `car_index` order: `car_id`, `team_index`, `grid_position`, `pit_lane_start` |
-| `circuit` | Segment arrays (`length_m`, `type`, `sector`, `block`, flags), block table, pit geometry, Overtake detection and activation points |
-| `pace` | Reference time per segment; car offset per segment type (`n` × 4); driver offset (`n`); lap-noise scale (`n`) |
-| `tyres` | Role-to-compound map; per car and compound: offset, degradation parameters, warm-up parameters; sets available per car |
-| `fuel` | Start mass, burn per lap, time per kg (`n`) |
-| `energy` | Energy-mode table, state-of-charge limits, Recharge limit, Overtake gain parameters |
-| `traffic` | Following penalty parameters; overtaking parameters per zone; attack and defence offsets (`n`) |
-| `pit` | Lane time, stationary-time distribution per team, queue rule, loss factors under SC and VSC |
-| `hazards` | Per-lap failure and error hazards (`n`), collision parameters, lap-1 multipliers |
-| `neutralisation` | Safety Car, VSC and red-flag parameters |
-| `weather` | Rain-probability timeline, wetness dynamics, crossover thresholds |
-| `policies` | One `PolicySpec` per car (base plan and contingency parameters); team-order settings |
-| `rules` | Plain regulation values the engine applies: points table, classification threshold, penalty times, tyre rules |
+Validated on construction (`ConfigError`): shapes, finite values, grid a permutation of 1…n, `car_ids` sorted and unique, stop laps strictly increasing and at most `n_laps − 1`, enough fuel for the distance.
+
+| Field | Content | Status |
+|---|---|---|
+| `event_id`, `n_laps`, `lap_length_m`, `master_seed`, `simulation_index` | | implemented |
+| `cars` | `car_ids` (car_index order), `team_index`, `grid_position`, `start_offset_s` (grid slot × slot gap) | implemented; `pit_lane_start` Stage 2 |
+| `pace` | `reference_lap_s`, `sector_fraction` (3), `car_offset_s`, `driver_offset_s`, `lap_noise_sd_s` (n each) | implemented at lap level; per segment and segment type, Stage 4 |
+| `tyres` | `compounds` (roles), `is_dry` (k), `offset_s` (n × k), `deg_s_per_lap` (n × k, linear) | implemented; warm-up, other curves and tyre sets, Stage 4 |
+| `fuel` | `start_kg`, `burn_kg_per_lap`, `time_per_kg_s` (n each) | implemented |
+| `pit` | `lane_loss_s`, `stationary_s` (n, fixed) | implemented; distributions, queueing, SC/VSC factors, Stage 5 |
+| `traffic` | `min_gap_s`, `overtake_p_max`, `overtake_steepness_per_s`, `overtake_threshold_s` (one logistic attempt per lap) | implemented; per-zone battles, attack and defence terms, Stage 5 |
+| `rules` | `points` (full-distance table), `classification_share`, `dry_specs_required` | implemented; reduced-distance points and penalties, Stage 5 |
+| `plans` | One `CarPlan(start_compound, start_tyre_age_laps, stops=((lap, compound), …))` per car | implemented; replaced by `PolicySpec` with contingencies, Stage 5 |
+| `energy`, `hazards`, `neutralisation`, `weather` | As designed in Stage 0 | Stages 4 and 5 |
+
+Stage 1 lap time: `reference + car + driver + compound offset + deg × tyre age + time_per_kg × fuel + noise_sd × z`, plus pit-lane loss and stationary time on the lap a car pits, plus traffic. A stop on lap `l` puts the car on a new set (age 0) from lap `l + 1`.
 
 ### 5.2 `RaceResult`
 
 | Field | Content |
 |---|---|
-| `classification` | Per car: `position` (missing if not classified), `classified`, `finish_status` (`FINISHED`, `LAPPED`, `RETIRED`, `DNS`, `DSQ`), `laps_completed`, `total_time_s`, `time_penalties_s`, `points` |
-| `laps` | Arrays `n` × `n_laps`: `lap_time_s`, `sector_time_s` (× 3), `cumulative_time_s`, `position`, `gap_to_leader_s`, `compound`, `tyre_age_laps`, `fuel_kg`, `soc_mj`, flags (`pit_in`, `pit_out`, `sc`, `vsc`, `red`, `in_traffic`, `overtake_active`, `low_grip`) |
-| `attribution` | Arrays `n` × `n_laps` × components: `tyre_compound`, `tyre_degradation`, `fuel`, `track_evolution`, `energy_aero`, `traffic`, `pit_lane`, `pit_stationary`, `pit_queue`, `neutralisation`, `weather`, `error`, `noise` |
-| `events` | Ordered records: `lap`, `race_time_s`, `kind`, `car_index`, `other_car_index`, `detail`. Kinds: `START`, `PIT_STOP`, `OVERTAKE`, `SC_START`, `SC_END`, `VSC_START`, `VSC_END`, `RED_FLAG`, `RESTART`, `COLLISION`, `DRIVER_ERROR`, `MECHANICAL_FAILURE`, `PUNCTURE`, `PENALTY`, `RETIREMENT`, `TYRE_RULE_BREACH`, `TEAM_ORDER`, `WEATHER_CHANGE`, `FINISH` |
-| `integrity` | The result of each check below |
+| `classification` | Per car: `position` (NaN if not classified), `classified`, `finish_status` (`FINISHED`, `LAPPED`, `NOT_CLASSIFIED`, `DSQ`; `RETIRED` and `DNS` from Stage 5), `laps_completed`, `total_time_s` (start signal to last crossing), `time_penalties_s`, `points` |
+| `laps` (`LapTable`, n × L) | `completed`, `lap_time_s`, `sector_time_s` (n × L × 3), `cumulative_time_s`, `position` (order at the line on that lap), `gap_to_leader_s`, `compound`, `tyre_age_laps`, `fuel_kg`, `pit_in`, `pit_out`, `in_traffic`. Laps a car did not complete are NaN (False for flags). `soc_mj` and the SC, VSC, red-flag, Overtake and low-grip flags arrive with their models |
+| `attribution` | n × L per component: `reference`, `car`, `driver`, `tyre_compound`, `tyre_degradation`, `fuel`, `noise`, `traffic`, `pit_lane`, `pit_stationary`. They sum exactly to the lap time. The other designed components (`track_evolution`, `energy_aero`, `pit_queue`, `neutralisation`, `weather`, `error`) arrive with their models |
+| `events` | Ordered `RaceEvent(lap, race_time_s, kind, car_index, other_car_index, detail)`. Stage 1 kinds: `START`, `PIT_STOP`, `OVERTAKE`, `TYRE_RULE_BREACH`, `FINISH` |
+| `integrity` | One `CheckOutcome(check, status, message)` per check; status `passed`, `failed` or `not_applicable` |
 
-### 5.3 Integrity checks, run after every race
+`result_hash(result)` (in `models/race.py`): SHA-256 over a canonical byte form of everything above except `integrity`.
+
+Chequered flag: shown when the leader completes `n_laps`. Every other car takes it the next time it crosses the line and stops racing then; a car that has taken the flag never interacts with one still running.
+
+### 5.3 Integrity checks, run after every race (implemented: `f1sim/engine/integrity.py`)
 
 1. Classified positions are 1…k with no gaps or repeats.
 2. Order agrees with laps completed, then total time including penalties.
-3. Each car's lap count equals its last recorded lap; no lap is missing in between.
-4. A lapped car's lap count is consistent with the leader's at the flag.
+3. Each car's completed laps are 1…c with no gaps; lap times exist exactly for those laps; positions at the line on each lap are 1…m.
+4. The leader completed `n_laps`; every other car started its last lap before the flag and finished it at or after the flag.
 5. Cumulative time equals the sum of lap times plus start offset.
-6. Lap time equals the sum of sector times; components in `attribution` sum to the lap time.
-7. Tyre age rises by one per lap and resets at a tyre change; compound changes only at a stop or under a red flag.
-8. Fuel never rises; state of charge stays within its limits; Recharge per lap stays within the limit.
-9. Every classified car in a dry race has used two dry specifications, or carries a `TYRE_RULE_BREACH`.
+6. Lap time equals the sum of sector times; components in `attribution` sum to the lap time; traffic never gains time.
+7. Tyre age rises by one per lap and resets at a tyre change; compound changes only at a stop (red flag from Stage 5).
+8. Fuel never rises or goes negative. State of charge and Recharge: from Stage 4 (the check's message says so).
+9. Every classified car in a dry race has used the required dry specifications; a car that has not carries a `TYRE_RULE_BREACH` event and is `DSQ`.
 10. Points sum to the table's total for the classified positions.
 
-A failed check raises `IntegrityError` in tests and is recorded and counted in normal runs.
+A failed check raises `IntegrityError` in tests (`engine.integrity.raise_on_failure`) and is recorded and counted in normal runs (`--strict-integrity` makes the command exit with code 6).
 
-## 6. Experiments
+## 6. Experiments (implemented: `f1sim/models/seeding.py`, `f1sim/experiments/`)
 
 ### 6.1 Random-number addresses
 
-`generator(master_seed, simulation_index, purpose, car_index)` = `numpy.random.Generator(PCG64(SeedSequence(master_seed, spawn_key=(simulation_index, purpose, car_index))))`.
+`models.seeding.generator(master_seed, simulation_index, purpose, car_index)` = `numpy.random.Generator(PCG64(SeedSequence(master_seed, spawn_key=(simulation_index, purpose, car_index))))`.
 
-`purpose` is an append-only list of integers: 0 parameter draw, 1 lap noise, 2 tyre variation, 3 pit stop, 4 reliability, 5 driver error, 6 incident, 7 start, 8 overtake, 9 rival policy, 10 weather, 11 safety car. Race-level purposes use `car_index = 65535`. Existing numbers are never reused or renumbered.
+`purpose` is an append-only list of integers: 0 parameter draw, 1 lap noise, 2 tyre variation, 3 pit stop, 4 reliability, 5 driver error, 6 incident, 7 start, 8 overtake, 9 rival policy, 10 weather, 11 safety car. Race-level purposes use `car_index = 65535`. Existing numbers are never reused or renumbered (a test fixes them). Stage 1 uses 0, 1 and 8.
+
+Parameter draws (D-022): one stream per parameter, `SeedSequence(master_seed, spawn_key=(simulation_index, 0, 65535, name_key))`, where `name_key` is the first 8 bytes of the SHA-256 of the parameter's name. `parameter_deviates(names, master_seed, simulation_index) -> dict[name, deviate]`.
 
 ### 6.2 `manifest.json`
 
@@ -312,44 +402,81 @@ A failed check raises `IntegrityError` in tests and is recorded and counted in n
 {
   "schema_version": 1,
   "experiment_id": "...", "name": "...", "kind": "named",
-  "created": "2026-11-10T21:00:00Z",
-  "event_id": "2026-20-interlagos",
-  "config_hash": "...", "params_hash": "...",
-  "regulation_versions": {"A": 3, "B": 9, "C": 21},
+  "created": "2026-11-11T11:26:49Z",
+  "event_id": "...", "event_name": "...", "model_version": "stage1-skeleton",
+  "config_hash": "...", "params_hash": "...", "template_hash": "...",
+  "regulation_versions": {"A": 3, "B": 9, "C": 21, "F": 11},
+  "regulation_issues_read": {"A": [3], "B": [9], "C": [16, 17]},
   "data_snapshot_id": "...",
-  "code_version": "git:<commit>", "code_dirty": false,
-  "master_seed": 12345, "n_simulations": 1000, "workers": 6,
-  "scenario": "normal", "grid_kind": "official",
-  "strategies": {"ferrari:leclerc": "lec-two-stop", "ferrari:hamilton": "optimised"},
-  "synthetic": false,
-  "share_params_estimated_or_assumed": 0.0,
-  "platform": {"python": "...", "numpy": "...", "os": "..."},
-  "timings_s": {"resolve": 0.0, "simulate": 0.0, "store": 0.0}
+  "code_version": "git:<commit>", "code_dirty": true,
+  "master_seed": 0, "n_simulations": 0, "workers": 0, "sample_parameter_uncertainty": true,
+  "scenario": "...", "grid_kind": "synthetic",
+  "primary": {"team_id": "ferrari", "driver_ids": ["leclerc", "hamilton"], "car_ids": ["..."]},
+  "strategies": {"<car_id>": "<strategy_id>"},
+  "synthetic": true,
+  "share_params_estimated_or_assumed": 0.0, "param_status_counts": {"measured": 0}, "n_params": 0,
+  "integrity": {"races": 0, "races_with_failures": 0, "failed_checks": 0},
+  "platform": {"python": "...", "numpy": "...", "pandas": "...", "pyarrow": "...", "os": "...", "machine": "..."},
+  "tables": ["..."],
+  "timings_s": {"resolve": 0.0, "simulate": 0.0, "tabulate": 0.0, "store": 0.0}
 }
 ```
 
-The zeros and example values show the format only.
+The values show the format only. `config_hash` covers the template, the parameter hash, the master seed, the simulation count, the sampling switch and the model version, but not the worker count.
 
-### 6.3 Stored tables (Parquet, one folder per experiment)
+### 6.3 Stored files (one folder per experiment: `<data dir>/experiments/<experiment_id>/`)
 
-`classification` (`sim`, `car_index`, …), `laps` (`sim`, `car_index`, `lap`, …), `stints`, `pit_stops`, `events`, `attribution` (Ferrari cars only by default), `params` (the resolved set), `entries`. Screening runs store `summary` and the manifest only.
+- `manifest.json`.
+- `inputs.json`: the template, all three parameter layers and the resolved set.
+- Parquet tables:
+  - `simulations`: `sim`, `result_hash`, `integrity_failed`, `failed_checks`;
+  - `classification`: `sim`, `car_index`, `position` as nullable Int16, …;
+  - `laps`: `sim`, `car_index`, `lap`, times, `s1_s` to `s3_s`, position, gap, compound, tyre age, fuel and flags, for completed laps only;
+  - `stints` and `pit_stops`;
+  - `events`, with a nullable `car_index`;
+  - `attribution`: primary cars only;
+  - `params`: the resolved set;
+  - `entries`: car index, identifiers and grid slot.
+
+The data folder is `$F1SIM_DATA_DIR`, or `.\data` by default (git-ignored). Optimiser screening runs, which store summaries only, arrive in Stage 6.
 
 ### 6.4 Functions
 
 ```python
-def run_experiment(template: RaceConfigTemplate, params: ResolvedParameterSet, *,
-                   n_simulations: int = 1000, master_seed: int, workers: int = 1,
-                   store: ExperimentStore | None) -> ExperimentSummary: ...
+@dataclass(frozen=True)
+class RunSpec:                      # experiments.runner
+    template: RaceTemplate; params: ResolvedParameterSet
+    master_seed: int; n_simulations: int; sample_parameter_uncertainty: bool = True
+
+def simulate_one(spec: RunSpec, simulation_index: int) -> RaceResult: ...
+def run_simulations(spec: RunSpec, *, workers: int = 1, detail: bool = True) -> dict[str, dict[str, np.ndarray]]: ...
+def run_experiment(template, layers: LayeredParameters, *, n_simulations, master_seed, workers=1, name="experiment",
+                   store_root: Path | None = None, sample_parameter_uncertainty=True,
+                   regulation_versions=None, regulation_issues_read=None, detail=True) -> ExperimentResult: ...
+def load_spec(path) -> RunSpec: ...                     # checks the stored hashes against the manifest
 def reproduce_race(manifest_path: Path, simulation_index: int) -> RaceResult: ...
-def result_hash(result: RaceResult) -> str: ...     # canonical bytes -> SHA-256
+def result_hash(result: RaceResult) -> str: ...         # models.race
+def build_race_config(template, values: EngineValues, master_seed, simulation_index) -> RaceConfig: ...  # experiments.assemble
 ```
+
+`RaceTemplate` (`models/template.py`) holds:
+- the event identity and `race_start`;
+- `n_laps`;
+- the entries, sorted by `car_id`;
+- the grid and `grid_kind`;
+- the compounds;
+- one `StrategySpec` per entry: a list of stints, each with a `compound` and an `end_lap`;
+- the primary team and drivers;
+- `synthetic` and `dataset_id`.
+
+It round-trips through JSON.
 
 ## 7. Other module interfaces
 
 | Module | Public functions |
 |---|---|
-| `data.sources.*` | `fetch_event(event_id, cache) -> RawBundle`; each adapter only downloads and caches raw responses |
-| `data.snapshot` | `build_snapshot(event_id, raw, as_of) -> snapshot_id`; `list_snapshots(event_id)` |
+| `data.sources.*` | `fetch_event(event_id, cache) -> RawBundle`; each adapter only downloads and caches raw responses. Stage 1b built the season-level planners and the shared raw cache (section 3.3); per-event fetching is Stage 2 |
+| `data.snapshot` | Implemented, season-wide (section 3.2) |
 | `data.grid` | `computed_grid(qualifying, penalties, rules) -> Grid`; `reconcile(official, computed) -> list[GridDifference]` |
 | `estimation.resolve` | `resolve_parameters(view: DataView, event_id, mode: "strict" \| "best_effort", overrides) -> ResolvedParameterSet`; in strict mode raises `MissingDataError` listing each gap and how to fill it |
 | `estimation.<topic>` | `estimate_<topic>(view, event_id, …) -> list[Param]`, each with uncertainty, sample size and evidence |
@@ -359,7 +486,7 @@ def result_hash(result: RaceResult) -> str: ...     # canonical bytes -> SHA-256
 | `validation.backtest` | `backtest(event_ids, model_version, n_simulations, master_seed) -> BacktestResult` |
 | `validation.metrics` | `brier`, `log_loss`, `ranked_probability_score`, `spearman`, `kendall`, `position_mae`, each with a bootstrap interval |
 
-## 8. Errors and exit codes
+## 8. Errors and exit codes (implemented: `f1sim/errors.py`)
 
 All errors derive from `F1SimError`.
 
@@ -373,3 +500,10 @@ All errors derive from `F1SimError`.
 | `RegulationLookupError` | No single regulation version applies on the date | 7 |
 | `CrosswalkError` | An identifier cannot be mapped | 7 |
 | `StrategyValidationError` | A strategy breaks the regulations or uses tyres that are not available | 8 |
+| `SourceError` | A data source could not be reached, or kept refusing a request after polite retries (added in Stage 1b) | 9 |
+
+A planned command that is not built yet (for example `f1sim optimise` in Stage 1) prints which stage delivers it and exits with code 1.
+
+## 9. Parameter names used by the Stage 1 engine
+
+`circuit.lap_length_m`, `circuit.sector_fraction`, `pace.reference_lap_s`, `pace.car_offset_s.<team_id>`, `pace.driver_offset_s.<driver_id>`, `pace.lap_noise_sd_s.<driver_id>`, `tyre.<ROLE>.offset_s`, `tyre.<ROLE>.deg_s_per_lap`, `tyre.deg_multiplier.<team_id>`, `fuel.start_mass_kg`, `fuel.burn_kg_per_lap`, `fuel.time_per_kg_s`, `pit.lane_loss_s`, `pit.stationary_s.<team_id>`, `traffic.min_gap_s`, `overtake.p_max`, `overtake.steepness_per_s`, `overtake.threshold_s`, `start.grid_slot_gap_s`, `reg.points_full_distance`, `reg.classification_min_share`, `reg.dry_specs_required`. Units are in the parameter table (`f1sim params show --demo`).

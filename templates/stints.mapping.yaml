@@ -1,0 +1,21 @@
+# Mapping for a `stints` file: Stints: compound, laps and set state.
+# Copy this file and the matching CSV, put your data in the CSV, then edit the lines marked EDIT.
+# Import with:  uv run f1sim data import <your file> --mapping <this file>
+# Each entry under `columns` is: <column name in your file>: {field: <internal field>, units: <your units>}.
+# Leave `units` out when the column is already in the internal unit shown.
+# `values` translates codes, for example {S: SOFT, M: MEDIUM, H: HARD}.
+dataset: stints
+file_format: csv                       # csv, xlsx, json or parquet
+available_from: REPLACE-WITH-UTC-TIME  # EDIT: when this information became public, e.g. 2026-11-07T19:00:00Z
+status: measured                       # EDIT if needed: measured, estimated or assumed
+timezone: UTC                          # EDIT: time zone of any timestamps written without an offset
+columns:
+  event_id: {field: event_id}               # string; required; e.g. 2026-20-interlagos (see `f1sim event list`)
+  session_code: {field: session_code}       # choice; required; one of FP1/FP2/FP3/SQ/S/Q/R
+  driver_id: {field: driver_id}             # string; required; Jolpica driver id, e.g. leclerc
+  stint_number: {field: stint_number}       # int; required; range 1 to 20
+  compound_role: {field: compound_role}     # choice; required; one of SOFT/MEDIUM/HARD/INTERMEDIATE/WET
+  lap_start: {field: lap_start}             # int; required; range 1 to 200
+  lap_end: {field: lap_end}                 # int; range 1 to 200
+  tyre_age_at_start_laps: {field: tyre_age_at_start_laps}# int; range 0 to 100
+  new_set: {field: new_set}                 # bool

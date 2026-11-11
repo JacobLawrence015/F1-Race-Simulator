@@ -1,0 +1,19 @@
+# Mapping for a `weather_forecast` file: A forecast published before the race: rain probability over time.
+# Copy this file and the matching CSV, put your data in the CSV, then edit the lines marked EDIT.
+# Import with:  uv run f1sim data import <your file> --mapping <this file>
+# Each entry under `columns` is: <column name in your file>: {field: <internal field>, units: <your units>}.
+# Leave `units` out when the column is already in the internal unit shown.
+# `values` translates codes, for example {S: SOFT, M: MEDIUM, H: HARD}.
+dataset: weather_forecast
+file_format: csv                       # csv, xlsx, json or parquet
+available_from: REPLACE-WITH-UTC-TIME  # EDIT: when this information became public, e.g. 2026-11-07T19:00:00Z
+status: measured                       # EDIT if needed: measured, estimated or assumed
+timezone: UTC                          # EDIT: time zone of any timestamps written without an offset
+columns:
+  event_id: {field: event_id}               # string; required; e.g. 2026-20-interlagos (see `f1sim event list`)
+  issued_at: {field: issued_at}             # time; required; when the forecast was published
+  valid_from: {field: valid_from}           # time; required
+  valid_to: {field: valid_to}               # time
+  rain_probability: {field: rain_probability}# float, fraction; required; range 0 to 1
+  air_temp_c: {field: air_temp_c}           # float, degC; range -20 to 60
+  track_temp_c: {field: track_temp_c}       # float, degC; range -20 to 80

@@ -305,6 +305,15 @@ These need a person to open the PDF. Each takes a minute or two.
 
 Regulations are stored as versioned files, not code: one YAML file per group under `f1sim/config/regulations/2026/`, each parameter carrying `value`, `units`, `article`, `section`, `issue`, `effective_from`, `effective_to` and `status`. The loader picks the entry in force on the event date, then applies any event override. Every experiment records the regulation versions it used. The format is in `CONTRACTS.md`.
 
+**Built in Stage 1 (2026-11-11):**
+- `points.yaml`: PTS-01 to PTS-05.
+- `race.yaml`: RACE-01 to RACE-04 and RACE-08.
+- `tyres.yaml`: TYR-05.
+- `energy.yaml`: EN-05, EN-06, EN-07 (two versions, 8 MJ then 7 MJ from 2026-04-28) and EN-09.
+- `issues.yaml`: the section 2 issue history.
+
+Rules marked "n/e" in this digest are entered as in force from 2026-01-01, with that note (A-01). The Stage 1 engine applies PTS-01, RACE-01 (via the scheduled-lap count), RACE-08 and TYR-05. The other rules join the files as the models that use them are built.
+
 ## Sources
 
 - FIA regulations index: https://www.fia.com/regulations/category/110 and archive https://www.fia.com/regulation/category/110

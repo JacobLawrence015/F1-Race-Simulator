@@ -1,0 +1,58 @@
+# Power-unit energy (docs/REGULATIONS.md 3 and 4.11). These effective dates come from comparing Section C
+# Issues 16, 17 and 21. Not used by the Stage 1 engine; loaded so that effective dating is exercised by
+# a rule that really changed mid-season (EN-07).
+- id: EN-05
+  name: es_soc_window
+  description: Energy Store state-of-charge window
+  units: MJ
+  article: C5.2.9
+  versions:
+    - value: 4
+      section: C
+      issue: 16
+      effective_from: 2026-02-27
+      status: verified from FIA document
+      note: "Same value in Issues 17 and 21"
+- id: EN-06
+  name: recharge_limit_base
+  description: Recharge per lap, base value
+  units: MJ
+  article: C5.2.10
+  versions:
+    - value: 8.5
+      section: C
+      issue: 16
+      effective_from: 2026-02-27
+      status: verified from FIA document
+      note: "Same value in Issues 17 and 21"
+- id: EN-07
+  name: recharge_limit_designated
+  description: Recharge per lap at circuits the FIA designates
+  units: MJ
+  article: C5.2.10(i)
+  versions:
+    - value: 8
+      section: C
+      issue: 16
+      effective_from: 2026-02-27
+      effective_to: 2026-04-27
+      status: verified from FIA document
+    - value: 7
+      section: C
+      issue: 17
+      effective_from: 2026-04-28
+      status: verified from FIA document
+      note: "Issue 17 text extracts as 87MJ (tracked change, 7 replacing 8); Issue 21 reads 7 MJ"
+  event_overrides: {}
+- id: EN-09
+  name: recharge_extra_overtake
+  description: Extra Recharge per lap allowed while Overtake is active (B7.2)
+  units: MJ
+  article: C5.2.10(iii)
+  versions:
+    - value: 0.5
+      section: C
+      issue: 16
+      effective_from: 2026-02-27
+      status: verified from FIA document
+      note: "Same value in Issues 17 and 21"

@@ -116,6 +116,8 @@ Confirmed absent from everything probed: battery state of charge, deployment and
 
 ## Proposed source priority
 
+> **Superseded (2026-11-11, D-026):** the table now lives in `f1sim/config/source_priority.yaml`, and session times come from OpenF1 first. Jolpica's Miami race start was three hours late.
+
 The first available source wins; every disagreement is logged with both values and the one chosen. This table becomes `f1sim/config/source_priority.yaml`.
 
 | Data | 1st | 2nd | 3rd |

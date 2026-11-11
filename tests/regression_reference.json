@@ -1,0 +1,35 @@
+{
+  "hashes": {
+    "win32|python 3.15.2|numpy 2.5.4": "bb17d7cfe32ac864392a47d7a247b183902dad6aad4a5f236686173aff988d3f"
+  },
+  "mean_position": {
+    "alpine:colapinto": 13.4,
+    "alpine:gasly": 15.5,
+    "aston_martin:alonso": 12.6,
+    "aston_martin:stroll": 13.35,
+    "audi:bortoleto": 20.35,
+    "audi:hulkenberg": 19.7,
+    "cadillac:bottas": 5.75,
+    "cadillac:perez": 2.0,
+    "ferrari:hamilton": 10.55,
+    "ferrari:leclerc": 5.65,
+    "haas:bearman": 10.55,
+    "haas:rafael_camara": 12.2,
+    "mclaren:norris": 21.75,
+    "mclaren:piastri": 18.4,
+    "mercedes:antonelli": 4.0,
+    "mercedes:russell": 7.3,
+    "rb:arvid_lindblad": 18.65,
+    "rb:lawson": 18.05,
+    "red_bull:hadjar": 2.15,
+    "red_bull:max_verstappen": 11.2,
+    "williams:albon": 5.9,
+    "williams:sainz": 4.0
+  },
+  "demo_dataset": "synthetic-demo-v1@9c0c72d6",
+  "params_hash": "0f454a8045e226f898860ac711645bfa118b88f623f3cb3c59bdff887fb72fb3",
+  "model_version": "stage1-skeleton",
+  "master_seed": 20261111,
+  "n_simulations": 20,
+  "reference_platform": "win32|python 3.15.2|numpy 2.5.4"
+}

@@ -1,0 +1,6 @@
+# Frozen holdout races (brief 15; proposal P-005, approved 2026-11-10).
+# Their race data are never used for a tuning decision until the final evaluation in Stage 8.
+# Freezing and processing them is not tuning; viewing their results is avoided until then.
+season: 2026
+rounds: [10, 14, 18, 21, 22, 23]
+decision: P-005

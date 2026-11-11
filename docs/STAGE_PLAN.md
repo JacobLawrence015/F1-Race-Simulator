@@ -2,6 +2,15 @@
 
 Version 1, 2026-11-10. The brief's Section 17 stays the base. This file records what Stage 0 changes, and what needs your decision before Stage 1.
 
+**Status, 2026-11-11:**
+- Stage 0b: done (LOG.md, session 2; commit `a36d70d`).
+- Stage 1: done; you said "continue".
+- Stage 1b: done; you said "continue". Rounds 1 to 20 and pre-season testing are frozen; rerun after rounds 21 to 23 to add them.
+- Stage 2 is split (D-029):
+  - 2a (tables, crosswalk, snapshots, DataView, event selection): done; you said "continue".
+  - 2b (file importer and templates): done and at its checkpoint.
+  - 2c: FIA documents, grids, compound nominations, regulation issue comparison.
+
 ## 1. Decisions needed from you
 
 **Outcome, 2026-11-10: all nine approved as recommended. For P-002 the user chose option C (Claude Code on the Windows machine).**

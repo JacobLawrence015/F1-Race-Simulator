@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# Downloaded and generated data (raw downloads are never redistributed, R-16)
+data/raw/
+data/cache/
+data/processed/
+data/experiments/
+
+# IDE
+.idea/
+.vscode/
