@@ -88,6 +88,7 @@ class FakeServer:
 
 def freeze(tmp_path, server=None, **kw):
     kw.setdefault("now", NOW)
+    kw.setdefault("sources", ("openf1", "jolpica"))
     factory = (lambda: server.transport) if server is not None else _forbidden
     return run_freeze(tmp_path, 2026, transport_factory=factory, intervals={"openf1": 0.0, "jolpica": 0.0},
                       sleep=lambda s: None, progress=lambda line: None, **kw)

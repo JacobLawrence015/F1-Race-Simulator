@@ -1,18 +1,18 @@
 # Points (docs/REGULATIONS.md 4.1). Values in their published units; the loader converts to SI.
-# "n/e" = effective date not established: the rule was read in the issue shown and is assumed to have
-# applied all season (assumption A-01). Effective dates are filled in by the Stage 2 issue comparison.
+# Effective dates: checked against Section A Issues 02 and 03 (every issue in force during the 2026
+# races) by `f1sim data check-regulations` on 2026-11-11 (D-034). Issue 02 applies from 2026-02-27 (A-01).
 - id: PTS-01
   name: points_full_distance
   description: Race points for places 1-10 when the leader completes 75% or more of the scheduled distance
   units: points
-  article: A2.2.1
+  article: A2.2.1(d)
   versions:
     - value: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1]
       section: A
-      issue: 3
-      effective_from: 2026-01-01
+      issue: 2
+      effective_from: 2026-02-27
       status: verified from FIA document
-      note: "n/e: assumed to apply all season (A-01)"
+      note: "Column 4 of the A2.2.1 table; same in Issues 02 and 03"
 - id: PTS-02
   name: points_under_25pct
   description: Race points when the leader completes at least 2 laps but under 25% of the distance
@@ -21,10 +21,10 @@
   versions:
     - value: [6, 4, 3, 2, 1]
       section: A
-      issue: 3
-      effective_from: 2026-01-01
+      issue: 2
+      effective_from: 2026-02-27
       status: verified from FIA document
-      note: "n/e: assumed to apply all season (A-01). Column alignment to check by eye (REGULATIONS.md 7, item 3)"
+      note: "Column 1 of the A2.2.1 table; same in Issues 02 and 03. Column alignment checked (rows are right-aligned)"
 - id: PTS-03
   name: points_25_to_50pct
   description: Race points when the leader completes 25% to under 50% of the distance
@@ -33,10 +33,10 @@
   versions:
     - value: [13, 10, 8, 6, 5, 4, 3, 2, 1]
       section: A
-      issue: 3
-      effective_from: 2026-01-01
+      issue: 2
+      effective_from: 2026-02-27
       status: verified from FIA document
-      note: "n/e: assumed to apply all season (A-01). Column alignment to check by eye (REGULATIONS.md 7, item 3)"
+      note: "Column 2 of the A2.2.1 table; same in Issues 02 and 03"
 - id: PTS-04
   name: points_50_to_75pct
   description: Race points when the leader completes 50% to under 75% of the distance
@@ -45,10 +45,10 @@
   versions:
     - value: [19, 14, 12, 10, 8, 6, 4, 3, 2, 1]
       section: A
-      issue: 3
-      effective_from: 2026-01-01
+      issue: 2
+      effective_from: 2026-02-27
       status: verified from FIA document
-      note: "n/e: assumed to apply all season (A-01). Column alignment to check by eye (REGULATIONS.md 7, item 3)"
+      note: "Column 3 of the A2.2.1 table; same in Issues 02 and 03"
 - id: PTS-05
   name: points_min_green_laps
   description: Fewest consecutive laps the leader must complete, not behind a Safety Car or under VSC, for any points
@@ -57,7 +57,7 @@
   versions:
     - value: 2
       section: A
-      issue: 3
-      effective_from: 2026-01-01
+      issue: 2
+      effective_from: 2026-02-27
       status: verified from FIA document
-      note: "n/e: assumed to apply all season (A-01)"
+      note: "Same in Issues 02 and 03"

@@ -110,6 +110,12 @@ legacy/  the pre-existing scripts, if you approve P-003
 
 **Built in Stage 2b** (D-030): `data/datasets.py`, `data/importer.py` and `templates/`. Imports enter snapshots as `user_<dataset>` tables.
 
+**Built in Stage 2c** (D-031 to D-033):
+- `data/sources/fia.py`, with FIA as a third freeze source;
+- `data/grid.py`, the computed grid;
+- the `grids`, `penalties` and `circuits` tables;
+- a PDF-text cache in `data/cache/`.
+
 Everything else in the layout above is still to come.
 
 This follows the brief's suggested layout with three changes: `estimation/pit`, `estimation/incidents` and `estimation/overtaking` are added because those parameters are estimated from data like the rest; the engine gains `traffic` and `integrity`; FastF1 becomes `fastf1_optional` (proposal P-001).
@@ -175,7 +181,7 @@ Tables use nullable types; parameters use an explicit `Missing(reason)` marker. 
 | `f1sim inspect` | One simulated race in detail | 7 |
 | `f1sim report / export` | Reports, graphs, CSV, XLSX, JSON, Parquet | 7 |
 | `f1sim experiments list / show / compare` | History | 7 |
-| `f1sim validate` | Backtests and baselines | 3 |
+| `f1sim validate backtest` | Backtests and baselines. **Implemented in Stage 3** (`f1sim/validation/`, `f1sim/estimation/`) | 3 |
 
 `argparse` from the standard library (D-008). Every command is a thin function that calls a component, so a desktop or web front end can call the same functions later.
 

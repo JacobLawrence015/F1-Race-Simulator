@@ -10,10 +10,15 @@
   `has_data`, and an event's `completed`, read as missing until the session has ended by `as_of`.
 - The bookkeeping tables (crosswalk, discrepancies, issues) are not served here: they can quote race
   data. Use `Snapshot.audit()` for them, never in estimation or backtests.
+- `exclude_events` hides whole events (Stage 3: the frozen holdout, D-037). Their rows are dropped from
+  every table except `events` and `sessions`. The schedule stays visible, so the calendar is complete,
+  but the masked fields stay masked. Asking for an excluded event or one of its sessions by id raises
+  `LeakageError`.
 """
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Iterable
 
 import pandas as pd
 
@@ -21,13 +26,30 @@ from f1sim.data import schema
 from f1sim.data.snapshot import Snapshot
 from f1sim.errors import ConfigError, LeakageError
 
+SCHEDULE_TABLES = ("events", "sessions")
+
+
+def _event_of(frame: pd.DataFrame) -> pd.Series | None:
+    if "event_id" in frame.columns:
+        return frame["event_id"]
+    if "session_id" in frame.columns:
+        return frame["session_id"].str.rsplit(":", n=1).str[0]
+    return None
+
 
 class DataView:
-    def __init__(self, snapshot: Snapshot, as_of: datetime) -> None:
+    def __init__(self, snapshot: Snapshot, as_of: datetime, *, exclude_events: Iterable[str] = ()) -> None:
         if not isinstance(as_of, datetime) or as_of.tzinfo is None:
             raise ConfigError("as_of must be a time-zone aware datetime (UTC)")
         self.snapshot = snapshot
         self._as_of = pd.Timestamp(as_of).tz_convert("UTC")
+        self.exclude_events = frozenset(exclude_events)
+
+    def _refuse_excluded(self, event_id: str | None, session_id: str | None) -> None:
+        named = event_id if event_id is not None else (session_id.rsplit(":", 1)[0] if session_id else None)
+        if named is not None and named in self.exclude_events:
+            raise LeakageError(f"{named} is excluded from this view (frozen holdout, DECISIONS.md D-037); "
+                               "its data may not be read here")
 
     @property
     def as_of(self) -> datetime:
@@ -45,7 +67,12 @@ class DataView:
             raise ConfigError(f"{name!r} is an audit table; it is not served through DataView (use Snapshot.audit)")
         if name not in schema.TABLES:
             raise ConfigError(f"unknown table {name!r}")
+        self._refuse_excluded(event_id, session_id)
         frame = self.snapshot._load(name)
+        if self.exclude_events and name not in SCHEDULE_TABLES:
+            events = _event_of(frame)
+            if events is not None:
+                frame = frame[~events.isin(self.exclude_events)]
         if session_id is not None:
             if "session_id" not in frame.columns:
                 raise ConfigError(f"table {name} has no session_id")
@@ -81,6 +108,7 @@ class DataView:
 
     def pre_start_notices(self, event_id: str) -> pd.DataFrame:
         """Race-control messages of the race session dated before the scheduled race start (P-007)."""
+        self._refuse_excluded(event_id, None)
         events = self.table("events", event_id=event_id)
         if not len(events):
             raise ConfigError(f"unknown event {event_id!r} (or its schedule is not public by {self._as_of})")

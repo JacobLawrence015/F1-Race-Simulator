@@ -1,4 +1,7 @@
-# Race format and classification (docs/REGULATIONS.md 4.2). "n/e": see points.yaml.
+# Race format, grid and classification (docs/REGULATIONS.md 4.2, 4.3).
+# Effective dates: checked against Section B Issues 05 to 09 (every issue in force during the 2026 races)
+# by `f1sim data check-regulations` on 2026-11-11 (D-034). Issue 05 applies from 2026-02-27 (A-01).
+# Appendix B5 ("approved changes for subsequent years") already sets 290 km for 2027; it does not apply here.
 - id: RACE-01
   name: race_distance_min
   description: Race distance is the fewest complete laps exceeding this distance
@@ -7,10 +10,10 @@
   versions:
     - value: 305
       section: B
-      issue: 9
-      effective_from: 2026-01-01
+      issue: 5
+      effective_from: 2026-02-27
       status: verified from FIA document
-      note: "n/e: assumed to apply all season (A-01)"
+      note: "Same in Issues 05 to 09"
 - id: RACE-02
   name: race_distance_min_monaco
   description: Monaco race distance is the fewest complete laps exceeding this distance
@@ -19,34 +22,46 @@
   versions:
     - value: 260
       section: B
-      issue: 9
-      effective_from: 2026-01-01
+      issue: 5
+      effective_from: 2026-02-27
       status: verified from FIA document
-      note: "n/e: assumed to apply all season (A-01)"
+      note: "Same in Issues 05 to 09"
 - id: RACE-03
   name: race_time_limit
   description: Time limit from the start signal
   units: h
-  article: B2.5.3
+  article: B2.5.3(a)
   versions:
     - value: 2
       section: B
-      issue: 9
-      effective_from: 2026-01-01
+      issue: 5
+      effective_from: 2026-02-27
       status: verified from FIA document
-      note: "n/e: assumed to apply all season (A-01)"
+      note: "Same in Issues 05 to 09"
 - id: RACE-04
   name: race_time_limit_with_suspensions
   description: Time limit including suspensions
   units: h
-  article: B2.5.3
+  article: B2.5.3(b)
   versions:
     - value: 3
       section: B
-      issue: 9
-      effective_from: 2026-01-01
+      issue: 5
+      effective_from: 2026-02-27
       status: verified from FIA document
-      note: "n/e: assumed to apply all season (A-01)"
+      note: "Same in Issues 05 to 09"
+- id: GRID-04
+  name: grid_penalty_back_threshold
+  description: Drivers with more grid places of penalty than this start behind all other classified drivers
+  units: grid places
+  article: B2.5.4(b)(iv)
+  versions:
+    - value: 15
+      section: B
+      issue: 5
+      effective_from: 2026-02-27
+      status: verified from FIA document
+      note: "Same in Issues 05 to 09. Among those drivers, the order is their Qualifying classification (text of Issue 09; A-02 confirmed)"
 - id: RACE-08
   name: classification_min_share
   description: A car is not classified if it completed fewer than this share of the winner's laps (rounded down)
@@ -55,7 +70,7 @@
   versions:
     - value: 90
       section: B
-      issue: 9
-      effective_from: 2026-01-01
+      issue: 5
+      effective_from: 2026-02-27
       status: verified from FIA document
-      note: "n/e: assumed to apply all season (A-01)"
+      note: "Same in Issues 05 to 09"

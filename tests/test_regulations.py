@@ -42,7 +42,7 @@ def test_units_are_converted_to_si_and_status_is_mapped():
     assert regs["reg.race_time_limit"].value == 7200.0 and regs["reg.race_time_limit"].units == "s"
     assert regs["reg.classification_min_share"].value == pytest.approx(0.9)
     assert distance.status == Status.MEASURED and distance.origin == Origin.FIA_DOCUMENT
-    assert "B2.5.2" in distance.evidence and "Issue 09" in distance.evidence
+    assert "B2.5.2" in distance.evidence and "Issue 05" in distance.evidence   # first 2026 issue in force (D-034)
 
 
 def test_points_table_sums_as_expected():

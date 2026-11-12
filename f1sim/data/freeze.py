@@ -23,12 +23,13 @@ from typing import Callable
 from f1sim.data.http import PoliteFetcher, Transport, requests_transport
 from f1sim.data.plan import PlannedRequest
 from f1sim.data.raw_cache import CacheEntry, RawCache, utc_now
-from f1sim.data.sources import jolpica, openf1
+from f1sim.data.sources import fia, jolpica, openf1
 from f1sim.errors import ConfigError, MissingDataError, SourceError
-from f1sim.models.params import format_utc
+from f1sim.models.params import format_utc, parse_utc
 
-SOURCES = ("openf1", "jolpica")
-INTERVALS = {"openf1": openf1.MIN_INTERVAL_S, "jolpica": jolpica.MIN_INTERVAL_S}
+SOURCES = ("openf1", "jolpica", "fia")
+INTERVALS = {"openf1": openf1.MIN_INTERVAL_S, "jolpica": jolpica.MIN_INTERVAL_S, "fia": fia.MIN_INTERVAL_S}
+RACE_MAX_DURATION = timedelta(hours=3)   # RACE-04: at most 3 h including suspensions
 
 
 @dataclass
@@ -85,6 +86,30 @@ class _Worker:
         self.report.listing.append(self._row(entry, "calendar", "calendar"))
         return json.loads(self.cache.read_entry(entry).decode("utf-8"))
 
+    def page(self, url: str, *, fresh_after: datetime | None = None) -> str | None:
+        """An HTML page, kept as a dated version. A cached version retrieved after `fresh_after` is reused;
+        otherwise (online) a new version is fetched. Returns None if it is unavailable."""
+        entry = self.cache.latest(self.source, url)
+        reuse = entry is not None and (fresh_after is None or parse_utc(entry.retrieved_at) >= fresh_after)
+        if self.fetcher is not None and not reuse:
+            try:
+                response = self.fetcher.get(url)
+            except SourceError as exc:
+                self.report.failures.append(str(exc))
+                return None
+            if response.status != 200:
+                self.report.failures.append(f"{url}: HTTP {response.status}")
+                return None
+            entry = self.cache.put(self.source, url, response, datetime.now(timezone.utc), versioned=True)
+            self.report.downloaded += 1
+        elif entry is None:
+            self.report.not_cached.append(url)
+            return None
+        else:
+            self.report.already_cached += 1
+        self.report.listing.append(self._row(entry, url, "page"))
+        return self.cache.read_entry(entry).decode("utf-8", errors="replace")
+
     def _row(self, entry: CacheEntry, label: str, kind: str) -> dict:
         return {"url": entry.url, "label": label, "kind": kind, "http_status": entry.http_status,
                 "sha256": entry.sha256, "bytes": entry.bytes, "retrieved_at": entry.retrieved_at,
@@ -132,6 +157,62 @@ class _Worker:
                               f"{r.already_cached} already cached, {len(r.failures)} failed, {len(r.not_cached)} not cached")
 
 
+def _latest_json(cache: RawCache, source: str, url: str) -> object:
+    entry = cache.latest(source, url)
+    if entry is None:
+        raise MissingDataError(f"FIA documents need the {source} calendar first; run `f1sim data freeze` for openf1 and jolpica")
+    return json.loads(cache.read_entry(entry).decode("utf-8"))
+
+
+def _fia_run(worker: _Worker, season: int, now: datetime, min_age: timedelta, events: set[str] | None) -> None:
+    """FIA documents: the documents index, each completed event's page, then the PDFs it needs."""
+    from f1sim.data.crosswalk import match_events
+
+    cache, r = worker.cache, worker.report
+    index = worker.page(fia.index_url(), fresh_after=now - timedelta(days=1))
+    if index is None:
+        return
+    names = fia.event_names(index)
+    meetings = _latest_json(cache, "openf1", openf1.calendar_urls(season)[0])
+    sessions = _latest_json(cache, "openf1", openf1.calendar_urls(season)[1])
+    calendar = _latest_json(cache, "jolpica", jolpica.calendar_url(season))
+    matches = [m for m in match_events(meetings, sessions, jolpica.races(calendar))
+               if m.race_start + RACE_MAX_DURATION + min_age <= now and (events is None or m.event_id in events)]
+    worker.progress(f"[fia] plan: documents of {len(matches)} completed events")
+    for k, m in enumerate(matches, start=1):
+        complete_at = m.race_start + RACE_MAX_DURATION + min_age
+        docs = []
+        for name in fia.candidate_names(names, m.meeting["meeting_name"], m.race["raceName"]):
+            page = worker.page(fia.event_page_url(season, name), fresh_after=complete_at)
+            docs = fia.parse_event_page(page, season) if page else []
+            if docs:
+                break
+        if not docs:
+            r.failures.append(f"{m.event_id}: no {season} FIA documents found under any matching event name")
+            continue
+        for d in docs:
+            if d.kind:
+                r.planned_requests += 1
+                worker.ensure(d.url, f"{m.event_id} {d.title}", d.kind)
+        if k % 5 == 0 or k == len(matches):
+            worker.progress(f"[fia] {k}/{len(matches)} events: {r.downloaded} downloaded, {r.already_cached} cached, "
+                            f"{len(r.failures)} failed")
+    if events is not None:
+        return   # a single-event fetch does not need the regulation issues
+    # The regulation issues of Sections A, B and C in force from the first race on (Stage 2d).
+    archive = worker.page(fia.REGULATIONS_URL, fresh_after=now - timedelta(days=7))
+    if archive is None:
+        return
+    first_race = min(jolpica.race_start(race) for race in jolpica.races(calendar))
+    issues = fia.issues_for_season(fia.regulation_issues(archive, season), first_race)
+    if not issues:
+        r.failures.append(f"no {season} regulation issues found on {fia.REGULATIONS_URL}")
+    for issue in issues:
+        r.planned_requests += 1
+        worker.ensure(issue.url, f"{season} Section {issue.section} Issue {issue.issue:02d}", "regulation")
+    worker.progress(f"[fia] regulations: {len(issues)} issues of Sections A, B and C")
+
+
 def _plan(source: str, worker: _Worker, season: int, now: datetime, min_age: timedelta) -> list[PlannedRequest]:
     if source == "openf1":
         meetings, sessions = (worker.calendar(u) for u in openf1.calendar_urls(season))
@@ -143,7 +224,7 @@ def _plan(source: str, worker: _Worker, season: int, now: datetime, min_age: tim
 
 
 def content_hash(reports: dict[str, SourceReport]) -> str:
-    lines = sorted(f"{row['url']} {row['retrieved_at'] if row['kind'] == 'calendar' else ''} {row['sha256']}"
+    lines = sorted(f"{row['url']} {row['retrieved_at'] if row['kind'] in ('calendar', 'page') else ''} {row['sha256']}"
                    for rep in reports.values() for row in rep.listing)
     return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
 
@@ -153,8 +234,10 @@ def run_freeze(data_dir: Path, season: int, *, sources: tuple[str, ...] = SOURCE
                transport_factory: Callable[[], Transport] = requests_transport,
                intervals: dict[str, float] | None = None, sleep: Callable[[float], None] = time.sleep,
                progress: Callable[[str], None] = print,
-               select: Callable[[PlannedRequest], bool] | None = None) -> FreezeReport:
-    """`select` keeps only the planned requests it accepts (used by `f1sim data fetch <event_id>`)."""
+               select: Callable[[PlannedRequest], bool] | None = None,
+               events: set[str] | None = None) -> FreezeReport:
+    """`select` keeps only the planned OpenF1 and Jolpica requests it accepts, and `events` limits the FIA
+    documents to those events (both used by `f1sim data fetch <event_id>`)."""
     unknown = [s for s in sources if s not in SOURCES]
     if unknown:
         raise ConfigError(f"unknown source(s): {', '.join(unknown)} (known: {', '.join(SOURCES)})")
@@ -178,6 +261,14 @@ def run_freeze(data_dir: Path, season: int, *, sources: tuple[str, ...] = SOURCE
         t0 = time.perf_counter()
         fetcher = None if offline else PoliteFetcher(source, transport_factory(), min_interval_s=intervals[source], sleep=sleep)
         worker = _Worker(source, cache, fetcher, mode, reports[source], say)
+        if source == "fia":
+            if dry_run:
+                worker.fetcher = None
+            _fia_run(worker, season, now, min_age, events)
+            if fetcher is not None:
+                reports[source].requests_made, reports[source].throttled = fetcher.requests_made, fetcher.throttled
+            reports[source].seconds = round(time.perf_counter() - t0, 1)
+            return
         requests = _plan(source, worker, season, now, min_age)
         if select is not None:
             requests = [r for r in requests if select(r)]
@@ -189,13 +280,17 @@ def run_freeze(data_dir: Path, season: int, *, sources: tuple[str, ...] = SOURCE
             reports[source].requests_made, reports[source].throttled = fetcher.requests_made, fetcher.throttled
         reports[source].seconds = round(time.perf_counter() - t0, 1)
 
-    if len(sources) > 1 and not offline:
-        with ThreadPoolExecutor(max_workers=len(sources)) as pool:
-            for future in [pool.submit(one, s) for s in sources]:
+    # FIA plans from the OpenF1 and Jolpica calendars, so it runs after them.
+    parallel = [s for s in sources if s != "fia"]
+    if len(parallel) > 1 and not offline:
+        with ThreadPoolExecutor(max_workers=len(parallel)) as pool:
+            for future in [pool.submit(one, s) for s in parallel]:
                 future.result()
     else:
-        for s in sources:
+        for s in parallel:
             one(s)
+    if "fia" in sources:
+        one("fia")
 
     report = FreezeReport(season=season, mode=mode, started=format_utc(started), finished=format_utc(utc_now()),
                           min_age_hours=min_age_hours, sources=reports, content_hash=content_hash(reports))

@@ -11,6 +11,14 @@ Results:
 - Stage 1b: 90 passed.
 - Stage 2a: 124 passed, including the leakage tests on invented data and on the real São Paulo 2026 race (LOG.md, session 2).
 - Stage 2b: 151 passed. The importer tests cover every rejection rule with its row and column.
+- Stage 2c: 158 passed, including the São Paulo 2026 computed-grid acceptance test on the real FIA documents.
+- Stage 2d: 173 passed, including the check of the regulation files against all 13 FIA issues (`tests/test_regulation_check.py`).
+- Stage 3: 191 passed (`tests/test_validation.py` adds 18). On the real frozen data, the walk-forward proofs are:
+  - **Traced backtest.** Every row read by the prediction path is dated at or before its race start, and none belongs to a holdout event.
+  - **Scrambled later data.** Every row published after a race's start is scrambled, and the prediction for that race is unchanged.
+  - **Holdout refused.** Asking for a holdout race raises an error.
+  - **Reproducibility.** The same seed gives the same backtest with 1 or 2 workers.
+  - **Recovery.** Separately, a fit on invented data recovers the planted noise and retirement rate (section 5, Estimation).
 
 Real-data tests read the local raw cache, are skipped with a printed reason where it is absent, and use only non-holdout rounds. The performance budget is 30 s, because run time on the laptop varies by up to about 2.5 times (LOG.md). The download tests use a fake transport and never touch the network (section 1). Markers: `integration`, `regression`, `performance`, `needs_pyarrow`, `windows`. Since P-002 (option C), tests run where the software lives, so section 2's split between the two places no longer applies.
 

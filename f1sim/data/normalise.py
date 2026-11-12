@@ -16,6 +16,7 @@ event's first session (assumption A-08).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections import defaultdict
@@ -25,8 +26,11 @@ from typing import Any
 
 import pandas as pd
 
+from f1sim.config.regulations_loader import load_regulations, scheduled_laps
 from f1sim.data import crosswalk as cw
+from f1sim.data.grid import computed_grid
 from f1sim.data.raw_cache import RawCache
+from f1sim.data.sources import fia
 from f1sim.data.sources import jolpica as jol
 from f1sim.data.sources import openf1
 from f1sim.errors import CrosswalkError, MissingDataError, ValidationError
@@ -77,6 +81,29 @@ class Reader:
             raise MissingDataError(f"no cached calendar {url}; run `f1sim data freeze` first")
         self.built.raw_used[f"{source} {entry.url}@{entry.retrieved_at}"] = entry.sha256
         return json.loads(self.cache.read_entry(entry).decode("utf-8")), entry.retrieved_at
+
+    def page(self, source: str, url: str) -> str | None:
+        """The newest cached version of an HTML page, or None."""
+        entry = self.cache.latest(source, url)
+        if entry is None:
+            return None
+        self.built.raw_used[f"{source} {entry.url}@{entry.retrieved_at}"] = entry.sha256
+        return self.cache.read_entry(entry).decode("utf-8", errors="replace")
+
+    def raw_bytes(self, source: str, url: str) -> tuple[bytes, str] | None:
+        if not self.cache.has(source, url):
+            return None
+        body, entry = self.cache.read(source, url)
+        self.built.raw_used[f"{source} {entry.url}"] = entry.sha256
+        return body, entry.retrieved_at
+
+    def pdf_text(self, source: str, url: str) -> tuple[str, str] | None:
+        """Text of a cached PDF (through the shared text cache, `fia.cached_pdf_text`) and its retrieval time."""
+        if not self.cache.has(source, url):
+            return None
+        entry = self.cache.meta(source, url)
+        self.built.raw_used[f"{source} {entry.url}"] = entry.sha256
+        return fia.cached_pdf_text(self.cache, source, url), entry.retrieved_at
 
     def openf1(self, endpoint: str, **params: Any) -> tuple[list, str] | None:
         query = "&".join(f"{k}={v}" for k, v in params.items())
@@ -225,8 +252,187 @@ def build_tables(cache: RawCache, season: int, holdout_rounds: set[int], *, lag_
 
     for ev in events:
         _event(rd, built, ev, season, holdout_rounds, weekend[ev.event_id], dmap, teams, lag, cal_retrieved, unique_numbers)
+    _fia_documents(rd, built, events, season)
     cross_check(built)
     return built
+
+
+def _fia_documents(rd: Reader, built: Built, events: list, season: int) -> None:
+    """Circuit maps, final starting grids and their penalty notes, and the computed grid (Stage 2c)."""
+    index = rd.page("fia", fia.index_url())
+    if index is None:
+        built.issue("grids", str(season), "", None, "no FIA documents in the raw cache",
+                    "grids, penalties and circuit lengths left out; run `f1sim data freeze`")
+        return
+    names = fia.event_names(index)
+    entries = pd.concat(built.tables["entries"]) if built.tables.get("entries") else pd.DataFrame(columns=["session_id", "car_number", "driver_id"])
+    quali = pd.concat(built.tables["qualifying"]) if built.tables.get("qualifying") else pd.DataFrame(columns=["session_id", "driver_id", "position"])
+    results = pd.concat(built.tables["results"]) if built.tables.get("results") else pd.DataFrame(columns=["session_id", "position", "laps_completed"])
+    for ev in events:
+        docs = []
+        for name in fia.candidate_names(names, ev.meeting["meeting_name"], ev.race["raceName"]):
+            page = rd.page("fia", fia.event_page_url(season, name))
+            docs = fia.parse_event_page(page, season) if page else []
+            if docs:
+                break
+        if not docs:
+            continue
+        regs = load_regulations(season, ev.race_start.date(), ev.event_id).params
+        _nominations(rd, built, ev, docs)
+        _circuit(rd, built, ev, docs, regs, results)
+        for kind, code in (("final_grid", "R"), ("final_sprint_grid", "S")):
+            _grid(rd, built, ev, docs, kind, code, entries, quali, regs)
+
+
+def _latest(docs: list, kind: str):
+    found = sorted((d for d in docs if d.kind == kind), key=lambda d: d.published)
+    return found
+
+
+def _nominations(rd: Reader, built: Built, ev, docs: list) -> None:
+    """Compound nominations from the FIA 'Pirelli Preview'; they also give each stint its C-number.
+
+    Later versions (V2, V3) revise pressures, not compounds. If every version names the same three, the
+    nomination is public from the first one; if they differ, the latest is used and the change logged."""
+    readings = []
+    for d in _latest(docs, "pirelli_preview"):
+        got = rd.pdf_text("fia", d.url)
+        if got is None:
+            continue
+        try:
+            readings.append((d, got[1], fia.parse_pirelli_preview(got[0])))
+        except ValidationError as exc:
+            built.issue("compound_nominations", ev.event_id, "document", d.title, str(exc), "this preview was not used")
+    if not readings:
+        return
+    if len({r[2] for r in readings}) == 1:
+        d, retrieved, (hard, medium, soft) = readings[0]
+        title = d.title + (f" (same in {len(readings) - 1} later version(s))" if len(readings) > 1 else "")
+    else:
+        d, retrieved, (hard, medium, soft) = readings[-1]
+        title = d.title
+        built.discrepancies.append({"table": "compound_nominations", "key": ev.event_id, "field": "compounds",
+                                    "source_a": readings[0][0].title, "value_a": "/".join(readings[0][2]),
+                                    "source_b": d.title, "value_b": "/".join(readings[-1][2]),
+                                    "chosen": "latest version", "note": "the preview versions name different compounds"})
+    built.add("compound_nominations", _prov(pd.DataFrame([{"event_id": ev.event_id, "hard": hard, "medium": medium,
+                                                          "soft": soft, "document": title}]),
+                                            "fia:pirelli_preview", retrieved, d.published))
+    roles = {"HARD": hard, "MEDIUM": medium, "SOFT": soft, "INTERMEDIATE": "INTERMEDIATE", "WET": "WET"}
+    for frame in built.tables.get("stints", []):
+        if len(frame) and frame["session_id"].iloc[0].startswith(f"{ev.event_id}:"):
+            frame["compound"] = frame["compound_role"].map(roles)
+
+
+def _circuit(rd: Reader, built: Built, ev, docs: list, regs: dict, results: pd.DataFrame) -> None:
+    for d in reversed(_latest(docs, "circuit_map")):
+        got = rd.pdf_text("fia", d.url)
+        if got is None:
+            continue
+        try:
+            data = fia.parse_circuit_map(got[0])
+        except ValidationError as exc:
+            built.issue("circuits", ev.event_id, "document", d.title, str(exc), "this circuit map was not used")
+            continue
+        s = data.sector_m or (None, None, None)
+        if data.sector_m is None:
+            built.issue("circuits", ev.event_id, "sector_m", d.title, "sector lengths missing or not adding up to the lap",
+                        "sector lengths left missing")
+        built.add("circuits", _prov(pd.DataFrame([{"event_id": ev.event_id, "lap_length_m": data.lap_length_m,
+                                                   "sector1_m": s[0], "sector2_m": s[1], "sector3_m": s[2],
+                                                   "document": d.title}]), "fia:circuit_map", got[1], d.published))
+        distance = regs["reg.race_distance_min_monaco" if ev.race["Circuit"]["circuitId"] == "monaco" else "reg.race_distance_min"].value
+        laps = scheduled_laps(data.lap_length_m, distance)
+        for frame in built.tables["events"]:
+            if (frame["event_id"] == ev.event_id).all():
+                frame["lap_length_m"], frame["scheduled_laps"] = data.lap_length_m, laps
+        winner = results[(results["session_id"] == f"{ev.event_id}:R") & (results["position"] == 1)]
+        if len(winner) and int(winner["laps_completed"].iloc[0]) != laps:
+            built.discrepancies.append({"table": "events", "key": ev.event_id, "field": "scheduled_laps",
+                                        "source_a": "fia:circuit_map + RACE-01/02", "value_a": str(laps),
+                                        "source_b": "jolpica:results (winner's laps)", "value_b": str(int(winner['laps_completed'].iloc[0])),
+                                        "chosen": "fia:circuit_map + RACE-01/02",
+                                        "note": "the race may have been shortened"})
+        return
+
+
+def _grid(rd: Reader, built: Built, ev, docs: list, kind: str, code: str, entries: pd.DataFrame,
+          quali: pd.DataFrame, regs: dict) -> None:
+    found = _latest(docs, kind)
+    if not found:
+        return
+    d = found[-1]
+    got = rd.pdf_text("fia", d.url)
+    if got is None:
+        return
+    rows, pens, unread = fia.parse_starting_grid(got[0])
+    sid = f"{ev.event_id}:{code}"
+    for line in unread:
+        built.issue("penalties", sid, "note", line, "a penalty note the parser does not understand", "left out; read the document")
+    if not rows:
+        built.issue("grids", sid, "", d.title, "no grid rows found in the document", "official grid left out")
+        return
+    sess = entries[entries["session_id"] == sid]
+    num2drv = {int(n): drv for n, drv in zip(sess["car_number"], sess["driver_id"])}
+
+    def driver(number: int) -> str:
+        if number not in num2drv:
+            raise CrosswalkError(f"{sid}: the FIA grid names car {number}, which is not in the session's entry list")
+        return num2drv[number]
+
+    pit_cars = {c for p in pens if p.pit_lane for c in p.car_numbers}
+    grid_rows = [{"event_id": ev.event_id, "session_code": code, "grid_kind": "official", "driver_id": driver(r.car_number),
+                  "car_number": r.car_number, "position": None if r.car_number in pit_cars else r.position,
+                  "pit_lane_start": r.car_number in pit_cars, "document": d.title} for r in rows]
+    listed = {r.car_number for r in rows}
+    grid_rows += [{"event_id": ev.event_id, "session_code": code, "grid_kind": "official", "driver_id": driver(c),
+                   "car_number": c, "position": None, "pit_lane_start": True, "document": d.title}
+                  for c in sorted(pit_cars - listed)]
+    built.add("grids", _prov(pd.DataFrame(grid_rows), f"fia:{kind}", got[1], d.published))
+    pen_rows = [{"event_id": ev.event_id, "session_code": code, "note_index": i, "car_number": c, "driver_id": driver(c),
+                 "grid_places": p.places, "back_of_grid": p.back_of_grid, "pit_lane": p.pit_lane, "note": p.text,
+                 "document": d.title} for i, p in enumerate(pens) for c in p.car_numbers]
+    if pen_rows:
+        built.add("penalties", _prov(pd.DataFrame(pen_rows), f"fia:{kind}", got[1], d.published))
+    if code != "R":
+        return   # a computed sprint grid needs the Sprint Qualifying classification (later stage)
+    q = quali[quali["session_id"] == f"{ev.event_id}:Q"].sort_values("position")
+    if not len(q):
+        built.issue("grids", sid, "", None, "no qualifying classification", "computed grid left out")
+        return
+    places: dict[str, int] = defaultdict(int)
+    for r in pen_rows:
+        if r["grid_places"] is not None:
+            places[r["driver_id"]] += r["grid_places"]
+    # The computed grid is built when the official grid is published (D-031), so it uses the official grid's
+    # field of cars: a driver who qualified but does not start (withdrawn, car not repaired) is left out and logged.
+    on_grid = {g["driver_id"] for g in grid_rows}
+    order = [x for x in q["driver_id"].tolist() if x in on_grid]
+    for qualifier in q["driver_id"]:
+        if qualifier not in on_grid:
+            built.discrepancies.append({"table": "grids", "key": f"{sid} {qualifier}", "field": "presence",
+                                        "source_a": "fia:final_grid", "value_a": "absent", "source_b": "jolpica:qualifying",
+                                        "value_b": "qualified", "chosen": "fia:final_grid",
+                                        "note": "qualified but not on the official grid (did not start); left out of the computed grid"})
+    slots = computed_grid(order, dict(places), back_threshold=int(regs["reg.grid_penalty_back_threshold"].value),
+                          back_of_grid={r["driver_id"] for r in pen_rows if r["back_of_grid"]},
+                          pit_lane={r["driver_id"] for r in pen_rows if r["pit_lane"]},
+                          unclassified=[g["driver_id"] for g in grid_rows if g["driver_id"] not in set(order)])
+    # A driver who qualified but is not on the official grid (withdrawn, not allowed to start) keeps the
+    # car number from qualifying; the computed grid cannot know of the withdrawal, and the difference is logged.
+    numbers = {**{d: int(n) for d, n in zip(q["driver_id"], q["car_number"])},
+               **{g["driver_id"]: g["car_number"] for g in grid_rows}}
+    computed = [{"event_id": ev.event_id, "session_code": code, "grid_kind": "computed", "driver_id": s.driver_id,
+                 "car_number": numbers.get(s.driver_id), "position": s.position, "pit_lane_start": s.pit_lane_start,
+                 "document": f"computed from qualifying and {d.title}"} for s in slots]
+    built.add("grids", _prov(pd.DataFrame(computed), "derived:grid_rules", got[1], d.published, status="derived"))
+    official = {g["driver_id"]: g["position"] for g in grid_rows}
+    for s in slots:
+        if official.get(s.driver_id) != s.position:
+            built.discrepancies.append({"table": "grids", "key": f"{sid} {s.driver_id}", "field": "position",
+                                        "source_a": "fia:final_grid", "value_a": str(official.get(s.driver_id)),
+                                        "source_b": "computed", "value_b": str(s.position), "chosen": "fia:final_grid",
+                                        "note": "computed grid differs from the official grid"})
 
 
 def _prov(frame: pd.DataFrame, source: str, retrieved: str, available: Any, status: str = "measured") -> pd.DataFrame:
@@ -345,7 +551,7 @@ def _openf1_session(rd: Reader, built: Built, ev: cw.EventMatch, s: dict, sid: s
         if drv(r["driver_number"], "stints") is None:
             continue
         stint_rows.append({"session_id": sid, "driver_id": drv(r["driver_number"], "stints"), "stint_number": r["stint_number"],
-                           "compound_role": (r.get("compound") or None), "lap_start": r.get("lap_start"),
+                           "compound_role": (r.get("compound") or None), "compound": None, "lap_start": r.get("lap_start"),
                            "lap_end": r.get("lap_end"), "tyre_age_at_start_laps": r.get("tyre_age_at_start")})
     if stint_rows:
         built.add("stints", pending(pd.DataFrame(stint_rows), "openf1:stints", stints[1]))

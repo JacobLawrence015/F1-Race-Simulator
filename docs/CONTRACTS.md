@@ -1,6 +1,6 @@
 # Contracts: data models, interfaces and units
 
-Version 1 (Stage 1, 2026-11-11). Sections marked **implemented** describe the code in `f1sim/` as it stands; everything else is still the Stage 0 design, with the stage that builds it. This file is updated in the same change as the code it describes; if code and contract disagree, that is a defect. Stage 1 choices that extend the design are listed in `DECISIONS.md` D-022.
+Version 1 (Stage 1, 2026-11-11; updated through Stage 3, 2026-11-12). Sections marked **implemented** describe the code in `f1sim/` as it stands; everything else is still the Stage 0 design, with the stage that builds it. This file is updated in the same change as the code it describes; if code and contract disagree, that is a defect. Stage 1 choices that extend the design are listed in `DECISIONS.md` D-022.
 
 ## 1. Conventions
 
@@ -134,7 +134,7 @@ Column types are nullable: `string`, `Int16`/`Int32`, `Float64`, `boolean`, UTC 
 | `sessions` | `session_id` | `event_id`, `session_code`, `session_name`, `openf1_session_key`, `scheduled_start`, `scheduled_end`, `actual_start` (first timed lap), `actual_end` (latest timestamp seen, never before the scheduled end), `has_data` | OpenF1 sessions |
 | `entries` | `session_id`, `car_id` | `driver_id`, `team_id`, `driver_code`, `car_number`, `openf1_team_name`, `mapping_method` | OpenF1 drivers + crosswalk |
 | `laps` | `session_id`, `driver_id`, `lap_number` | `lap_start`, `lap_time_s`, `s1_s`–`s3_s`, `speed_i1_mps`, `speed_i2_mps`, `speed_trap_mps`, `is_pit_out`, `is_pit_in` (missing where a session records no pit entries), `stint_number`, `compound_role`, `tyre_age_laps`, `position` (race laps, from Jolpica). Flags such as `under_sc`, `under_vsc`, `yellow_in_lap` and `low_grip` arrive with the Stage 4 lap filters | OpenF1 laps, stints, pit |
-| `stints` | `session_id`, `driver_id`, `stint_number` | `compound_role`, `lap_start`, `lap_end`, `tyre_age_at_start_laps`. `compound` (C1–C5) arrives with the nominations, Stage 2c | OpenF1 |
+| `stints` | `session_id`, `driver_id`, `stint_number` | `compound_role`, `compound` (C1–C5 from the event's nomination, or `INTERMEDIATE` and `WET`; missing without a nomination), `lap_start`, `lap_end`, `tyre_age_at_start_laps` | OpenF1 + nominations |
 | `pit_stops` | `session_id`, `driver_id`, `lap_number` | `time`, `lane_time_s`, `stationary_time_s`, `jolpica_lane_time_s` | OpenF1 pit, with Jolpica beside it |
 | `race_control` | `session_id`, `sequence` | `time`, `lap_number`, `category`, `flag`, `scope`, `sector`, `driver_id`, `message`, `kind`. Kinds: `SC_DEPLOYED`, `SC_IN`, `VSC_DEPLOYED`, `VSC_ENDING`, `RED_FLAG`, `CHEQUERED`, `LOW_GRIP_ON`, `LOW_GRIP_OFF`, `OVERTAKE_ENABLED`, `OVERTAKE_DISABLED`, `PENALTY`, `RAIN_RISK`, `OTHER` | OpenF1 |
 | `weather` | `session_id`, `time` | `air_temp_c`, `track_temp_c`, `humidity` (0–1), `pressure_pa`, `rain_flag`, `wind_speed_mps`, `wind_direction_deg` | OpenF1 |
@@ -143,7 +143,10 @@ Column types are nullable: `string`, `Int16`/`Int32`, `Float64`, `boolean`, UTC 
 | `lap_positions` | `session_id`, `driver_id`, `lap_number` | `lap_time_s`, `position` | Jolpica laps (race) |
 | `positions`, `intervals`, `overtakes` | session, driver(s), `time` | OpenF1 position changes; gaps (`gap_to_leader_s`, `interval_s`, `laps_behind_leader`, `laps_behind_ahead`); position-change records | OpenF1 |
 | `telemetry` | – | – | Stage 4 |
-| `penalties`, `grids`, `compound_nominations` | – | – | Stage 2c |
+| `grids` | `event_id`, `session_code`, `grid_kind`, `driver_id` | `car_number`, `position` (missing for a pit-lane start), `pit_lane_start`, `document`. `grid_kind`: `official` (FIA Final Starting Grid, races and sprints) or `computed` (races only; from Jolpica qualifying and the official grid's penalty notes, over the official grid's field of cars; D-031, D-033). Your own grids are in `user_grid` | FIA documents; computed |
+| `penalties` | `event_id`, `session_code`, `note_index`, `car_number` | `driver_id`, `grid_places`, `back_of_grid`, `pit_lane`, `note`, `document` | FIA Final Starting Grid notes |
+| `circuits` | `event_id` | `lap_length_m`, `sector1_m`–`sector3_m`, `document`. They also fill `events.lap_length_m` and `events.scheduled_laps` (RACE-01 or RACE-02) | FIA circuit map |
+| `compound_nominations` | `event_id` | `hard`, `medium`, `soft` (C1–C5), `document`. From the FIA "Pirelli Preview"; roles by Pirelli's convention (hardest = Hard); public from the first version that names them (D-035). They also fill `stints.compound`. Mandatory race specifications: not known yet. Your own nominations go in `user_compound_nominations` | FIA documents |
 | `tyre_sets` | – | – | Stage 4 |
 
 Audit tables, not served by `DataView` (D-027), read with `Snapshot.audit(name)`:
@@ -163,7 +166,7 @@ When the information became public.
 | `entries` | The session's scheduled start (A-09) |
 | Per-session timing tables (`laps`, `stints`, `pit_stops`, `results`, `qualifying`, `lap_positions`, `positions`, `intervals`, `overtakes`) | The session's `actual_end` (or its scheduled end if it has no data), plus a publishing lag (`--lag-hours`, default 0) |
 | Timestamped feeds (`race_control`, `weather`) | The record's own timestamp |
-| `grids` (official), `penalties` | The document's publication time (Stage 2c) |
+| `grids`, `penalties`, `circuits` | The FIA document's publication time on fia.com (Paris local time converted to UTC, D-031); the computed grid takes its official grid's time |
 | Regulation entries | `effective_from` |
 | User-supplied files | Declared in the mapping file; required, no default (Stage 2b) |
 
@@ -178,12 +181,13 @@ class Snapshot:                      # path, manifest, snapshot_id; audit(name) 
     ...
 
 class DataView:                      # data.asof
-    def __init__(self, snapshot: Snapshot, as_of: datetime): ...       # as_of must be time-zone aware
+    def __init__(self, snapshot: Snapshot, as_of: datetime, *, exclude_events=()): ...   # as_of time-zone aware
     def table(self, name, *, event_id=None, session_id=None) -> pandas.DataFrame: ...
     def pre_start_notices(self, event_id) -> pandas.DataFrame: ...     # P-007
 ```
 
 - `table` returns only rows with `available_from <= as_of`.
+- `exclude_events` (Stage 3, D-037) hides whole events. Their rows are dropped from every table except `events` and `sessions`, and naming one of them by event or session id raises `LeakageError`. Backtests pass the holdout here.
 - Naming a session whose rows exist but are all later than `as_of` raises `LeakageError`. In a backtest `as_of` is the race start, so asking for that race's laps, stints, pit stops, results, lap positions, positions, intervals or overtakes raises. A test proves this on invented data and on the real São Paulo 2026 race.
 - Race control and weather are filtered by their own timestamps. `pre_start_notices` returns the race session's messages dated before `race_start`.
 - Masking: `sessions.actual_start`, `actual_end` and `has_data` and `events.completed` read as missing until the session (for events, the race) has ended by `as_of`.
@@ -226,8 +230,13 @@ def run_freeze(data_dir, season, *, sources=("openf1", "jolpica"), offline=False
 - **What is cached.** Status 200 always. OpenF1's HTTP 404 "No results found" is cached too and counted as "no data". Anything else is a failure and is retried on the next run.
 - **Plans.** `data.sources.openf1.plan(meetings, sessions, now, min_age)` and `data.sources.jolpica.plan(calendar, now, min_age)` return `PlannedRequest(source, url, label, kind, paged)`. Endpoints and spacing are in each module's docstring.
 - **Index.** Each run writes `raw/freeze/<season>-<UTC>-<mode>.json`, listing every entry with its hash, and a content hash over that list.
+- **FIA (Stage 2c, `data.sources.fia`).** A third source. It plans from the cached OpenF1 and Jolpica calendars, so it runs after them.
+  - Per completed event it fetches the documents page (a dated version, refreshed only if the cached one predates the event's end) and the PDFs of the Final Starting Grid, the Final Sprint Starting Grid and every circuit-map version.
+  - 10.5 s between requests (fia.com `robots.txt`).
+  - `parse_event_page`, `parse_starting_grid`, `parse_circuit_map` and `parse_published` (Paris local time to UTC) are pure functions of their text.
+  - Extracted PDF text is cached in `<data dir>/cache/pdf_text/` by the PDF's SHA-256 (D-033).
 - **Offline.** No transport is ever created.
-- **CLI.** `f1sim data freeze [--season] [--source] [--offline] [--dry-run] [--min-age-hours] [--data-dir]` and `f1sim data verify [--source] [--data-dir]`.
+- **CLI.** `f1sim data freeze [--season] [--source all|openf1|jolpica|fia] [--offline] [--dry-run] [--min-age-hours] [--data-dir]` and `f1sim data verify [--source] [--data-dir]`.
 
 ## 4. Files people edit
 
@@ -249,6 +258,8 @@ def run_freeze(data_dir, season, *, sources=("openf1", "jolpica"), offline=False
 ```
 
 The `event_overrides` entry is a placeholder showing the shape. No per-event value has been read yet.
+
+Checked against the FIA text (Stage 2d, `f1sim/config/regulation_check.py`, D-034): `check(texts, season) -> list[CheckRow]`, with each row's status `match`, `tracked change`, `not found` or `MISMATCH`, and `cached_issue_texts(raw_root, season)`. CLI `f1sim data check-regulations [--season]` exits with code 3 on any mismatch. The issue PDFs come with `f1sim data freeze --source fia`.
 
 `load_regulations(season, on_date, event_id=None, *, directory=None) -> RegulationSet`. It has `params` (each rule as a `Param` named `reg.<name>`, value converted to SI units, layer `default`), `issues_in_force` (the issue of each section in force on the date, from `issues.yaml`, assumption A-01) and `issues_read` (the issues the values were read from). Exactly one version must be in force on `on_date`; none raises `RegulationLookupError`. Overlapping versions are refused when the files are loaded (`ConfigError`). A version may carry a `note`. Stage 1 files: `points.yaml`, `race.yaml`, `tyres.yaml`, `energy.yaml`, `issues.yaml`.
 
@@ -483,8 +494,12 @@ It round-trips through JSON.
 | `strategy.optimiser` | `optimise(template, params, objective, search_space, master_seed, budget) -> OptimisationResult` |
 | `strategy.compare` | `paired_comparison(summary_a, summary_b, metric) -> PairedDifference` (mean, confidence interval, variance-reduction ratio, verdict) |
 | `reporting.stats` | `aggregate(experiment) -> AggregateStats` with confidence intervals |
-| `validation.backtest` | `backtest(event_ids, model_version, n_simulations, master_seed) -> BacktestResult` |
-| `validation.metrics` | `brier`, `log_loss`, `ranked_probability_score`, `spearman`, `kendall`, `position_mae`, each with a bootstrap interval |
+| `estimation.prerace` | **Implemented (Stage 3).** `read_prerace(view, event_id) -> PreRace`: the starters from the official grid, with pit-lane starters behind it; teams; best qualifying laps; practice long-run pace; notes. Missing values are NaN, never 0 |
+| `estimation.v0` | **Implemented (Stage 3).** `build_inputs(view, prerace, settings) -> V0Inputs(template, layers, regulations, notes)`: model v0 (D-038). Assumed values are in `config/model_v0.yaml` |
+| `validation.backtest` | **Implemented (Stage 3).** `run_backtest(snapshot, settings, *, n_simulations, master_seed, workers, events, bootstrap, confidence, view_factory, store_root, progress) -> BacktestResult(backtest_id, manifest, races, summary, paired, path)`. Each race is predicted from `view_factory(snapshot, race_start, exclude_events=holdout)` only, and scored through a separate view. A holdout event raises `LeakageError` (D-037) |
+| `validation.metrics` | **Implemented (Stage 3).** `Forecast(predictor, driver_ids, counts, samples, order_score)`, `Outcome(...)`, `race_metrics(forecast, outcome, n_points) -> dict`, `bootstrap_mean`, `bootstrap_paired` (whole races resampled), `spearman`, `kendall`, `ranked_probability_score`; numpy only (D-039) |
+| `validation.baselines` | **Implemented (Stage 3).** `baseline_ranks(name, prerace)` for `grid`, `qualifying_pace` and `long_run_pace`; `fit_order_model(history, cache) -> OrderModel(sigma, p_retire, ...)`; `order_forecast(...) -> Forecast` (D-040) |
+| Backtest records | **Implemented (Stage 3).** `<data dir>/backtests/<backtest_id>/`: `manifest.json` (+ `.sha256`), `metrics`, `forecasts`, `outcomes` and `params` Parquet tables (D-041). CLI: `f1sim validate backtest [-n] [--seed] [--workers] [--events] [--bootstrap] [--markdown] [--no-store]` |
 
 ## 8. Errors and exit codes (implemented: `f1sim/errors.py`)
 

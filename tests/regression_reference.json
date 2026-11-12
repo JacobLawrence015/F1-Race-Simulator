@@ -27,7 +27,7 @@
     "williams:sainz": 4.0
   },
   "demo_dataset": "synthetic-demo-v1@9c0c72d6",
-  "params_hash": "0f454a8045e226f898860ac711645bfa118b88f623f3cb3c59bdff887fb72fb3",
+  "params_hash": "ce45bd2fd45199901793959fe9e5e8a0300f3909214018c31ab988e6d805d59d",
   "model_version": "stage1-skeleton",
   "master_seed": 20261111,
   "n_simulations": 20,

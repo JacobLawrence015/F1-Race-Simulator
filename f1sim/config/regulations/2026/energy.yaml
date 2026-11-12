@@ -1,6 +1,6 @@
-# Power-unit energy (docs/REGULATIONS.md 3 and 4.11). These effective dates come from comparing Section C
-# Issues 16, 17 and 21. Not used by the Stage 1 engine; loaded so that effective dating is exercised by
-# a rule that really changed mid-season (EN-07).
+# Power-unit energy (docs/REGULATIONS.md 3 and 4.11). Checked against Section C Issues 16 to 21 (every
+# issue in force during the 2026 races) by `f1sim data check-regulations` on 2026-11-11 (D-034).
+# Not used by the Stage 1 engine yet.
 - id: EN-05
   name: es_soc_window
   description: Energy Store state-of-charge window
@@ -12,7 +12,7 @@
       issue: 16
       effective_from: 2026-02-27
       status: verified from FIA document
-      note: "Same value in Issues 17 and 21"
+      note: "Same in Issues 16 to 21"
 - id: EN-06
   name: recharge_limit_base
   description: Recharge per lap, base value
@@ -24,7 +24,7 @@
       issue: 16
       effective_from: 2026-02-27
       status: verified from FIA document
-      note: "Same value in Issues 17 and 21"
+      note: "Same in Issues 16 to 21"
 - id: EN-07
   name: recharge_limit_designated
   description: Recharge per lap at circuits the FIA designates
@@ -42,8 +42,29 @@
       issue: 17
       effective_from: 2026-04-28
       status: verified from FIA document
-      note: "Issue 17 text extracts as 87MJ (tracked change, 7 replacing 8); Issue 21 reads 7 MJ"
+      note: "Issue 17 reads '8 7MJ' (tracked change, 7 replacing 8); Issues 18 to 21 read 7MJ"
   event_overrides: {}
+- id: EN-08
+  name: recharge_floor_qualifying
+  description: Lowest Recharge per lap the FIA may set for Sprint Qualifying and Qualifying
+  units: MJ
+  article: C5.2.10(ii)
+  versions:
+    - value: 5
+      section: C
+      issue: 16
+      effective_from: 2026-02-27
+      effective_to: 2026-08-04
+      status: verified from FIA document
+      note: "Issues 16 to 19 read 5MJ"
+    - value: 4
+      section: C
+      issue: 20
+      effective_from: 2026-08-05
+      status: unverified
+      note: >-
+        Issues 20 and 21 read '5 4MJ': a tracked change, read as 4 replacing 5 (consistent with B7.2.1(c) on limits
+        'below 5 MJ'). Unverified until someone looks at the PDF page (REGULATIONS.md 7, item 1; A-05)
 - id: EN-09
   name: recharge_extra_overtake
   description: Extra Recharge per lap allowed while Overtake is active (B7.2)
@@ -55,4 +76,4 @@
       issue: 16
       effective_from: 2026-02-27
       status: verified from FIA document
-      note: "Same value in Issues 17 and 21"
+      note: "Same in Issues 16 to 21"

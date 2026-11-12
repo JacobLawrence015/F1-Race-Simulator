@@ -1,0 +1,72 @@
+# Model v0 (Stage 3; DECISIONS.md D-038): the Stage 1 engine fed from a DataView at the race start.
+#
+# Everything below is an ASSUMED value (status assumed, origin default). The values were set from general
+# knowledge before any backtest metric existed, and were not tuned on results. Each is a neutral
+# placeholder that Stage 4 replaces with an estimate, one at a time, keeping it only if held-out error
+# falls (brief section 10.1).
+#
+# Estimated from data (status estimated, made in f1sim/estimation/v0.py):
+#   - pace offsets, from each driver's best qualifying lap;
+#   - stationary pit times per team, from earlier non-holdout 2026 races;
+#   - lap length and sector split, from the FIA circuit map;
+#   - overtaking settings, from the user-supplied per-circuit priors (status assumed, origin user_supplied).
+model_version: v0
+assumed:
+  car_offset_sd_s:
+    value: 0.15
+    units: s
+    why: how far a team's race pace may differ from its qualifying pace, per lap; drawn once per simulation
+  driver_offset_sd_s:
+    value: 0.10
+    units: s
+    why: the same for a driver, on top of the team's
+  lap_noise_sd_s:
+    value: 0.30
+    units: s
+    why: lap-to-lap variation in clean air
+  race_to_qualifying_ratio:
+    value: 1.03
+    units: ratio
+    why: zero-fuel race laps are slower than qualifying laps; scales absolute lap times only
+  no_qualifying_time_penalty_s:
+    value: 1.0
+    units: s
+    why: a starter without a qualifying time is placed this much slower than the slowest time set
+  tyre_offset_s:
+    value: 0.0
+    units: s
+    why: v0 has no tyre model; MEDIUM and HARD are equal
+  tyre_deg_s_per_lap:
+    value: 0.0
+    units: s/lap
+    why: v0 has no tyre model; no degradation
+  fuel_start_mass_kg:
+    value: 70.0
+    units: kg
+    why: equal for every car, so it changes absolute lap times only; burn = (start - 1 kg) / laps
+  fuel_time_per_kg_s:
+    value: 0.03
+    units: s/kg
+    why: lap-time cost of fuel mass; equal for every car
+  pit_lane_loss_s:
+    value: 20.0
+    units: s
+    why: every car stops on the same lap in v0, so this changes total race time but not the order
+  pit_stationary_fallback_s:
+    value: 2.8
+    units: s
+    why: for a team with no usable stationary time in earlier races (always, in round 1)
+  pit_lap_fraction:
+    value: 0.5
+    units: fraction
+    why: every car makes one stop, MEDIUM then HARD, at the end of lap round(laps x 0.5)
+  min_gap_s:
+    value: 0.5
+    units: s
+    why: a following car cannot cross the line closer than this behind the car ahead
+  grid_slot_gap_s:
+    value: 0.25
+    units: s
+    why: start delay per grid slot; pit-lane starters take the slots behind the grid
+estimation:
+  stationary_window_s: [1.5, 6.0]   # race stops with a stationary time in this range count as normal stops

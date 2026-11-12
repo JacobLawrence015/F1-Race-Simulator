@@ -74,6 +74,11 @@ def cmd_event_show(args: argparse.Namespace) -> int:
           f"snapshot {view.snapshot_id}")
     if e.holdout:
         print("holdout race (P-005): row counts only; its results are not shown")
+    if pd.notna(e.lap_length_m):
+        print(f"lap {e.lap_length_m:.0f} m · scheduled laps {e.scheduled_laps} (FIA circuit map and RACE-01/02)")
+    grids = view.table("grids", event_id=args.event_id)
+    for (code, kind), g in grids.groupby(["session_code", "grid_kind"]):
+        print(f"grid {code} {kind}: {len(g)} cars ({int(g['pit_lane_start'].sum())} from the pit lane)")
     print(_coverage(view, args.event_id).to_string(index=False))
     return 0
 
@@ -116,7 +121,7 @@ def cmd_data_fetch(args: argparse.Namespace) -> int:
     data_dir, season = _data_dir(args), _season(args.event_id)
     select = _event_selector(data_dir, args.event_id)
     report = run_freeze(data_dir, season, sources=SOURCES, offline=args.offline, min_age_hours=args.min_age_hours,
-                        progress=lambda line: print(line, flush=True), select=select)
+                        progress=lambda line: print(line, flush=True), select=select, events={args.event_id})
     for r in report.sources.values():
         print(f"{r.source}: {r.entries} entries ({r.downloaded} new, {r.already_cached} already cached, "
               f"{len(r.failures)} failed, {len(r.not_cached)} not cached)")
@@ -195,6 +200,28 @@ def cmd_data_imports(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_check_regulations(args: argparse.Namespace) -> int:
+    """Each rule in the regulation files against the text of every FIA issue in force this season."""
+    from f1sim.config.regulation_check import cached_issue_texts, check
+    from f1sim.errors import ValidationError
+
+    rows = check(cached_issue_texts(_data_dir(args) / "raw", args.season), args.season)
+    rules = sorted({r.rule for r in rows}, key=lambda x: (x[0] == "C", x))
+    print(f"{args.season} regulation files checked against {len({(r.section, r.issue) for r in rows})} FIA issues")
+    for rule in rules:
+        mine = [r for r in rows if r.rule == rule]
+        cells = " ".join(f"{r.section}{r.issue:02d}:{'ok' if r.status == 'match' else r.status}"
+                         + ("" if r.status == "match" else f"[{r.found or '-'}]") for r in mine)
+        print(f"  {rule:<34} {cells}")
+    bad = [r for r in rows if r.status in ("MISMATCH", "not found")]
+    tracked = [r for r in rows if r.status == "tracked change"]
+    print(f"\n{len(rows)} checks: {sum(r.status == 'match' for r in rows)} match, {len(tracked)} tracked change, "
+          f"{len(bad)} mismatch or not found, {sum(r.status == 'report only' for r in rows)} report only")
+    if bad:
+        raise ValidationError("the regulation files disagree with the FIA text", [f"{r.rule} {r.section}{r.issue:02d}: {r.status} ({r.found})" for r in bad])
+    return 0
+
+
 def add_commands(sub, dsub) -> None:
     """Register `event` (on the top-level parser) and the Stage 2a `data` subcommands."""
     event = sub.add_parser("event", help="events from the calendar data (latest snapshot)")
@@ -226,6 +253,10 @@ def add_commands(sub, dsub) -> None:
     p.add_argument("--season", type=int, default=2026, help="season whose snapshot is used for checks")
     p.add_argument("--data-dir")
     p.set_defaults(func=cmd_data_import)
+    p = dsub.add_parser("check-regulations", help="check the regulation files against every cached FIA issue")
+    p.add_argument("--season", type=int, default=2026)
+    p.add_argument("--data-dir")
+    p.set_defaults(func=cmd_check_regulations)
     p = dsub.add_parser("imports", help="list accepted imports")
     p.add_argument("--data-dir")
     p.set_defaults(func=cmd_data_imports)

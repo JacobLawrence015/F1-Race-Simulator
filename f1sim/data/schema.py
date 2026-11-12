@@ -47,8 +47,8 @@ TABLES: dict[str, Table] = {
         "position": I16,
     }, "session_end"),
     "stints": Table(("session_id", "driver_id", "stint_number"), {
-        "session_id": S, "driver_id": S, "stint_number": I16, "compound_role": S, "lap_start": I16,
-        "lap_end": I16, "tyre_age_at_start_laps": I16,
+        "session_id": S, "driver_id": S, "stint_number": I16, "compound_role": S, "compound": S,
+        "lap_start": I16, "lap_end": I16, "tyre_age_at_start_laps": I16,
     }, "session_end"),
     "pit_stops": Table(("session_id", "driver_id", "lap_number"), {
         "session_id": S, "driver_id": S, "lap_number": I16, "time": T, "lane_time_s": F,
@@ -85,6 +85,22 @@ TABLES: dict[str, Table] = {
         "session_id": S, "time": T, "overtaking_driver_id": S, "overtaken_driver_id": S, "position": I16,
     }, "session_end"),
 }
+
+# FIA documents (Stage 2c). available_from = the document's publication time on fia.com (D-031).
+TABLES["grids"] = Table(("event_id", "session_code", "grid_kind", "driver_id"), {
+    "event_id": S, "session_code": S, "grid_kind": S, "driver_id": S, "car_number": I16, "position": I16,
+    "pit_lane_start": B, "document": S,
+}, "document", ("car_number",))
+TABLES["penalties"] = Table(("event_id", "session_code", "note_index", "car_number"), {
+    "event_id": S, "session_code": S, "note_index": I16, "car_number": I16, "driver_id": S, "grid_places": I16,
+    "back_of_grid": B, "pit_lane": B, "note": S, "document": S,
+}, "document", ("driver_id", "note"))
+TABLES["compound_nominations"] = Table(("event_id",), {
+    "event_id": S, "hard": S, "medium": S, "soft": S, "document": S,
+}, "document", ("hard", "medium", "soft"))
+TABLES["circuits"] = Table(("event_id",), {
+    "event_id": S, "lap_length_m": F, "sector1_m": F, "sector2_m": F, "sector3_m": F, "document": S,
+}, "document", ("lap_length_m",))
 
 # Imported datasets (Stage 2b): `user_<dataset>`, origin user_supplied, available from the time the mapping
 # file declares. Two imports may hold the same rows; `import_id` keeps them apart.

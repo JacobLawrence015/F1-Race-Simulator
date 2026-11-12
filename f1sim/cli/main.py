@@ -1,7 +1,8 @@
 """Command line (component H): a thin layer over the other components (ARCHITECTURE.md section 6).
 
 Implemented: `simulate --demo`, `params show/diff --demo`, `experiments list/reproduce` (Stage 1);
-`data freeze/verify` (Stage 1b); `event list/show`, `data snapshot/fetch/status` (Stage 2a); `data import/imports` (Stage 2b). The other
+`data freeze/verify` (Stage 1b); `event list/show`, `data snapshot/fetch/status` (Stage 2a); `data import/imports` (Stage 2b);
+`data check-regulations` (Stage 2d); `validate backtest` (Stage 3). The other
 commands of the design exist and say which stage delivers them. Errors exit with the code of
 their class (CONTRACTS.md section 8).
 """
@@ -26,7 +27,6 @@ PLANNED = {
     "inspect": ("one simulated race in detail", 7),
     "report": ("detailed reports and graphs", 7),
     "export": ("CSV, XLSX, JSON and Parquet exports", 7),
-    "validate": ("backtests and baselines", 3),
 }
 
 
@@ -199,6 +199,34 @@ def cmd_data_verify(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_validate_backtest(args: argparse.Namespace) -> int:
+    from f1sim.config.layers import load_defaults
+    from f1sim.data.snapshot import latest_snapshot
+    from f1sim.paths import default_data_dir
+    from f1sim.validation.backtest import run_backtest
+    from f1sim.validation.report import render_markdown, render_summary
+
+    settings, _ = load_defaults()
+    data_dir = Path(args.data_dir) if args.data_dir else default_data_dir()
+    n = args.simulations if args.simulations is not None else settings.n_simulations
+    if n < 1:
+        raise ConfigError("-n must be at least 1")
+    seed = args.seed if args.seed is not None else secrets.randbelow(2**32)
+    workers = auto_workers(n) if args.workers == "auto" else _positive_int(args.workers, "--workers")
+    events = [e.strip() for e in args.events.split(",")] if args.events else None
+    snapshot = latest_snapshot(data_dir, args.season)
+    print(f"snapshot {snapshot.snapshot_id} · seed {seed} · {n} simulations per race · {workers} worker(s)")
+    result = run_backtest(snapshot, settings, n_simulations=n, master_seed=seed, workers=workers, events=events,
+                          bootstrap=args.bootstrap, confidence=settings.confidence_level,
+                          store_root=None if args.no_store else data_dir / "backtests", progress=print)
+    print()
+    print(render_summary(result))
+    if args.markdown:
+        print()
+        print(render_markdown(result))
+    return 0
+
+
 def _planned(name: str):
     what, stage = PLANNED[name]
 
@@ -257,7 +285,7 @@ def build_parser() -> argparse.ArgumentParser:
     dsub = data.add_subparsers(dest="data_command", required=True)
     p = dsub.add_parser("freeze", help="download and keep raw timing data for every completed session (P-006)")
     p.add_argument("--season", type=int, default=2026)
-    p.add_argument("--source", choices=("all", "openf1", "jolpica"), default="all")
+    p.add_argument("--source", choices=("all", "openf1", "jolpica", "fia"), default="all")
     p.add_argument("--offline", action="store_true", help="use only the cache; report anything missing")
     p.add_argument("--dry-run", action="store_true", help="refresh the calendars and show the plan; download nothing else")
     p.add_argument("--min-age-hours", type=float, default=24.0, help="only sessions that ended at least this long ago")
@@ -269,6 +297,20 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_data_verify)
     from f1sim.cli.data_commands import add_commands
     add_commands(sub, dsub)
+
+    val = sub.add_parser("validate", help="backtests and baselines (Stage 3)")
+    vsub = val.add_subparsers(dest="validate_command", required=True)
+    p = vsub.add_parser("backtest", help="walk-forward backtest of model v0 and the baselines (holdout excluded)")
+    p.add_argument("--season", type=int, default=2026)
+    p.add_argument("-n", "--simulations", type=int, help="simulations per race (default 1000)")
+    p.add_argument("--seed", type=int, help="master seed (default: a random one, printed and stored)")
+    p.add_argument("--workers", default="auto", help="worker processes, or auto; results never depend on it")
+    p.add_argument("--events", metavar="ID,ID", help="only these events (default: every completed non-holdout race)")
+    p.add_argument("--bootstrap", type=int, default=2000, help="bootstrap replicates over races")
+    p.add_argument("--markdown", action="store_true", help="also print the MODEL_PERFORMANCE.md tables")
+    p.add_argument("--no-store", action="store_true", help="do not save the backtest under <data>/backtests")
+    p.add_argument("--data-dir")
+    p.set_defaults(func=cmd_validate_backtest)
 
     for name, (what, stage) in PLANNED.items():
         if " " in name:

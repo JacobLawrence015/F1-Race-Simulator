@@ -1,13 +1,18 @@
-# Tyres (docs/REGULATIONS.md 4.9). "n/e": see points.yaml.
+# Tyres (docs/REGULATIONS.md 4.9). Checked against Section B Issues 05 to 09 by
+# `f1sim data check-regulations` on 2026-11-11 (D-034).
 - id: TYR-05
   name: dry_specs_required
-  description: In a dry race each driver must use this many dry specifications, one of them a mandatory race specification; otherwise disqualified
+  description: In a dry race each driver must use this many dry specifications, one of them a mandatory race specification
   units: specifications
   article: B6.3.6
   versions:
     - value: 2
       section: B
-      issue: 9
-      effective_from: 2026-01-01
+      issue: 5
+      effective_from: 2026-02-27
       status: verified from FIA document
-      note: "n/e: assumed to apply all season (A-01). The mandatory-specification part is per-event data (TYR-07) and is not applied in Stage 1"
+      note: >-
+        Same in Issues 05 to 09. Not required of a driver who used intermediate or wet-weather tyres in the race.
+        A breach disqualifies the driver, unless the race is suspended and not restarted: then 30 s is added.
+        Issue 05 alone also set a Monaco rule (at least three sets of any specification); no Monaco race was held
+        under Issue 05. The mandatory-specification part is per-event data (TYR-07), not applied yet

@@ -324,4 +324,196 @@ Reading PDFs needs a PDF text library: a new dependency, which I will propose fi
 
 **Your answers at this checkpoint (2026-11-11):**
 - PDF library: **pypdf** (P-010, approved).
-- **Commit now.** Everything from Stages 1 to 2b was committed on `master`. `data/` stays git-ignored, so no downloaded or imported data is in git.
+- **Commit now.** Everything from Stages 1 to 2b was committed on `master` as `c5ad6cd`. `data/` stays git-ignored, so no downloaded or imported data is in git.
+
+Then you said "continue".
+
+### Stage 2c: FIA documents, starting grids and circuit lengths (at checkpoint)
+
+What remains of Stage 2 is now 2d: compound nominations and the comparison of the regulation issues (D-031).
+
+**Start of work:** `uv run pytest -q`: 151 passed (in 78 s; the laptop was slow).
+
+**Built** (D-031 to D-033):
+- `pypdf==7.0.1` added (P-010).
+- `f1sim/data/sources/fia.py`: event-name matching, document pages, Final Starting Grid and circuit-map parsing, Paris-time publication stamps.
+- FIA added as a third source in the freeze (`--source fia`, 10.5 s spacing).
+- `f1sim/data/grid.py`: the computed grid, GRID-01 to GRID-05 and GRID-07.
+- New regulation GRID-04 (15 places, B2.5.4(b)(iv)).
+- New tables `grids`, `penalties` and `circuits`. `events.lap_length_m` and `events.scheduled_laps` are now filled.
+- PDF-text cache.
+- `f1sim event show` prints the lap length, scheduled laps and grids.
+- `tests/test_fia_and_grids.py`: 7 tests.
+
+**Checks before downloading:**
+- fia.com's `robots.txt` allows the document pages and files and asks for a 10 s crawl delay.
+- The documents index and one event page were read to learn the structure.
+- The Miami timestamps show the FIA's "CET" means Paris local time (D-031).
+
+**Problems met and fixed:**
+- **CLI.** The freeze command did not accept `--source fia`. The first background run stopped at argument parsing with exit code 2.
+- **Page templates.** São Paulo's documents page uses a different layout, and the parser *silently* found none (exit code 9, "no 2026 FIA documents"). Now both layouts are read, and an unreadable 2026 link raises an error (D-033).
+- **Car numbers.** A computed grid row had no car number for drivers who qualified but did not start. Those drivers are now left out of the computed grid and logged (D-033).
+- **PDF layout.** The Baku and Singapore-sprint grid PDFs extract one field per line; both layouts are read now.
+- **My bug.** A loop variable reused the document's name (`d`); renamed.
+- **Speed.** A snapshot build took 37 s, mostly PDF text extraction; with the text cache, a rebuild takes 9 s.
+
+**Evidence** (Windows 11, Python 3.15.2, PowerShell):
+
+| Command | Result |
+|---|---|
+| `uv run f1sim data freeze --source fia` (resumed after the fix) | Complete: 47 PDFs and 21 pages over 20 events, 0 failed, 0 throttled. Content hash `a6b795d5…0018aa` |
+| Network blocked: `.venv\Scripts\f1sim.exe data freeze --offline --source fia` | Exit code 0, 0 requests sent, complete, **same content hash** |
+| `uv run f1sim data snapshot` | Builds with `grids`, `penalties` and `circuits`. 37 s the first time, 9 s with the PDF-text cache |
+| Snapshot check | **The computed race grid equals the FIA Final Starting Grid at all 20 races**, every position. All 6 sprint grids read. Lap lengths read for all 20 circuits. Sector lengths missing only for Austria: its map's text holds one of the three, and that is logged |
+| Scheduled laps (RACE-01/02) against the winner's laps, non-holdout races | Two differ, as races cut short would: Canada 70 against 68, Sepang 56 against 55. Logged, not changed |
+| `uv run pytest -q` | **158 passed** in 46.7 s, including the São Paulo 22/22 acceptance test on the real FIA documents |
+
+**Holdout (P-005):** rounds 10, 14 and 18 were processed. For them, only grid agreement was looked at, since the grid is published before the race. Their scheduled-lap check, which could reveal a shortened race, was not looked at.
+
+**Done criteria (brief 17, Stage 2):** all four are now met:
+- a completed race selected and fetched into a snapshot (2a);
+- invalid files rejected with row-level errors (2b);
+- the leakage test (2a);
+- an offline rerun (1b, 2a, 2c).
+
+The STAGE_PLAN acceptance test (São Paulo 22/22) passes. 2d remains: compound nominations, and dating every regulation issue.
+
+**Open issues:**
+- Penalties come from the Final Starting Grid's own notes, so the computed grid exists only when the official one does. Reading the stewards' individual decisions would make it available earlier.
+- No computed sprint grids yet: they need the Sprint Qualifying classification.
+- Overtake detection and activation points, and Straight Mode zones, are on the circuit maps but not parsed yet (Stage 4).
+- The new code is not committed (the last commit is `c5ad6cd`).
+
+**Next step:** on your "continue", Stage 2d:
+- compound nominations for each 2026 event, from Pirelli's announcements, into a checked table with status `from secondary source`;
+- downloading every 2026 issue of Sections A, B and C, and comparing the articles the simulator uses, to fill in effective dates and resolve the seven values to check by eye where the text allows.
+
+**Checkpoint outcome (2026-11-11):** you asked what had been built and how to run a simulation (both answered), then said "continue". The 2c commit question was not answered, so nothing was committed.
+
+### Stage 2d: regulation issues checked; compound nominations (at checkpoint; completes Stage 2)
+
+**Start of work:** `uv run pytest -q`: 158 passed.
+
+**Built** (D-034, D-035):
+- The FIA freeze also takes the 13 regulation issues in force during the 2026 races (A 02–03, B 05–09, C 16–21), from fia.com's regulations archive, and the FIA "Pirelli Preview" of every event.
+- `f1sim/config/regulation_check.py` and `f1sim data check-regulations`.
+- Regulation files updated: established effective dates, with notes naming the issues checked; new rule EN-08.
+- The table `compound_nominations`, and `stints.compound`.
+- `fia.cached_pdf_text`, shared by the normaliser and the checker.
+- `tests/test_regulation_check.py`: 13 tests. Two nomination tests in `tests/test_fia_and_grids.py`.
+- The regression reference was regenerated, because the regulation parameters changed (D-032 covers the reason: the parameter hash changed, the result hash did not).
+
+**Problems met and fixed:**
+- **Table of contents.** The first check found nothing in Sections A and B. The cut at "approved changes for subsequent years" hit the table of contents at the front, not the appendix at the back. Now it cuts at the last occurrence.
+- **Units.** Comparisons now convert the files' SI values back to the published units (305,000 m is 305 km).
+- **My parser.** The points-table parser swallowed the next row's ordinal ("2nd"); it now tokenises the rows.
+- **Ligatures.** PDF ligatures ("di‘erent speciﬁcations") hid TYR-05 in three issues; the text is normalised now.
+- **Wrong appendix.** A naive search would have taken the 2027 race distance (290 km) from Issue 09's appendix; that appendix is now excluded.
+- **Nominations source.** The web search for nominations returned mixed results, including races not on the 2026 calendar, so they were not used as data. The nominations come from the FIA's Pirelli Preview documents instead, and the web sources serve only as cross-checks.
+
+**Evidence** (Windows 11, Python 3.15.2, PowerShell):
+
+| Command | Result |
+|---|---|
+| `uv run f1sim data freeze --source fia` | 13 regulation issues and 24 Pirelli Previews added; 0 failed |
+| `uv run f1sim data check-regulations` | **81 checks: 72 match, 3 tracked changes (EN-07 in C17; EN-08 in C20 and C21), 0 mismatches**, 6 report-only. Exit code 0 |
+| Snapshot | `compound_nominations` for all 20 completed events. São Paulo race stints: SOFT is C5 |
+| Network blocked: `.venv\Scripts\f1sim.exe data freeze --offline --source fia` | Exit code 0, 0 requests sent, complete, content hash `ca3cdf71…` |
+| `uv run pytest -q` | **173 passed** in 60 s |
+
+**Nominations read (hard/medium/soft):**
+- C1/C2/C3: Suzuka, Silverstone.
+- C2/C3/C4: Shanghai, Barcelona, Spa, Zandvoort, Madrid, Sepang, Austin.
+- C3/C4/C5: the other 11.
+- 11 events agree with an independent second source; none disagrees.
+
+**Check-by-eye items** (REGULATIONS.md 7): 3, 4, 5 and 7 resolved. Item 1 is narrowed to a tracked change, kept `unverified`. Item 2 is partly open. Item 6 was not checked (not used).
+
+**Stage 2 is complete.** All done criteria met; acceptance test passed.
+
+**Open issues:**
+- The mandatory race tyre specifications (TYR-07) are not in any document read so far.
+- The −250 kW floor in Issues 16–17 (Stage 4).
+- Rounds 21 to 23: rerun `uv run f1sim data freeze` after each race.
+- Nothing committed since `c5ad6cd`.
+
+**Next step:** on your "continue", Stage 3, the validation harness:
+- the backtest runner, using the Stage 1 engine and Stage 2 data, with `as_of` at each race start;
+- metrics with bootstrap intervals over races;
+- the baselines (grid order, qualifying pace, long-run pace, simulator without incidents);
+- the holdout enforced (P-005);
+- `MODEL_PERFORMANCE.md` v0.
+
+The Stage 1 engine has no estimation layer yet, so the first backtest needs a minimal estimation step: base pace from qualifying and practice, plus fixed defaults. Each default will be labelled `assumed`.
+
+## Session 3 · 2026-11-12 · Stage 3 start, blocked by Windows Smart App Control
+
+**Start-of-session test run:** `uv run pytest -q` → **collection errors, 0 tests run.** Every test module that imports pandas fails with `ImportError: DLL load failed while importing _cyutility: An Application Control policy has blocked this file.`
+
+**What happened (risk R-23):**
+- Windows Smart App Control is in enforce mode on this PC (`VerifiedAndReputablePolicyState` = 1).
+- It blocks unsigned compiled files unless Microsoft's cloud service rates them as reputable.
+- The blocked files have not changed since they were installed on 2026-11-10. The same files passed on 10 and 11 November (173 tests). The Code Integrity log has no block events for those days.
+- Verdicts are not stable from hour to hour:
+  - `pandas\_libs\_cyutility.cp315` is blocked on every attempt (55 events).
+  - `scipy\integrate\_vode` was blocked at 15:32, then loaded on three retries.
+  - Two other scipy files were each blocked once.
+  - numpy, pyarrow, matplotlib, PyYAML and pypdf load.
+- The interpreters themselves are signed and start. The uv launcher `~\.local\bin\python3.14.exe` is blocked; the project does not use it.
+
+**Python 3.14 tried (your choice), in a scratch environment outside the project:**
+- Same pinned versions.
+- pandas loads after one block on `tzconversion`.
+- But pyarrow's `_fs` and `_acero` are blocked on every attempt, so Parquet snapshots cannot be read.
+- Not adopted. The project stays on 3.15, and D-018 is unchanged.
+- No project file, setting or dependency was changed.
+
+**Not done, on purpose:** no change to Windows security settings, and no attempt to get round the block (signing, renaming or moving files, or trying package versions until one passes).
+
+**Outcome:**
+- **You switched Smart App Control off.** The registry reads `VerifiedAndReputablePolicyState` = 0.
+- **You asked for extra care before anything is downloaded or accessed.** The rules are recorded as D-036.
+- **Test rerun.** `uv run --locked pytest -q` gives **173 passed in 110.5 s**, on the unchanged environment, with nothing reinstalled. The run took 60 s on 2026-11-11; the extra time is probably Defender scanning files on first use, and it will be watched.
+
+### Stage 3: validation harness, model v0 and baselines (at checkpoint)
+
+**Built:**
+- **Holdout exclusion in `DataView`** (`exclude_events`, D-037). The holdout is invisible to every prediction input as well as to scoring.
+- **Pre-race facts** (`estimation/prerace.py`): starters from the official grid, with pit-lane starters behind it; best qualifying laps; practice long-run pace.
+- **Model v0** (`estimation/v0.py`, `config/model_v0.yaml`, D-038): qualifying pace, the official grid, team stationary times from earlier races, your overtaking priors, and neutral assumed values for the rest. It has no incidents, so it is also the "simulator with incidents switched off" baseline.
+- **Metrics** (`validation/metrics.py`, D-039): position error, Spearman and Kendall over classified finishers; Brier score for win, podium, points and not classified; log loss for win, podium and points; RPS. Every metric has a race-level bootstrap interval and paired differences.
+- **Baselines** (`validation/baselines.py`, D-040): grid order, qualifying pace and practice long-run pace. Each is turned into probabilities by a rank-noise model fitted walk-forward.
+- **Backtest runner** (`validation/backtest.py`). Each race is predicted from its race-start view only and scored through a separate view. Records are stored under `data/backtests/` (D-041).
+- **Command:** `f1sim validate backtest`.
+- **Snapshot rebuilt** offline from the raw cache: `2026@20261112T160030Z-6be25813`. It adds the compound nominations missing from the 2026-11-11 snapshot.
+
+**Test evidence:** `uv run --locked pytest -q` gives **191 passed in 114.2 s** (18 new, in `tests/test_validation.py`). On the real data:
+- a traced backtest of 3 races reads no row dated after its race start, and no holdout row;
+- after every row published after Hungary's start is scrambled, Hungary's forecasts and parameter hash are unchanged, while its scoring changes;
+- holdout and incomplete races are refused;
+- results are identical with 1 or 2 workers.
+
+**Backtest** `20261112T162052Z-backtest-763eb922` (seed 20261112, 1,000 simulations per race):
+- 17 races in 45 s with 4 workers. A rerun without storing reproduces the table exactly.
+- Results are in `MODEL_PERFORMANCE.md`. In short:
+  - v0 orders the finishers as well as the qualifying-pace order (position error 2.36 against 2.34), and better than the grid order (2.57; paired difference 0.21 [0.07, 0.39]).
+  - On points, not-classified and RPS, v0 is clearly worse than the calibrated baselines. It has no retirements and an uncalibrated pace uncertainty, and its points log loss is 1.19 against 0.52.
+  - Practice long-run pace is a poor predictor: Spearman 0.20.
+
+**Maths notes:**
+- **Metrics.** The rank metrics use each finisher's predicted rank among the actual finishers, so they do not depend on retirement modelling. Each race weighs the same.
+- **Order noise.** Each baseline's sigma is fitted by minimising the finishing-order RPS on earlier races, then shrunk toward 3 positions with a weight of two races. Its retirement rate has a Beta prior of mean 0.12, worth one race.
+- **Seeds.** Each race's seed is derived from the master seed and the round.
+
+**Limitations:**
+- v0 is deliberately minimal: no tyres, every car on one stop, no incidents, every race treated as dry.
+- 17 races, so the intervals are wide.
+- The first three races ran under the earlier energy rules.
+- Three races had wet running (U-11).
+- The lap-time, tyre and strategy metrics need the Stage 4 models.
+- No bookmaker baseline, because none was supplied.
+
+**Open:** nothing committed since `c5ad6cd`. Stages 2c, 2d and 3 are uncommitted, so the backtest record shows "uncommitted changes".
+
+**Next step:** on your "continue", Stage 4, performance modelling, in the order given in `STAGE_PLAN.md` 3: lap filters, tyre model, pace model and so on. Every addition is backtested against this v0 row and kept only if held-out error falls. On the evidence above, the cheapest gains are a calibrated pace uncertainty (Stage 4) and a retirement model (Stage 5, race dynamics).

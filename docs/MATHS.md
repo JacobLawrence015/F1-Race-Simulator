@@ -356,7 +356,24 @@ For each race, simulations give every driver a probability for each outcome and 
 
 **Walk-forward.** To predict race *k*, only data with `available_from` before its start may be used, including the races before it. Nothing is tuned on a holdout race.
 
-**Baselines.** Grid order; qualifying pace order; long-run pace order; the simulator with incidents switched off; bookmaker probabilities if you supply them (normalised to remove the margin). Baselines that give only an order are turned into probabilities using the frequency of each finishing position from each starting rank in earlier 2026 races, smoothed. That conversion is itself walk-forward.
+**Baselines.**
+- grid order;
+- qualifying pace order;
+- long-run pace order;
+- the simulator with incidents switched off;
+- bookmaker probabilities, if you supply them (normalised to remove the margin).
+
+Baselines that give only an order are turned into probabilities using the frequency of each finishing position from each starting rank in earlier 2026 races, smoothed. That conversion is itself walk-forward.
+
+**As built in Stage 3 (2026-11-12):**
+- **Metric details** are in D-039. Position error and rank correlation are taken over classified finishers, with the predicted rank among those finishers. "Not classified" is the last RPS category.
+- **The smoothing is parametric** (D-040):
+  - a finisher's place is `rank + sigma x standard normal`;
+  - each starter is not classified with probability `q`;
+  - both are fitted on earlier non-holdout races, with priors;
+  - this replaces a raw table of start rank by finishing position, which would hold about 16 observations per cell.
+- **Model v0** (D-038) has no incidents, so it doubles as "the simulator with incidents switched off".
+- **The holdout** is excluded from every input as well as from scoring (D-037).
 
 ---
 

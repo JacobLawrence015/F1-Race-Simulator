@@ -78,6 +78,8 @@ Secondary sources (motorsport.com, April 2026) describe the Miami package as: qu
 
 Every row gives the rule, its value and units, the article, the section and issue it was read in, the date it took effect, and its status.
 
+**Update, 2026-11-11 (D-034):** for every rule now in the regulation files (PTS-01 to 05, RACE-01 to 04, RACE-08, GRID-04, TYR-05, EN-05 to 09), the value was found to be the same in every issue in force during the races, apart from the EN-07 and EN-08 changes shown in section 3. In the files their "Effective from" is therefore 2026-02-27, the first 2026 issue. The "n/e" entries below are kept as written in Stage 0, and apply only to rules not yet in the files.
+
 **"n/e" in the Effective from column means not established:** the rule was read in the issue shown, earlier issues were not compared, and it is assumed to have applied all season (assumption A-01 in `DECISIONS.md`). Rounds are given where two issues were compared.
 
 ### 4.1 Points and titles
@@ -194,7 +196,7 @@ Every row gives the rule, its value and units, the article, the section and issu
 | TYR-03 | Allocation, standard weekend | 13 dry (8 soft, 3 medium, 2 hard); 5 intermediate; 2 wet | sets | B6.2.4 | B, 09 | n/e | verified from FIA document |
 | TYR-04 | Allocation, sprint weekend | 12 dry (6 soft, 4 medium, 2 hard); 6 intermediate; 2 wet | sets | B6.2.4 | B, 09 | n/e | verified from FIA document |
 | TYR-05 | Dry race: dry specifications each driver must use, one of them a mandatory race specification; otherwise disqualified | 2 | specifications | B6.3.6 | B, 09 | n/e | verified from FIA document |
-| TYR-06 | Exemption from TYR-05 in a wet race | Expected, but the wording was not extracted | – | B6.3.6 | B, 09 | n/e | unverified |
+| TYR-06 | Exemption from TYR-05 | A driver who used intermediate or wet-weather tyres in the race. If the race is suspended and not restarted, 30 s is added instead of disqualification | – | B6.3.6 | B, 05–09 | 2026-02-27 (all season issues) | verified from FIA document (D-034) |
 | TYR-07 | Mandatory race specifications per event, at most | 2 | specifications | B6.1.2(b)(ii) | B, 09 | n/e | verified from FIA document; which ones at each event is per-event data |
 | TYR-08 | Race-specification sets kept for the race, standard weekend | 2 | sets | B6.3.8(a) | B, 09 | n/e | verified from FIA document |
 | TYR-09 | Sets returned after each of FP1, FP2 and FP3, standard weekend | 2 | sets | B6.3.8(a) | B, 09 | n/e | verified from FIA document |
@@ -230,7 +232,7 @@ FIA terms: **ERS-K**, **Energy Store (ES)**, **Recharge** (harvesting energy wit
 | EN-05 | ES state-of-charge window | 4 | MJ | C5.2.9 | C, 21 | Round 1 | verified from FIA document |
 | EN-06 | Recharge per lap, base | 8.5 | MJ | C5.2.10 | C, 21 | Round 1 | verified from FIA document |
 | EN-07 | Recharge per lap at designated circuits | 7 (8 in rounds 1–3) | MJ | C5.2.10(i) | C, 21 | Round 4 for 7 MJ | verified from FIA document; which circuits is per-event data |
-| EN-08 | Recharge floor in Sprint Qualifying and Qualifying | 4 or 5 (garbled in Issue 21); 5 in Issues 16 and 17 (rounds 1–4) | MJ | C5.2.10(ii) | C, 21 | n/e | unverified (section 7) |
+| EN-08 | Recharge floor in Sprint Qualifying and Qualifying | 5 in Issues 16–19; 4 from Issue 20 (2026-08-05), which reads "5 4" (tracked change) | MJ | C5.2.10(ii) | C, 16–21 | 5 MJ from 2026-02-27; 4 MJ from 2026-08-05 | verified (5 MJ); unverified (4 MJ, section 7) |
 | EN-09 | Extra Recharge with Overtake | 0.5 | MJ per lap | C5.2.10(iii) | C, 21 | Round 1 | verified from FIA document |
 | EN-10 | No Recharge limit | On laps behind the Safety Car in Low Grip Conditions | – | C5.2.10 | C, 21 | n/e | verified from FIA document |
 | EN-11 | MGU-K torque, at most | 500 | Nm | C5.2.11 | C, 21 | n/e | verified from FIA document |
@@ -291,7 +293,19 @@ Under B7.2.1(b) and B7.1.1(e) the FIA gives these to the teams at least four wee
 
 ## 7. To verify by eye
 
-These need a person to open the PDF. Each takes a minute or two.
+**Update, 2026-11-11 (D-034).** Every rule in the regulation files was checked against the text of all 13 issues in force during the 2026 races (`f1sim data check-regulations`: 72 match, 3 tracked changes, 0 mismatches). Their effective dates are now established from 2026-02-27. The seven items below now stand as follows:
+
+| Item | Status |
+|---|---|
+| 1. C5.2.10(ii) qualifying floor | 5 MJ in Issues 16–19. Issues 20–21 read "5 4" (tracked change). Entered as EN-08: 4 MJ from 2026-08-05, still `unverified`. **A look at the PDF page is still worth it** |
+| 2. C5.12.6 −250 kW floor | Absent from Issue 18 on (the cap there reads 700 kW). Not located reliably in Issues 16–17. **Still open** (used from Stage 4) |
+| 3. A2.2.1 columns | **Resolved:** PTS-02 to PTS-04 match the table in Issues 02 and 03 |
+| 4. B6.3.6 wet exemption | **Resolved:** not required of a driver who used intermediate or wet tyres; 30 s instead of disqualification if the race is suspended and not restarted |
+| 5. B2.5.4(b)(iv) order | **Resolved:** Qualifying classification order (A-02 confirmed) |
+| 6. C4.1 minimum mass | Not checked; the simulator does not use it |
+| 7. Canada Straight Mode zones | **Resolved:** the FIA map lists four, A1 to A4 |
+
+The original list follows. These items needed a person to open the PDF; each takes a minute or two.
 
 1. **C5.2.10(ii), Section C Issue 21:** the Qualifying Recharge floor prints as `5 4MJ`. Is it 4 MJ? (B7.2.1(c) speaks of limits "below 5 MJ", which fits 4.)
 2. **C5.12.6, Issues 17 to 21:** is the −250 kW floor on ERS-K power still there, and from which issue was it removed?
@@ -307,7 +321,7 @@ Regulations are stored as versioned files, not code: one YAML file per group und
 
 **Built in Stage 1 (2026-11-11):**
 - `points.yaml`: PTS-01 to PTS-05.
-- `race.yaml`: RACE-01 to RACE-04 and RACE-08.
+- `race.yaml`: RACE-01 to RACE-04, RACE-08, and GRID-04 (the 15-place back-of-grid threshold, added in Stage 2c for the computed grid).
 - `tyres.yaml`: TYR-05.
 - `energy.yaml`: EN-05, EN-06, EN-07 (two versions, 8 MJ then 7 MJ from 2026-04-28) and EN-09.
 - `issues.yaml`: the section 2 issue history.
