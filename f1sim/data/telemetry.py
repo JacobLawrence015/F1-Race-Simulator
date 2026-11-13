@@ -31,10 +31,7 @@ from f1sim.errors import ConfigError
 from f1sim.models.params import format_utc
 
 DEFAULT_SESSIONS = ("Q", "R")
-
-
-def car_data_url(session_key: int, driver_number: int) -> str:
-    return f"{openf1.BASE}/car_data?driver_number={int(driver_number)}&session_key={int(session_key)}"
+car_data_url = openf1.car_data_url
 
 
 def plan_from_frames(events: pd.DataFrame, sessions: pd.DataFrame, entries: pd.DataFrame, *,

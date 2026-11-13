@@ -24,6 +24,11 @@ _MEETING_KEYS = ("meeting_key", "meeting_name", "date_start", "is_cancelled")
 _SESSION_KEYS = ("session_key", "meeting_key", "session_type", "session_name", "date_start", "date_end", "is_cancelled")
 
 
+def car_data_url(session_key: int, driver_number: int) -> str:
+    """Telemetry of one driver in one session (Stage 4b; D-042)."""
+    return f"{BASE}/car_data?driver_number={int(driver_number)}&session_key={int(session_key)}"
+
+
 def calendar_urls(season: int) -> list[str]:
     return [f"{BASE}/meetings?year={season}", f"{BASE}/sessions?year={season}"]
 

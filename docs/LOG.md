@@ -576,3 +576,56 @@ The Stage 1 engine has no estimation layer yet, so the first backtest needs a mi
 - car profiles by segment type;
 - the clipping index;
 - the segment-level Ferrari gain and loss explanation for one event.
+
+**Checkpoint outcome:** you said "yes, continue". Committed as `6cfe440` ("Stage 4a: race-pace model v1, component metrics, telemetry freeze"); the tree was clean; nothing was pushed.
+
+## Session 3, continued · 2026-11-13 · Stage 4b
+
+### Stage 4b: telemetry, circuit segments, segment profiles, clipping index (at checkpoint)
+
+**Built** (D-047):
+- **`DataView.telemetry`:** frozen car data through the as-of read path, with the same availability as the session's laps.
+- **Lap traces** (`estimation/traces.py`): integrated distance scaled to the lap, alignment by speed trace, and filters for stale, gappy and badly scaled laps.
+- **Segmentation** (`estimation/segments.py`), into straights, braking zones, corners and traction zones, cut at sector ends, as versioned and editable circuit files.
+- **Team profiles** by segment type and by sector, and the clipping index (`estimation/profiles.py`).
+- **A segment-level explanation with bootstrap intervals** (`estimation/explain.py`).
+- **Commands:** `f1sim segments build` and `f1sim segments explain`.
+- **Circuit files** for all 17 scored circuits, in `config/circuits/2026/`.
+
+**Telemetry problems found, and what was done:**
+1. **Stale feed.** OpenF1's car data for the Hungary race holds stale values for every driver from about lap 7: 80% of samples repeated. Before this was understood, it looked like lap-start drift of minutes. Hungary's race telemetry is excluded (97 of 1,229 laps pass), and a test pins this.
+2. **Dropped samples.** Gaps up to about 1.5 s are normal, so the gap limit was raised from 1 s to 2 s.
+3. **Wide alignment searches lock onto neighbouring laps:** Suzuka had a 22.5 s outlier. The search is now ±25 s for the first lap and ±5 s after that.
+4. **No sector lengths in the Red Bull Ring circuit map.** Sector ends now come from timed sectors.
+
+**Segmentation problems found and fixed.** Three labelling rules failed before the final one:
+- corners as "partial throttle, speed falling" (4 corners at Hungary);
+- a speed band without the own-valley rule (one 515 m corner through the Mexico esses);
+- merging short pieces into the longer neighbour, which chained corners together.
+
+**Clipping-index bias found and fixed.** Reading the end speed 5 m before a straight ends mixed in braking, because samples are about 20 m apart at that speed. That added 1 to 2% of artificial clipping, which a test caught. With the fix, Mexico City race clipping on the main straight has a field median of 0.3%: Ferrari 0.4%, Mercedes and Red Bull 0.2%, McLaren 1.7%. The first version showed 6 to 9%. In qualifying the field median is 2.3%: Ferrari 1.9%, Red Bull 4.0%. **The first version's clipping numbers were mostly the artifact,** and none of them were used.
+
+**Usable laps** (qualifying fast laps; race representative laps):
+- 12 of 17 races keep 95 to 100% of race laps.
+- Shanghai 73%, Suzuka 80%, Monza 85%, Hungary 8%.
+- Qualifying 45 to 60 laps per event.
+
+**Ferrari explanation** (`docs/reports/2026-19-rodriguez-ferrari-segments.md`). Mexico City was chosen by data quality: the most recent dry non-holdout race with clean telemetry in both sessions.
+- **Qualifying.** Ferrari's summed segment times were fastest, but its lead over Red Bull is not clear: −0.085 s [−0.255, +0.103].
+  - Ferrari gained clearly in corners, by −0.350 s [−0.513, −0.190], and in traction, by −0.079 s.
+  - It lost clearly on the straights, by +0.272 s [+0.190, +0.355]. Its top speed on the second straight was 322 km/h against Red Bull's 336.
+- **Race** (representative laps). Ferrari was fastest on summed segment times, −0.298 s per lap against Mercedes. The gain came from traction (−0.146 s [−0.174, −0.119]), corners and braking. Race laps differ in fuel, tyres and traffic, so this is pace on the laps that pass the filters, not a like-for-like car comparison.
+
+**Test evidence:** `uv run --locked pytest -q` gives **216 passed in 213 s**, none skipped or failed. There are 12 new tests in `tests/test_segments.py`, and one Stage 3 test was made independent of the date.
+
+**Limitations:**
+- Segment-type profiles are per event. They are not pooled across events, and not yet used by the race model, so the backtest is unchanged from 4a.
+- No overtaking or Straight Mode zones.
+- No intervals for single segments or speeds.
+- Car and driver are not separable.
+- 4 Hz data.
+
+**Next step:** on your "continue", Stage 4c:
+- the energy and active-aero model: state of charge, energy modes and Overtake, as a configurable, openly assumed model calibrated against the clipping index where possible;
+- the driver and Ferrari profile tables;
+- a backtest of any model change against v1, under D-045.

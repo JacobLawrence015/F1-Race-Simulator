@@ -94,6 +94,14 @@ The result is a versioned, editable YAML file. Validation: segments are contiguo
 
 For a new circuit (Madrid) or one without usable history (Sepang), segmentation is possible as soon as one session has run. Before that, only a three-sector model is available, and the report says so.
 
+**As built in Stage 4b (2026-11-13; D-047):**
+- **Labelling differs from step 2 above.** A corner is the zone around a real speed minimum: within 10% plus 2 m/s of it, and inside its own valley. Labelling a corner as "brake release to throttle pick-up" left only slivers at 4 Hz with on/off brake data.
+- **Short pieces are split between their neighbours,** not merged into the longer one.
+- **Where the FIA map gives no sector lengths,** the sector ends come from timed sectors.
+- **Laps are placed in the telemetry by their speed trace,** not by OpenF1's reported start time.
+- **Not built yet:** overtaking zones, Straight Mode zones, pit entry and exit, and blocks (steps 3 to 5), all for Stage 5.
+- **The segment-type car effects** `car(g, type)` are computed per event (`estimation.profiles`). They are not yet pooled over events or fed into the lap-time model.
+
 ---
 
 ## 3. Tyres

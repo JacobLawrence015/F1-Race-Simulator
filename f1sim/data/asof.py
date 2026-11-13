@@ -10,6 +10,10 @@
   `has_data`, and an event's `completed`, read as missing until the session has ended by `as_of`.
 - The bookkeeping tables (crosswalk, discrepancies, issues) are not served here: they can quote race
   data. Use `Snapshot.audit()` for them, never in estimation or backtests.
+- `telemetry(session_id, driver_id)` returns one driver's frozen OpenF1 car data for a session (Stage 4b).
+  It becomes readable exactly when that session's laps do, so the same leakage rule applies. It is read
+  from the raw cache (`raw_root`, by default `<data dir>/raw` next to the snapshot), not from a snapshot
+  table, because it holds millions of rows.
 - `exclude_events` hides whole events (Stage 3: the frozen holdout, D-037). Their rows are dropped from
   every table except `events` and `sessions`. The schedule stays visible, so the calendar is complete,
   but the masked fields stay masked. Asking for an excluded event or one of its sessions by id raises
@@ -18,13 +22,17 @@
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 from typing import Iterable
 
+import numpy as np
 import pandas as pd
 
 from f1sim.data import schema
+from f1sim.data.raw_cache import RawCache
 from f1sim.data.snapshot import Snapshot
-from f1sim.errors import ConfigError, LeakageError
+from f1sim.data.sources.openf1 import SOURCE as OPENF1, car_data_url
+from f1sim.errors import ConfigError, LeakageError, MissingDataError
 
 SCHEDULE_TABLES = ("events", "sessions")
 
@@ -38,12 +46,46 @@ def _event_of(frame: pd.DataFrame) -> pd.Series | None:
 
 
 class DataView:
-    def __init__(self, snapshot: Snapshot, as_of: datetime, *, exclude_events: Iterable[str] = ()) -> None:
+    def __init__(self, snapshot: Snapshot, as_of: datetime, *, exclude_events: Iterable[str] = (),
+                 raw_root: Path | None = None) -> None:
         if not isinstance(as_of, datetime) or as_of.tzinfo is None:
             raise ConfigError("as_of must be a time-zone aware datetime (UTC)")
         self.snapshot = snapshot
         self._as_of = pd.Timestamp(as_of).tz_convert("UTC")
         self.exclude_events = frozenset(exclude_events)
+        # <data dir>/processed/snapshots/<season>/<id> -> <data dir>/raw
+        parents = Path(snapshot.path).parents
+        default = parents[3] / "raw" if len(parents) > 3 else Path(snapshot.path) / "raw"
+        self.raw_root = Path(raw_root) if raw_root is not None else default
+
+    def telemetry(self, session_id: str, driver_id: str) -> pd.DataFrame:
+        """One driver's car data for one session: time (UTC), speed_mps, throttle (0-100), brake (bool),
+        gear, rpm. Raises LeakageError before the session's laps are available, MissingDataError if not frozen."""
+        self._refuse_excluded(None, session_id)
+        if not len(self.table("laps", session_id=session_id)):    # raises LeakageError if not yet available
+            raise MissingDataError(f"{session_id}: no laps, so no telemetry availability")
+        ses = self.table("sessions", session_id=session_id)
+        ent = self.table("entries", session_id=session_id)
+        car = ent.loc[ent["driver_id"] == driver_id, "car_number"]
+        if not len(ses) or pd.isna(ses["openf1_session_key"].iloc[0]) or not len(car):
+            raise MissingDataError(f"{session_id}: no OpenF1 session key or no car number for {driver_id}")
+        url = car_data_url(int(ses["openf1_session_key"].iloc[0]), int(car.iloc[0]))
+        cache = RawCache(self.raw_root)
+        if not cache.has(OPENF1, url):
+            raise MissingDataError(f"{session_id} {driver_id}: telemetry not frozen; run `f1sim data telemetry`")
+        rows = cache.read_json(OPENF1, url)
+        if not isinstance(rows, list) or not rows:
+            raise MissingDataError(f"{session_id} {driver_id}: telemetry is empty")
+        df = pd.DataFrame(rows)
+        out = pd.DataFrame({
+            "time": pd.to_datetime(df["date"], utc=True, format="ISO8601"),
+            "speed_mps": df["speed"].astype(float) / 3.6,
+            "throttle": df["throttle"].astype(float),
+            "brake": df["brake"].astype(float) > 0,
+            "gear": df["n_gear"].astype("Int16"),
+            "rpm": df["rpm"].astype(float),
+        }).sort_values("time", kind="stable").reset_index(drop=True)
+        return out[np.isfinite(out["speed_mps"].to_numpy())].reset_index(drop=True)
 
     def _refuse_excluded(self, event_id: str | None, session_id: str | None) -> None:
         named = event_id if event_id is not None else (session_id.rsplit(":", 1)[0] if session_id else None)

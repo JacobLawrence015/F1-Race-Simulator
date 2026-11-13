@@ -1,0 +1,127 @@
+"""`f1sim segments build/explain` (Stage 4b). Reads go through DataView, holdout excluded."""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+from pathlib import Path
+
+from f1sim.data.asof import DataView
+from f1sim.data.snapshot import latest_snapshot
+from f1sim.errors import ConfigError, MissingDataError
+from f1sim.paths import default_data_dir
+
+
+def _view(args: argparse.Namespace) -> DataView:
+    from f1sim.validation.backtest import holdout_event_ids
+
+    data_dir = Path(args.data_dir) if args.data_dir else default_data_dir()
+    season = int(args.event_id.split("-")[0])
+    snap = latest_snapshot(data_dir, season)
+    now = datetime.now(timezone.utc)
+    hold = holdout_event_ids(snap, now)
+    if args.event_id in hold:
+        raise ConfigError(f"{args.event_id} is in the frozen holdout (D-037); its telemetry is not used before Stage 8")
+    return DataView(snap, now, exclude_events=hold)
+
+
+def _circuit(view: DataView, event_id: str):
+    """(event row, lap length, sector ends or None when the FIA map gives no sector lengths)."""
+    import pandas as pd
+
+    ev = view.table("events", event_id=event_id)
+    if not len(ev):
+        raise ConfigError(f"unknown event {event_id}")
+    ev = ev.iloc[0]
+    if pd.isna(ev["lap_length_m"]):
+        raise MissingDataError(f"{event_id}: no lap length (FIA circuit map not read)")
+    L = float(ev["lap_length_m"])
+    c = view.table("circuits", event_id=event_id)
+    if len(c) and pd.notna(c.iloc[0]["sector1_m"]) and pd.notna(c.iloc[0]["sector2_m"]):
+        c = c.iloc[0]
+        return ev, L, (float(c["sector1_m"]), float(c["sector1_m"] + c["sector2_m"]), L)
+    return ev, L, None
+
+
+def build_segmentation(view: DataView, event_id: str, traces=None):
+    """Segment the circuit from the event's fast qualifying laps. Returns (segmentation, season, note)."""
+    from f1sim.estimation.profiles import event_traces
+    from f1sim.estimation.segments import sector_ends_from_timing, segment_circuit
+
+    ev, L, ends = _circuit(view, event_id)
+    traces = traces or event_traces(view, event_id, L, race=False)
+    fastest = sorted((tr for v in traces.quali.values() for tr in v), key=lambda tr: tr.lap_time_s)[:20]
+    note = ""
+    if ends is None:
+        import pandas as pd
+
+        laps = view.table("laps", session_id=f"{event_id}:Q")
+        times = {(r.driver_id, int(r.lap_number)): (float(r.s1_s), float(r.s2_s))
+                 for r in laps.itertuples(index=False) if pd.notna(r.s1_s) and pd.notna(r.s2_s)}
+        ends = sector_ends_from_timing(fastest, times, L)
+        if ends is None:
+            raise MissingDataError(f"{event_id}: no sector lengths in the FIA map and too few timed sectors")
+        note = f"sector ends from timed sectors (no lengths in the FIA map): {ends[0]:.0f} m, {ends[1]:.0f} m"
+    seg = segment_circuit(fastest, circuit_id=str(ev["circuit_id"]), event_id=event_id, session_id=f"{event_id}:Q",
+                          lap_length_m=L, sector_ends_m=ends)
+    return seg, int(ev["season"]), note
+
+
+def cmd_segments_build(args: argparse.Namespace) -> int:
+    from f1sim.estimation import segments as sg
+
+    view = _view(args)
+    ev, _, _ = _circuit(view, args.event_id)
+    if args.check:
+        seg = sg.load(int(ev["season"]), str(ev["circuit_id"]))
+        print(f"{sg.circuit_path(int(ev['season']), seg.circuit_id)}: valid, {len(seg.segments)} segments, version {seg.version}")
+        return 0
+    seg, season, note = build_segmentation(view, args.event_id)
+    path = sg.save(seg, season)
+    counts = {k: sum(1 for s in seg.segments if s.kind == k) for k in sg.KINDS}
+    print(f"wrote {path}: {len(seg.segments)} segments " + ", ".join(f"{n} {k}" for k, n in counts.items())
+          + f"; main straights {', '.join(f'{s.length_m:.0f} m' for s in seg.main_straights())}")
+    if note:
+        print(f"note: {note}")
+    return 0
+
+
+def cmd_segments_explain(args: argparse.Namespace) -> int:
+    from f1sim.estimation import segments as sg
+    from f1sim.estimation.explain import explain
+    from f1sim.estimation.profiles import event_traces
+
+    view = _view(args)
+    ev, L, _ = _circuit(view, args.event_id)
+    traces = event_traces(view, args.event_id, L, race=True)
+    try:
+        seg = sg.load(int(ev["season"]), str(ev["circuit_id"]))
+        if seg.event_id != args.event_id:
+            print(f"note: segment file was built from {seg.event_id}")
+    except MissingDataError:
+        seg, _, note = build_segmentation(view, args.event_id, traces)
+        print(f"note: no segment file for {seg.circuit_id}; segmented now (not saved; `f1sim segments build` saves it)"
+              + (f"; {note}" if note else ""))
+    text = explain(view, args.event_id, args.team, seg, traces)
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(text, encoding="utf-8", newline="\n")
+        print(f"wrote {args.out}")
+    else:
+        print(text)
+    return 0
+
+
+def add_commands(sub) -> None:
+    seg = sub.add_parser("segments", help="circuit segmentation and segment-level team profiles (Stage 4b)")
+    ssub = seg.add_subparsers(dest="segments_command", required=True)
+    p = ssub.add_parser("build", help="segment a circuit from the event's qualifying telemetry and save the file")
+    p.add_argument("event_id")
+    p.add_argument("--check", action="store_true", help="only validate the existing circuit file")
+    p.add_argument("--data-dir")
+    p.set_defaults(func=cmd_segments_build)
+    p = ssub.add_parser("explain", help="where a team gained and lost time at an event, segment by segment")
+    p.add_argument("event_id")
+    p.add_argument("--team", default="ferrari")
+    p.add_argument("--out", help="write the Markdown report here instead of printing it")
+    p.add_argument("--data-dir")
+    p.set_defaults(func=cmd_segments_explain)

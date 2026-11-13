@@ -299,6 +299,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_data_verify)
     from f1sim.cli.data_commands import add_commands
     add_commands(sub, dsub)
+    from f1sim.cli.segment_commands import add_commands as add_segment_commands
+    add_segment_commands(sub)
 
     val = sub.add_parser("validate", help="backtests and baselines (Stage 3)")
     vsub = val.add_subparsers(dest="validate_command", required=True)

@@ -512,6 +512,48 @@ Three lists:
   - degradation slope error over ages 0 to 15, against the after-race linear fit.
 - **Read only after the race.** Race k's laps come through the scoring view, after the race. Strategy and traffic are left to the race-level metrics.
 
+### D-047 Telemetry, circuit segments, profiles and the clipping index (Stage 4b)
+- **Date:** 2026-11-13 · **Status:** decided · `data/asof.py` (`telemetry`), `estimation/traces.py`, `segments.py`, `profiles.py`, `explain.py`; MATHS.md 1.4, 2, 5 and 7
+- **Read path.** `DataView.telemetry(session_id, driver_id)` reads the frozen OpenF1 car data from the raw cache.
+  - It becomes readable exactly when that session's laps do, so the leakage rule is unchanged, and holdout events are refused.
+  - It is not a snapshot table: 748 files would add about 16 million rows to every snapshot.
+- **Lap traces.** Speed is integrated over time and scaled to the official lap length. Integrated distance runs 0.3% to 1.7% short.
+- **A lap is dropped** if:
+  - its scale is off by more than 3%;
+  - a gap between samples exceeds 2 s (the median lap's largest gap is 1.06 s);
+  - more than 40% of its speed values repeat;
+  - or it cannot be aligned.
+- **Alignment.** Each lap is placed by its speed trace against the median of fast qualifying laps (Pearson correlation of at least 0.90).
+  - The search is ±25 s for a driver's first lap, then ±5 s around the previous lap's offset.
+  - A wider search would lock onto neighbouring laps, since consecutive laps look alike. A first wide search at Suzuka placed one lap 22.5 s off.
+  - In clean sessions the offsets are 0.1 to 0.2 s, at most 1.2 s. Red Bull Ring: a consistent 1.5 s.
+- **Stale telemetry.** In the 2026 Hungary race OpenF1 held stale values for every driver from about lap 7: 80% of samples repeated, and 64 of 70 laps affected. Only 97 of 1,229 representative laps are usable, so that race's telemetry is not used.
+- **Usable laps, all 17 scored events:**
+  - **Qualifying:** 45 to 60 fast laps per event, mostly 100% usable.
+  - **Race:** 95 to 100% of representative laps at 12 events. Shanghai 73%, Suzuka 80%, Monza 85%, Hungary 8%.
+- **Segmentation** (method version 1; settings in each file):
+  - **Reference trace:** the median of the 20 fastest aligned qualifying laps on a 5 m grid.
+  - **Corner:** the zone around a real speed minimum, within 10% plus 2 m/s of it and inside its own valley. A minimum is real if it is at most 92% of the top speed of the previous 300 m.
+  - **Braking:** brake on in at least half the laps. **Straight:** throttle at least 95%, or a lift above 90% of top speed. **Traction:** partial throttle with speed rising.
+  - **Tidying:** pieces under 40 m are split between their neighbours, and segments are cut at the sector ends.
+- **How the labelling rules were settled.** Three earlier versions failed, all on Hungary and Mexico City qualifying:
+  - "partial throttle, speed falling": 4 corners at Hungary;
+  - a corner band without the valley rule: one 515 m "corner" through the Mexico esses;
+  - merging into the longer neighbour, which chained corners together.
+- **Missing sector lengths.** Where the FIA map gives none (Red Bull Ring), sector ends are the median distance at which fast laps reached their timed sector 1 and 2 times.
+- **Circuit files.** `config/circuits/2026/<circuit_id>.yaml` for all 17 scored circuits: 20 to 39 segments, versioned and editable, validated on load. They are small derived data, not raw data, so they are committed.
+- **Profiles.** A team's time per segment is the mean over its drivers of each driver's mean over laps. The field reference is the median over teams. Gaps are summed by type and by sector.
+- **Bootstrap intervals** (500 resamples of laps within each driver) are given for the type and lap gaps against the three fastest rivals.
+- **Clipping index:** (peak speed − speed at the last full-throttle, no-brake point of a main straight) / peak.
+  - The first version read speed 5 m before the straight's end. With about 20 m between samples, that mixed in braking and added 1 to 2% of artificial clipping, which a test caught.
+  - It is evidence about energy-limited running, not a state-of-charge measurement.
+- **The event explained** was chosen by data quality, not by Ferrari's result: the most recent dry non-holdout race with clean qualifying and race telemetry. That is Mexico City (round 19). Interlagos was wet, and Hungary's race telemetry is stale.
+  - Report: `docs/reports/2026-19-rodriguez-ferrari-segments.md`.
+- **Not built yet:**
+  - pooling segment-type profiles across events, and feeding them into the lap-time model (a model change for the backtest);
+  - overtaking and Straight Mode zones;
+  - intervals for single segments and speeds.
+
 ---
 
 ## Assumptions in force

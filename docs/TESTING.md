@@ -31,6 +31,19 @@ Results:
   - the telemetry planner and downloader work against a fake transport.
 
   The recovery test caught the over-strong compound ridge of D-044.
+- Stage 4b: 216 passed in 213 s. New: `tests/test_segments.py` (12 tests). They use a synthetic lap of known layout, driven and sampled like OpenF1 car data, and check:
+  - distance, time and segment times;
+  - alignment recovers a planted 3.7 s clock offset;
+  - stale and gappy laps are rejected;
+  - segmentation puts each type where the layout has it and cuts at the sector lines;
+  - the circuit file's round trip and validation;
+  - sector ends from timed sectors;
+  - short pieces are split, not swallowed;
+  - the clipping index recovers a planted 4.9% fade, and gives about 0 on a flat straight;
+  - team profiles and bootstrap intervals recover a planted corner gap;
+  - telemetry follows the leakage and holdout rules.
+
+  On real data: Mexico City segments and its explanation builds; Hungary's stale race telemetry is rejected. A Stage 3 test that used Las Vegas as a "not completed" race started failing on 2026-11-13, when the Vegas schedule became public and it turned into a holdout refusal. It now uses an id that cannot exist.
 
 Real-data tests read the local raw cache, are skipped with a printed reason where it is absent, and use only non-holdout rounds. The performance budget is 30 s, because run time on the laptop varies by up to about 2.5 times (LOG.md). The download tests use a fake transport and never touch the network (section 1). Markers: `integration`, `regression`, `performance`, `needs_pyarrow`, `windows`. Since P-002 (option C), tests run where the software lives, so section 2's split between the two places no longer applies.
 

@@ -319,8 +319,9 @@ def test_backtest_reads_nothing_after_its_as_of_and_nothing_from_the_holdout(rea
 def test_holdout_races_cannot_be_backtested(real_snapshot, settings):
     with pytest.raises(LeakageError, match="holdout"):
         run_backtest(real_snapshot, settings, n_simulations=2, master_seed=1, events=["2026-10-spa"])
+    # an id that can never exist: a real future race would turn into a holdout refusal once its schedule is public
     with pytest.raises(ConfigError, match="not a completed race"):
-        run_backtest(real_snapshot, settings, n_simulations=2, master_seed=1, events=["2026-21-vegas"])
+        run_backtest(real_snapshot, settings, n_simulations=2, master_seed=1, events=["2026-99-nowhere"])
 
 
 def _perturbed(snap: Snapshot, after: pd.Timestamp) -> Snapshot:
