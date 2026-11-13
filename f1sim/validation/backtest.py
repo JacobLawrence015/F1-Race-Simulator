@@ -1,16 +1,17 @@
-"""Walk-forward backtest (brief section 15; MATHS.md 17; DECISIONS.md D-037 to D-040).
+"""Walk-forward backtest (brief section 15; MATHS.md 17; DECISIONS.md D-037 to D-041, D-046).
 
 For each completed, non-holdout race k, in round order:
 1. **Predict.** A `DataView` with `as_of` = race k's start, and with the holdout events excluded,
    is the only thing the prediction code receives. From it, the code reads:
    - the pre-race facts;
-   - model v0's template and parameters;
+   - each model's template and parameters, where model v1 learns from the earlier races' facts read
+     through the same view;
    - for the baselines, the earlier races' results, which are needed to fit their noise models.
    Each earlier race's baseline order comes from that race's own race-start view.
-2. **Simulate.** Run model v0 for `n_simulations` races.
+2. **Simulate.** Run each model for `n_simulations` races.
 3. **Baselines.** Build the order baselines from the same pre-race facts.
-4. **Score.** Read race k's result through a separate scoring view (`as_of` = when the snapshot was
-   built, holdout excluded) and compute the metrics.
+4. **Score.** Read race k's result and laps through a separate scoring view (`as_of` = when the
+   snapshot was built, holdout excluded). Compute the race metrics and each model's component metrics.
 
 Holdout events cannot be predicted, scored or used as history here. Asking for one raises
 `LeakageError`. The Stage 8 final evaluation is the only place that will lift this.
@@ -33,22 +34,31 @@ from f1sim.config.layers import Settings
 from f1sim.data.asof import DataView
 from f1sim.data.snapshot import Snapshot, holdout_rounds
 from f1sim.errors import ConfigError, IntegrityError, LeakageError, MissingDataError
+from f1sim.estimation.history import FactsCache, race_facts
 from f1sim.estimation.prerace import PreRace, read_prerace
-from f1sim.estimation.v0 import load_v0_config, build_inputs
+from f1sim.estimation.v0 import build_inputs, load_v0_config
+from f1sim.estimation.v1 import build_inputs_v1, load_v1_config
+from f1sim.experiments.assemble import build_race_config
 from f1sim.experiments.experiment import MODEL_VERSION as ENGINE_VERSION
 from f1sim.experiments.runner import RunSpec, run_simulations
 from f1sim.models.params import canonical_json, format_utc, parse_utc, sha256_text
 from f1sim.paths import code_version
 from f1sim.validation import baselines as bl
+from f1sim.validation.components import COMPONENT_METRICS, component_metrics
 from f1sim.validation.metrics import (
     METRICS, Forecast, Interval, Outcome, bootstrap_mean, bootstrap_paired, category_counts, race_metrics,
 )
 
+MODELS = ("v0", "v1", "v1b", "v1c", "v1d")     # v1 variants: estimation.v1.VARIANTS (D-045)
 SIMULATOR = "simulator_v0"
-PREDICTORS = (SIMULATOR,) + bl.BASELINES
-SCHEMA_VERSION = 1
+PREDICTORS = (SIMULATOR,) + bl.BASELINES          # the default, v0-only backtest
+SCHEMA_VERSION = 2
 
 ViewFactory = Callable[..., DataView]
+
+
+def simulator_name(model: str) -> str:
+    return f"simulator_{model}"
 
 
 @dataclass(frozen=True)
@@ -62,8 +72,9 @@ class RaceRecord:
     metrics: dict[str, dict[str, float]]          # predictor -> metric -> value
     order_models: dict[str, bl.OrderModel]
     params: pd.DataFrame = field(repr=False)
-    params_hash: str = ""
-    template_hash: str = ""
+    params_hash: dict[str, str] = field(default_factory=dict)       # model -> hash
+    template_hash: dict[str, str] = field(default_factory=dict)
+    components: dict[str, dict[str, float]] = field(default_factory=dict)   # model -> component metric -> value
     race_seed: int = 0
     notes: tuple[str, ...] = ()
     simulate_s: float = 0.0
@@ -75,8 +86,22 @@ class BacktestResult:
     manifest: dict[str, Any]
     races: list[RaceRecord]
     summary: dict[str, dict[str, Interval]]       # predictor -> metric -> interval
-    paired: dict[str, dict[str, Interval]]        # baseline -> metric -> (baseline - simulator)
+    paired: dict[str, dict[str, Interval]]        # other predictor -> metric -> (other - primary simulator)
+    component_summary: dict[str, dict[str, Interval]] = field(default_factory=dict)   # model -> metric -> interval
+    component_paired: dict[str, dict[str, Interval]] = field(default_factory=dict)    # model -> metric -> (model - primary)
     path: Path | None = None
+
+    @property
+    def models(self) -> tuple[str, ...]:
+        return tuple(self.manifest["models"])
+
+    @property
+    def primary(self) -> str:
+        return simulator_name(self.models[-1])
+
+    @property
+    def predictors(self) -> tuple[str, ...]:
+        return tuple(self.manifest["predictors"])
 
 
 def race_seed(master_seed: int, round_: int) -> int:
@@ -103,7 +128,8 @@ def outcome_of(view: DataView, pre: PreRace) -> Outcome:
     return Outcome(pre.driver_ids, pos, cls, pre.grid_slot.astype(float))
 
 
-def simulator_forecast(pre: PreRace, inputs, n_simulations: int, seed: int, workers: int) -> tuple[Forecast, str, float]:
+def simulator_forecast(name: str, pre: PreRace, inputs, n_simulations: int, seed: int,
+                       workers: int) -> tuple[Forecast, str, float]:
     params = inputs.layers.resolve()
     spec = RunSpec(inputs.template, params, seed, n_simulations, True)
     t0 = time.perf_counter()
@@ -112,20 +138,24 @@ def simulator_forecast(pre: PreRace, inputs, n_simulations: int, seed: int, work
     failed = int(cols["simulations"]["integrity_failed"].sum())
     if failed:
         first = next(m for m in cols["simulations"]["failed_checks"] if m)
-        raise IntegrityError(f"{pre.event_id}: {failed} integrity failure(s) in model v0 races; first: {first}")
+        raise IntegrityError(f"{pre.event_id}: {failed} integrity failure(s) in {name} races; first: {first}")
     pos = cols["classification"]["position"].reshape(n_simulations, pre.n)
     finished = (~np.isnan(pos)).sum(axis=0)
     # order score: mean finishing position over the simulations in which the car was classified
     score = np.where(finished > 0, np.nansum(pos, axis=0) / np.maximum(finished, 1), np.inf)
-    return Forecast(SIMULATOR, pre.driver_ids, category_counts(pos), n_simulations, score), params.content_hash, elapsed
+    return Forecast(name, pre.driver_ids, category_counts(pos), n_simulations, score), params.content_hash, elapsed
 
 
 def run_backtest(snapshot: Snapshot, settings: Settings, *, n_simulations: int, master_seed: int, workers: int = 1,
-                 events: list[str] | None = None, bootstrap: int = 2000, confidence: float = 0.95,
-                 view_factory: ViewFactory = DataView, store_root: Path | None = None,
+                 events: list[str] | None = None, models: tuple[str, ...] = ("v0",), bootstrap: int = 2000,
+                 confidence: float = 0.95, view_factory: ViewFactory = DataView, store_root: Path | None = None,
                  progress: Callable[[str], None] = lambda line: None) -> BacktestResult:
     if n_simulations < 1 or bootstrap < 1:
         raise ConfigError("n_simulations and bootstrap must be at least 1")
+    models = tuple(models)
+    unknown = [m for m in models if m not in MODELS]
+    if not models or unknown:
+        raise ConfigError(f"unknown model(s) {', '.join(unknown) or '(none)'}; known: {', '.join(MODELS)}")
     created = datetime.now(timezone.utc).replace(microsecond=0)
     scoring_at = parse_utc(snapshot.manifest["created"])
     holdout = holdout_event_ids(snapshot, scoring_at)
@@ -146,7 +176,10 @@ def run_backtest(snapshot: Snapshot, settings: Settings, *, n_simulations: int, 
         raise ConfigError("no completed non-holdout race to backtest")
     start_of = dict(zip(ev["event_id"], ev["race_start"]))
     round_of = dict(zip(ev["event_id"], ev["round"].astype(int)))
-    cfg = load_v0_config()
+    cfg0, cfg1 = load_v0_config(), load_v1_config()
+    sims = tuple(simulator_name(m) for m in models)
+    predictors = sims + bl.BASELINES
+    primary = sims[-1]
 
     def view_at(event_id: str) -> DataView:
         return view_factory(snapshot, start_of[event_id].to_pydatetime(), exclude_events=holdout)
@@ -158,54 +191,88 @@ def run_backtest(snapshot: Snapshot, settings: Settings, *, n_simulations: int, 
             pre_cache[event_id] = read_prerace(view_at(event_id), event_id)
         return pre_cache[event_id]
 
+    facts_cache = FactsCache()
     caches = {name: bl.SigmaCache(master_seed, i) for i, name in enumerate(bl.BASELINES)}
     records: list[RaceRecord] = []
     for event_id in targets:
         view = view_at(event_id)
         pre = read_prerace(view, event_id)
         pre_cache.setdefault(event_id, pre)
-        inputs = build_inputs(view, pre, settings, config=cfg)
         seed = race_seed(master_seed, pre.round)
-        sim, params_hash, elapsed = simulator_forecast(pre, inputs, n_simulations, seed, workers)
-        forecasts = {SIMULATOR: sim}
         earlier = [e for e in candidates if round_of[e] < pre.round]
+        built = {}
+        for m in models:
+            if m == "v0":
+                built[m] = build_inputs(view, pre, settings, config=cfg0)
+            else:
+                history = [facts_cache.get(view, e) for e in earlier]   # earlier races, through race k's view
+                built[m] = build_inputs_v1(view, pre, settings, history, config=cfg1, variant=m)
+        forecasts, phash, thash, elapsed = {}, {}, {}, 0.0
+        for m in models:
+            f, h, t = simulator_forecast(simulator_name(m), pre, built[m], n_simulations, seed, workers)
+            forecasts[simulator_name(m)], phash[m], thash[m] = f, h, built[m].template.content_hash()
+            elapsed += t
         histories = {name: [] for name in bl.BASELINES}
         for e in earlier:
             pe = prerace(e)
             actual = outcome_of(view, pe).category        # earlier result, read through race k's own view
             for name in bl.BASELINES:
                 histories[name].append(bl.History(pe.round, bl.baseline_ranks(name, pe), actual))
-        models = {}
+        order_models = {}
         for i, name in enumerate(bl.BASELINES):
-            models[name] = bl.fit_order_model(histories[name], caches[name])
-            forecasts[name] = bl.order_forecast(name, pre, models[name], master_seed, i)
-        outcome = outcome_of(scoring, pre)
-        n_points = len(inputs.regulations.params["reg.points_full_distance"].value)
-        metrics = {p: race_metrics(f, outcome, n_points=n_points) for p, f in forecasts.items()}
-        params = inputs.layers.resolve().to_frame().assign(event_id=event_id)
-        records.append(RaceRecord(event_id, pre.round, pre.name, pre.race_start, forecasts, outcome, metrics, models,
-                                  params, params_hash, inputs.template.content_hash(), seed, inputs.notes, elapsed))
-        progress(f"round {pre.round:>2} {event_id:<24} simulated in {elapsed:5.1f} s · "
-                 f"position error {metrics[SIMULATOR]['position_mae']:.2f} (grid {metrics['grid']['position_mae']:.2f})")
+            order_models[name] = bl.fit_order_model(histories[name], caches[name])
+            forecasts[name] = bl.order_forecast(name, pre, order_models[name], master_seed, i)
 
-    summary = {p: {m: bootstrap_mean(np.array([r.metrics[p][m] for r in records]), replicates=bootstrap,
-                                     seed=master_seed, confidence=confidence) for m in METRICS} for p in PREDICTORS}
-    paired = {b: {m: bootstrap_paired(np.array([r.metrics[b][m] for r in records]),
-                                      np.array([r.metrics[SIMULATOR][m] for r in records]),
-                                      replicates=bootstrap, seed=master_seed, confidence=confidence)
-                  for m in METRICS} for b in bl.BASELINES}
+        # --- scoring: race k's own result and laps, through the scoring view only ---
+        outcome = outcome_of(scoring, pre)
+        regs = built[models[0]].regulations
+        n_points = len(regs.params["reg.points_full_distance"].value)
+        metrics = {p: race_metrics(f, outcome, n_points=n_points) for p, f in forecasts.items()}
+        own = race_facts(scoring, event_id, cross_validate=False)
+        components = {}
+        for m in models:
+            point = build_race_config(built[m].template, built[m].layers.resolve().to_engine_values(None), seed, 0)
+            components[m] = component_metrics(point, built[m].template, own)
+        params = pd.concat([built[m].layers.resolve().to_frame().assign(event_id=event_id, model=m) for m in models],
+                           ignore_index=True)
+        notes = tuple(n for m in models for n in built[m].notes)
+        records.append(RaceRecord(event_id, pre.round, pre.name, pre.race_start, forecasts, outcome, metrics,
+                                  order_models, params, phash, thash, components, seed, tuple(dict.fromkeys(notes)),
+                                  elapsed))
+        lap = " · ".join(f"{m} lap error {components[m]['lap_mae_debiased']:.2f}" for m in models)
+        pos = " · ".join(f"{m} {metrics[simulator_name(m)]['position_mae']:.2f}" for m in models)
+        progress(f"round {pre.round:>2} {event_id:<24} {elapsed:5.1f} s · position error {pos} "
+                 f"(grid {metrics['grid']['position_mae']:.2f}) · {lap}")
+
+    def boot(values: list[float]) -> Interval:
+        return bootstrap_mean(np.array(values, dtype=float), replicates=bootstrap, seed=master_seed, confidence=confidence)
+
+    def paired_iv(a: list[float], b: list[float]) -> Interval:
+        return bootstrap_paired(np.array(a, dtype=float), np.array(b, dtype=float), replicates=bootstrap,
+                                seed=master_seed, confidence=confidence)
+
+    summary = {p: {m: boot([r.metrics[p][m] for r in records]) for m in METRICS} for p in predictors}
+    paired = {p: {m: paired_iv([r.metrics[p][m] for r in records], [r.metrics[primary][m] for r in records])
+                  for m in METRICS} for p in predictors if p != primary}
+    comp_summary = {m: {c: boot([r.components[m][c] for r in records]) for c in COMPONENT_METRICS} for m in models}
+    comp_paired = {m: {c: paired_iv([r.components[m][c] for r in records], [r.components[models[-1]][c] for r in records])
+                       for c in COMPONENT_METRICS} for m in models[:-1]}
     commit, dirty = code_version()
     config_hash = sha256_text(canonical_json({
-        "snapshot_content_hash": snapshot.manifest["content_hash"], "model": cfg.model_version,
-        "model_config": cfg.assumed, "engine": ENGINE_VERSION, "seed": master_seed, "n_simulations": n_simulations,
-        "events": targets, "bootstrap": bootstrap, "baseline_priors": [bl.PRIOR_SIGMA, bl.PRIOR_SIGMA_RACES,
-                                                                       bl.PRIOR_RETIRE, bl.PRIOR_RETIRE_STARTERS],
+        "snapshot_content_hash": snapshot.manifest["content_hash"], "models": list(models),
+        "v0": cfg0.assumed, "v1": {"assumed": cfg1.assumed, "priors": cfg1.priors,
+                                   "strategy": [cfg1.min_stint_laps, cfg1.max_stops]},
+        "engine": ENGINE_VERSION, "seed": master_seed, "n_simulations": n_simulations, "events": targets,
+        "bootstrap": bootstrap, "baseline_priors": [bl.PRIOR_SIGMA, bl.PRIOR_SIGMA_RACES, bl.PRIOR_RETIRE,
+                                                    bl.PRIOR_RETIRE_STARTERS],
     }))
     backtest_id = f"{created:%Y%m%dT%H%M%SZ}-backtest-{config_hash[:8]}"
+    iv = lambda d: {k: {m: vars(x) for m, x in v.items()} for k, v in d.items()}  # noqa: E731
     manifest = {
         "schema_version": SCHEMA_VERSION, "backtest_id": backtest_id, "created": format_utc(created),
         "f1sim_version": f1sim.__version__, "code_version": commit, "code_dirty": dirty,
-        "model_version": cfg.model_version, "engine_version": ENGINE_VERSION, "config_hash": config_hash,
+        "models": list(models), "model_version": models[-1], "predictors": list(predictors), "primary": primary,
+        "engine_version": ENGINE_VERSION, "config_hash": config_hash,
         "snapshot_id": snapshot.snapshot_id, "snapshot_content_hash": snapshot.manifest["content_hash"],
         "scoring_as_of": format_utc(scoring_at), "holdout_excluded": sorted(holdout),
         "events": targets, "master_seed": master_seed, "n_simulations": n_simulations, "workers": workers,
@@ -214,11 +281,12 @@ def run_backtest(snapshot: Snapshot, settings: Settings, *, n_simulations: int, 
         "params_hashes": {r.event_id: r.params_hash for r in records},
         "order_models": {r.event_id: {b: vars(m) for b, m in r.order_models.items()} for r in records},
         "notes": {r.event_id: list(r.notes) for r in records if r.notes},
-        "summary": {p: {m: vars(iv) for m, iv in ms.items()} for p, ms in summary.items()},
-        "paired_vs_simulator": {b: {m: vars(iv) for m, iv in ms.items()} for b, ms in paired.items()},
+        "summary": iv(summary), "paired_vs_primary": iv(paired),
+        "component_summary": iv(comp_summary), "component_paired_vs_primary": iv(comp_paired),
+        "components_by_race": {r.event_id: r.components for r in records},
         "simulate_seconds": round(sum(r.simulate_s for r in records), 2),
     }
-    result = BacktestResult(backtest_id, manifest, records, summary, paired)
+    result = BacktestResult(backtest_id, manifest, records, summary, paired, comp_summary, comp_paired)
     if store_root is not None:
         result.path = store_backtest(Path(store_root), result)
     return result
@@ -236,6 +304,10 @@ def store_backtest(root: Path, result: BacktestResult) -> Path:
         for p, ms in r.metrics.items():
             for m, v in ms.items():
                 metric_rows.append({"event_id": r.event_id, "round": r.round, "predictor": p, "metric": m, "value": v})
+        for model, ms in r.components.items():
+            for m, v in ms.items():
+                metric_rows.append({"event_id": r.event_id, "round": r.round, "predictor": simulator_name(model),
+                                    "metric": f"component.{m}", "value": v})
         n = len(r.outcome.driver_ids)
         for p, f in r.forecasts.items():
             prob = f.probabilities

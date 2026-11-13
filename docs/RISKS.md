@@ -41,7 +41,7 @@ Version 0 (Stage 0), 2026-11-10. Reviewed at every stage checkpoint.
 | U-05 | How soon after a session the data appear | Run the probe after a Las Vegas session (20–22 November) |
 | U-06 | The seven regulation items to verify by eye | **Mostly resolved 2026-11-11 (D-034):** items 3, 4, 5 and 7 settled from the text; item 1 narrowed to a tracked change (still worth a look at the PDF page); item 2 partly open; item 6 not needed |
 | U-07 | Whether per-event Recharge limits are published anywhere | Read the FIA event notes for two or three events in Stage 2 |
-| U-08 | Whether OpenF1's tyre ages can be trusted in 2026 | Cross-check stints against laps run in earlier sessions, Stage 2 |
+| U-08 | Whether OpenF1's tyre ages can be trusted in 2026 | **Partly answered 2026-11-12:** 226 of 1,127 race stints in the scored races start with a non-zero age. The rest read 0, which is wrong for any set used earlier in the weekend. The cross-check against earlier sessions is still to do (Stage 4b or 5, with the sets-available model) |
 | U-09 | Whether the effect of Overtake can be measured at the Detection Gap with timing data this coarse | A feasibility check at the start of Stage 5 |
-| U-10 | Telemetry size per session | Measured on the first download in Stage 2 |
+| U-10 | Telemetry size per session | **Resolved 2026-11-12:** OpenF1 `car_data` averages 4.76 MB served and 0.23 MB stored per driver-session (Q and R). The 748 files of the 17 scored races are 3.56 GB served and 174 MB stored, and took 28 minutes (D-042) |
 | U-11 | How many 2026 races were wet or mixed | **Partly resolved 2026-11-12:** of the 17 scored races, 3 had laps on intermediate or wet tyres (Interlagos 515 laps, Sepang 24, Villeneuve 7). Holdout races are not looked at |

@@ -111,7 +111,10 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
         lap_no = lap + 1
         pitting = np.array([lap_no in stops for stops in stop_at], dtype=bool)
         c_comp = tyres.offset_s[idx, compound]
-        c_deg = tyres.deg_s_per_lap[idx, compound] * age
+        if tyres.deg_table_s is None:
+            c_deg = tyres.deg_s_per_lap[idx, compound] * age
+        else:
+            c_deg = tyres.deg_table_s[idx, compound, np.minimum(age.astype(np.int64), tyres.deg_table_s.shape[2] - 1)]
         c_fuel = config.fuel.time_per_kg_s * fuel
         c_lane = np.where(pitting, config.pit.lane_loss_s, 0.0)
         c_stat = np.where(pitting, config.pit.stationary_s, 0.0)

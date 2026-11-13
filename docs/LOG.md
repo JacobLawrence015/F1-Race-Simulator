@@ -517,3 +517,62 @@ The Stage 1 engine has no estimation layer yet, so the first backtest needs a mi
 **Open:** nothing committed since `c5ad6cd`. Stages 2c, 2d and 3 are uncommitted, so the backtest record shows "uncommitted changes".
 
 **Next step:** on your "continue", Stage 4, performance modelling, in the order given in `STAGE_PLAN.md` 3: lap filters, tyre model, pace model and so on. Every addition is backtested against this v0 row and kept only if held-out error falls. On the evidence above, the cheapest gains are a calibrated pace uncertainty (Stage 4) and a retirement model (Stage 5, race dynamics).
+
+**Checkpoint outcome:** you said "yes commit, then continue". Committed as `95cb318` ("Stages 2c to 3: FIA documents, regulation check, validation harness"); the working tree was clean; nothing was pushed.
+
+### Stage 4a: race-pace model v1 (at checkpoint)
+
+**Split** (D-042): 4a race pace from timing data; 4b telemetry segment model; 4c energy, active aero and the profile tables.
+
+**Telemetry download** (D-042). You approved it under D-036.
+- The plan had 748 requests. One file was measured first: 3.5 MB served, 0.17 MB stored.
+- The rest ran in the background: 748 of 748 entries, no failures, 3.56 GB served and 174 MB stored, 1,707 s.
+
+**Built:**
+- **Representative-lap filters** (`estimation/laps.py`, D-043). The 17 scored races keep 14,807 of 20,467 laps, and each filter's count is reported.
+- **Per-race fits** with leave-one-stint-out curve comparison (`estimation/racepace.py`).
+- **Race history** cached per backtest (`estimation/history.py`).
+- **Model v1** (`estimation/v1.py`, `config/model_v1.yaml`, D-044):
+  - qualifying gaps with empirical-Bayes qualifying-to-race corrections;
+  - pace uncertainty calibrated by nested walk-forward;
+  - tyre offsets and curves pooled by role;
+  - the trend sets the fuel effect;
+  - one common clean-air plan.
+- **Engine degradation table** (`TyreConfig.deg_table_s`). The demo hash is unchanged.
+- **Component metrics** (`validation/components.py`, D-046).
+- **Multi-model backtests** (`--models`).
+- **Telemetry freeze** (`f1sim data telemetry`).
+
+**Found and fixed while building v1.** Each was found by inspecting pre-race estimates or by a test, not by tuning on results.
+1. **Tyres pooled by C-number were confounded with circuit severity.** Softer compounds appeared to degrade less, and the medium appeared slower than the hard. Changed to pooling by role before any v1 result.
+2. **A 121.7 s sprint-qualifying "best" lap** (Miami) and a 25% Cadillac sprint effect. Added the 107% rule and a minimum of 8 laps per driver.
+3. **A compound used by one team in a sprint was confounded with that team's pace.** Least squares gave +19 s and +21 s. Added a ridge penalty on compound offsets. The first weight (50 laps) biased identified offsets in the recovery test, so it was lowered to 5 laps.
+
+**Runs, all reported** (seed 20261112, 1,000 simulations per race, 17 races):
+- `…171521Z-backtest-f2d14835`: first v1 run, before fixes 2 and 3. RPS 0.148 against v0's 0.158. **Superseded.**
+- `…171908Z-backtest-ae88d8a0`: v1b against v1, before fixes 2 and 3. **Superseded.**
+- `…172150Z-backtest-e21a5f34`: v1c, before fixes 2 and 3. It revealed defect 2 (Miami lap error 3.00 s). **Superseded.**
+- `…172600Z-backtest-17364f37`: v0, v1b, v1 and v1c with fixes 2 and 3, but compound ridge 50. **Superseded** by the final run below.
+- **`20261112T173419Z-backtest-ddd670c8`: final code. This is the record** (MODEL_PERFORMANCE.md, Model v1). It ran in the background, with 7.6 to 11.6 s of simulation per race for the four models.
+  - **v1 kept:** against v0, RPS +0.011 [0.007, 0.014] and position error +0.05 [0.01, 0.09].
+  - **v1b and v1c rejected** under D-045.
+  - **v1 still trails qualifying pace** on RPS by 0.016 [0.003, 0.028], mainly on points and not classified (no retirements yet).
+  - **Components:** debiased lap error is 0.81 s for both v0 and v1; degradation-slope error is 0.031 against 0.045 s per lap, with an interval touching zero.
+  - **Lap bias** varies by circuit by several seconds (Catalunya −4.4 s). Race-to-qualifying pace differs by circuit; possibly energy management (4c).
+
+**Test evidence:** `uv run --locked pytest -q` gives **204 passed in 157 s**, none skipped or failed. The new tests are the 12 in `tests/test_stage4.py` and 1 in `tests/test_validation.py`. The traced and scrambled-later-data walk-forward proofs now also run model v1.
+
+**Limitations:**
+- **No retirements, Safety Cars or weather** (Stage 5).
+- **One common plan for every car** (rival policies are Stage 5).
+- **Fixed assumed pit-lane loss.**
+- **Per-race fits are least squares,** with shrinkage only across races; the mixed model of MATHS.md 1.4 is not built.
+- **Tyre ages:** starting ages of used sets read 0 in most stints (U-08).
+- **Yellow-flag filter by time** removes more laps than needed.
+- **Many modelling choices were made with all 17 races in view.** The rule and the declared variants limit this, and the holdout (Stage 8) is the real test.
+
+**Next step:** on your "continue", Stage 4b, using the frozen telemetry:
+- circuit segmentation from qualifying traces;
+- car profiles by segment type;
+- the clipping index;
+- the segment-level Ferrari gain and loss explanation for one event.

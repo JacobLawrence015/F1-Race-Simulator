@@ -289,8 +289,10 @@ TARGETS = ["2026-01-albert_park", "2026-11-hungaroring", "2026-12-zandvoort"]
 def test_backtest_reads_nothing_after_its_as_of_and_nothing_from_the_holdout(real_snapshot, settings):
     TracingView.reads = []
     result = run_backtest(real_snapshot, settings, n_simulations=6, master_seed=3, events=TARGETS, bootstrap=50,
-                          view_factory=TracingView)
+                          view_factory=TracingView, models=("v0", "v1"))
     assert [r.event_id for r in result.races] == TARGETS
+    # model v1 learned from earlier races' laps, read through the traced race-start views
+    assert any(r["table"] == "laps" and any(s.endswith(":R") for s in r["sessions"]) for r in TracingView.reads)
     reads = TracingView.reads
     assert reads, "the prediction path read nothing through the traced views"
     holdout = set(result.manifest["holdout_excluded"])
@@ -345,11 +347,12 @@ def _perturbed(snap: Snapshot, after: pd.Timestamp) -> Snapshot:
 def test_prediction_is_unchanged_when_later_data_change(real_snapshot, settings):
     target = "2026-11-hungaroring"
     start = DataView(real_snapshot, datetime(2027, 1, 1, tzinfo=UTC)).table("events", event_id=target)["race_start"].iloc[0]
-    kwargs = dict(n_simulations=6, master_seed=9, events=[target], bootstrap=20)
+    kwargs = dict(n_simulations=6, master_seed=9, events=[target], bootstrap=20, models=("v0", "v1"))
     a = run_backtest(real_snapshot, settings, **kwargs).races[0]
     b = run_backtest(_perturbed(real_snapshot, start), settings, **kwargs).races[0]
     assert a.params_hash == b.params_hash and a.template_hash == b.template_hash
-    for p in PREDICTORS:
+    assert set(a.params_hash) == {"v0", "v1"}
+    for p in a.forecasts:
         assert np.array_equal(a.forecasts[p].counts, b.forecasts[p].counts), p
     assert not np.array_equal(a.outcome.classified, b.outcome.classified)   # the scoring did see the change
 
@@ -397,3 +400,32 @@ def test_v0_inputs_for_a_real_race(real_snapshot, settings):
     assert not any(p.is_missing for p in params.params.values())
     counts = params.status_counts()
     assert counts.get("estimated", 0) > 0 and counts.get("assumed", 0) > 0
+
+
+@needs_raw
+@pytest.mark.integration
+def test_v1_inputs_for_a_real_race_from_earlier_races_only(real_snapshot, settings):
+    from f1sim.estimation.history import FactsCache
+    from f1sim.estimation.prerace import read_prerace
+    from f1sim.estimation.v1 import build_inputs_v1
+    from f1sim.experiments.assemble import build_race_config
+
+    target = "2026-12-zandvoort"
+    allv = DataView(real_snapshot, datetime(2027, 1, 1, tzinfo=UTC))
+    start = allv.table("events", event_id=target)["race_start"].iloc[0].to_pydatetime()
+    hold = {"2026-10-spa", "2026-14-madring", "2026-18-americas", "2026-21-vegas", "2026-22-losail", "2026-23-yas_marina"}
+    view = DataView(real_snapshot, start, exclude_events=hold)
+    earlier = ["2026-01-albert_park", "2026-08-red_bull_ring", "2026-11-hungaroring"]
+    cache = FactsCache()
+    history = [cache.get(view, e) for e in earlier]
+    out = build_inputs_v1(view, read_prerace(view, target), settings, history)
+    p = out.layers.resolve()
+    assert not any(q.is_missing for q in p.params.values())
+    assert out.prediction.history_rounds == (1, 8, 11)
+    assert out.prediction.car_sd_s > 0 and out.prediction.driver_sd_s > 0
+    assert len({s.stints[0].compound for s in out.template.strategies}) == 1         # one common plan
+    plan = out.template.strategies[0].stints
+    assert len({s.compound for s in plan}) >= 2                                      # two dry specifications
+    cfg = build_race_config(out.template, p.to_engine_values(None), 1, 0)
+    assert cfg.tyres.deg_table_s is not None and cfg.tyres.deg_table_s.shape[:2] == (cfg.cars.n, 3)
+    assert cfg.fuel.time_per_kg_s.min() >= 0

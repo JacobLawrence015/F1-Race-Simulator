@@ -124,6 +124,20 @@ Four things are kept apart, as the brief requires.
 
 **Sets available.** Derived per driver from the allocation, the stints run in every session and the return rules. Public data does not identify individual sets, so the result is `estimated`, with the method recorded. For the Ferrari cars you can override it.
 
+**As built in Stage 4a (2026-11-12; D-043 to D-046):**
+- **The mixed model of 1.4 is not built yet.** Each race is instead fitted by least squares with driver fixed effects. A ridge penalty worth 5 laps on the compound offsets settles offsets the race cannot identify, as in a sprint. Shrinkage happens across races instead: empirical Bayes on the qualifying-to-race corrections, and lap-weighted pooling toward field curves for the tyres.
+- **Tyres are pooled by role** (HARD, MEDIUM, SOFT within each event), not by C-number. Softer C-numbers go to gentler circuits, so pooling by C-number mixes compound with circuit.
+- **Degradation-curve selection** follows the rule above. The engine takes any selected curve as a table.
+- **Not built yet:**
+  - team degradation multipliers;
+  - driver tyre management;
+  - warm-up and temperature terms;
+  - sets available;
+  - practice long-run corrections;
+  - the through-the-weekend precision-weighted update.
+
+  A sprint-weekend update was built and tested as variant v1c, and rejected under D-045.
+
 ---
 
 ## 4. Fuel

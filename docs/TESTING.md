@@ -19,6 +19,18 @@ Results:
   - **Holdout refused.** Asking for a holdout race raises an error.
   - **Reproducibility.** The same seed gives the same backtest with 1 or 2 workers.
   - **Recovery.** Separately, a fit on invented data recovers the planted noise and retirement rate (section 5, Estimation).
+- Stage 4a: 204 passed in 157 s. New: `tests/test_stage4.py` (12 tests) plus 1 real-data test. The walk-forward proofs now also cover model v1, which reads earlier races' laps. The new tests check:
+  - the engine's degradation table reproduces the linear path exactly;
+  - each lap filter removes what it names;
+  - race fits recover planted driver, compound, degradation and trend values;
+  - cross-validation picks the curve that generated the data;
+  - in a sprint, a compound run by one team does not absorb that team's pace;
+  - empirical Bayes shrinks small groups more;
+  - the common plan equals a brute-force optimum;
+  - component metrics are zero for laps the model itself made;
+  - the telemetry planner and downloader work against a fake transport.
+
+  The recovery test caught the over-strong compound ridge of D-044.
 
 Real-data tests read the local raw cache, are skipped with a printed reason where it is absent, and use only non-holdout rounds. The performance budget is 30 s, because run time on the laptop varies by up to about 2.5 times (LOG.md). The download tests use a fake transport and never touch the network (section 1). Markers: `integration`, `regression`, `performance`, `needs_pyarrow`, `windows`. Since P-002 (option C), tests run where the software lives, so section 2's split between the two places no longer applies.
 

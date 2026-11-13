@@ -11,8 +11,11 @@ Version 1, 2026-11-10. The brief's Section 17 stays the base. This file records 
   - 2b (file importer and templates): done; you said "continue".
   - 2c (FIA documents, official and computed grids, penalties, circuit lengths): done. The São Paulo acceptance test passes, and all 20 completed races match.
   - 2d (regulation files checked against all 13 issues; compound nominations): done; you said "continue". **Stage 2 is complete.**
-- Stage 3 (validation harness, model v0, baselines, `MODEL_PERFORMANCE.md` v0): done and at its checkpoint, 2026-11-12. A backtest across all 17 completed non-holdout races produces the baseline table.
-- Next: Stage 4, performance modelling.
+- Stage 3 (validation harness, model v0, baselines, `MODEL_PERFORMANCE.md` v0): done; you said "commit, then continue" (commit `95cb318`).
+- Stage 4 is split (D-042):
+  - 4a (lap filters, race fits, curve comparison, model v1, component metrics, telemetry freeze): done and at its checkpoint, 2026-11-12.
+  - 4b (circuit segmentation, segment-type car profiles, clipping index, Ferrari segment gain and loss for one event): next. The telemetry is already frozen.
+  - 4c (energy and active-aero model, driver and Ferrari profile tables).
 
 ## 1. Decisions needed from you
 

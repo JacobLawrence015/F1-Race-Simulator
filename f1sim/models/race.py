@@ -131,10 +131,18 @@ class PaceConfig:
 
 @dataclass(frozen=True, eq=False)
 class TyreConfig:
+    """Degradation is `deg_s_per_lap x age` (linear), unless `deg_table_s` is given.
+
+    `deg_table_s[i, k, a]` is then car i's time loss on compound k at tyre age a, from an estimated curve.
+    Ages beyond the table use its last column. Table values may be negative (a tyre faster once up to
+    temperature); the linear rate may not.
+    """
+
     compounds: tuple[str, ...]     # e.g. ("SOFT", "MEDIUM", "HARD"); index k is used everywhere else
     is_dry: np.ndarray             # (k,) bool
     offset_s: np.ndarray           # (n, k)
     deg_s_per_lap: np.ndarray      # (n, k), >= 0
+    deg_table_s: np.ndarray | None = None   # (n, k, A), optional
 
     def __post_init__(self) -> None:
         comps = tuple(self.compounds)
@@ -146,6 +154,11 @@ class TyreConfig:
         deg = _array(self.deg_s_per_lap, np.float64, None, "tyres.deg_s_per_lap")
         _nonneg(deg, "tyres.deg_s_per_lap")
         object.__setattr__(self, "deg_s_per_lap", deg)
+        if self.deg_table_s is not None:
+            table = _array(self.deg_table_s, np.float64, None, "tyres.deg_table_s")
+            if table.ndim != 3 or table.shape[2] < 1:
+                raise ConfigError("tyres.deg_table_s must have shape (cars, compounds, ages)")
+            object.__setattr__(self, "deg_table_s", table)
 
 
 @dataclass(frozen=True, eq=False)
@@ -260,6 +273,8 @@ class RaceConfig:
             "fuel.time_per_kg_s": (self.fuel.time_per_kg_s, (n,)),
             "pit.stationary_s": (self.pit.stationary_s, (n,)),
         }
+        if self.tyres.deg_table_s is not None and self.tyres.deg_table_s.shape[:2] != (n, k):
+            raise ConfigError(f"tyres.deg_table_s: expected shape ({n}, {k}, ages), got {self.tyres.deg_table_s.shape}")
         for name, (arr, shape) in shapes.items():
             if arr.shape != shape:
                 raise ConfigError(f"{name}: expected shape {shape}, got {arr.shape}")

@@ -14,11 +14,19 @@ Parameter names used in Stage 1 (`<team>` is a team_id, `<driver>` a driver_id, 
     traffic.min_gap_s, overtake.p_max, overtake.steepness_per_s, overtake.threshold_s,
     start.grid_slot_gap_s,
     reg.points_full_distance, reg.classification_min_share, reg.dry_specs_required
+
+Optional, Stage 4 (D-044): `tyre.<ROLE>.deg_form` (a curve form from `models.tyre_curves`) and
+`tyre.<ROLE>.deg_coefs` (its coefficients). When every compound has both, degradation is a table:
+curve(age) x `tyre.deg_multiplier.<team>`, for ages 0 .. laps + 40. `tyre.<ROLE>.deg_s_per_lap` is not
+read in that case.
 """
 from __future__ import annotations
 
+import numpy as np
+
 from f1sim.errors import ConfigError
 from f1sim.models.params import EngineValues
+from f1sim.models.tyre_curves import curve_value
 from f1sim.models.race import (
     CarPlan, CarsConfig, FuelConfig, PaceConfig, PitConfig, RaceConfig, RulesConfig, TrafficConfig, TyreConfig,
 )
@@ -40,8 +48,16 @@ def build_race_config(template: RaceTemplate, values: EngineValues, master_seed:
     compounds = template.compounds
     comp_index = {c: k for k, c in enumerate(compounds)}
     offset = [[float(values[f"tyre.{c}.offset_s"]) for c in compounds]] * n
-    deg = [[float(values[f"tyre.{c}.deg_s_per_lap"]) * float(values[f"tyre.deg_multiplier.{e.team_id}"])
-            for c in compounds] for e in entries]
+    table = None
+    if all(f"tyre.{c}.deg_form" in values for c in compounds):
+        ages = np.arange(template.n_laps + 41, dtype=float)
+        curves = [curve_value(ages, str(values[f"tyre.{c}.deg_form"]), values[f"tyre.{c}.deg_coefs"]) for c in compounds]
+        mult = [float(values[f"tyre.deg_multiplier.{e.team_id}"]) for e in entries]
+        table = np.array([[m * curve for curve in curves] for m in mult])
+        deg = [[0.0] * len(compounds)] * n
+    else:
+        deg = [[float(values[f"tyre.{c}.deg_s_per_lap"]) * float(values[f"tyre.deg_multiplier.{e.team_id}"])
+                for c in compounds] for e in entries]
 
     plans = []
     for spec in template.strategies:
@@ -70,7 +86,8 @@ def build_race_config(template: RaceTemplate, values: EngineValues, master_seed:
             driver_offset_s=[float(values[f"pace.driver_offset_s.{e.driver_id}"]) for e in entries],
             lap_noise_sd_s=[float(values[f"pace.lap_noise_sd_s.{e.driver_id}"]) for e in entries],
         ),
-        tyres=TyreConfig(compounds=compounds, is_dry=template.compound_is_dry, offset_s=offset, deg_s_per_lap=deg),
+        tyres=TyreConfig(compounds=compounds, is_dry=template.compound_is_dry, offset_s=offset, deg_s_per_lap=deg,
+                         deg_table_s=table),
         fuel=FuelConfig(
             start_kg=[float(values["fuel.start_mass_kg"])] * n,
             burn_kg_per_lap=[float(values["fuel.burn_kg_per_lap"])] * n,

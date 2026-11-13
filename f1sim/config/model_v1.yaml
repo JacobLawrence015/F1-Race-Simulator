@@ -1,0 +1,69 @@
+# Model v1 (Stage 4a; DECISIONS.md D-044): race pace, tyres and lap-number trend estimated walk-forward from
+# earlier non-holdout 2026 races (f1sim/estimation/v1.py).
+#
+# `assumed`: values used as they are (status assumed).
+# `priors`: starting values that earlier races outweigh at the stated weight; they decide round 1 and matter
+#   little after a few races. They were set after the Stage 4 exploration had printed per-race 2026 trend and
+#   linear degradation values (LOG.md, session 3); they are kept weak for that reason.
+model_version: v1
+assumed:
+  fuel_start_mass_kg:
+    value: 70.0
+    units: kg
+    why: equal for every car; burn = (start - 1 kg) / laps; only the product with the time per kg matters, and that is set by the estimated trend
+  pit_lane_loss_s:
+    value: 20.0
+    units: s
+    why: no circuit pit-loss estimate yet; with one common plan it changes total race time and the stop count, not the order between cars
+  pit_stationary_fallback_s:
+    value: 2.8
+    units: s
+    why: for a team with no usable stationary time in earlier races
+  min_gap_s:
+    value: 0.5
+    units: s
+    why: a following car cannot cross the line closer than this behind the car ahead
+  grid_slot_gap_s:
+    value: 0.25
+    units: s
+    why: start delay per grid slot
+  no_qualifying_time_penalty_s:
+    value: 1.0
+    units: s
+    why: a starter without a qualifying time is placed this much slower than the slowest time set
+  sprint_weight:
+    value: 0.5
+    units: fraction
+    why: variants v1c and v1d only; at a sprint weekend the correction is (1 - w) x the history-based one + w x the sprint's own (race pace minus sprint-qualifying gap, same circuit)
+priors:
+  race_to_quali_ratio:
+    value: 1.035
+    weight: 2          # races
+    why: median-driver race pace (hard tyre, age 0, start fuel) over the median qualifying lap
+  team_pace_sd_frac:
+    value: 0.0017
+    weight: 22         # team-race residuals
+    why: 0.15 s at 90 s, as in v0
+  driver_pace_sd_frac:
+    value: 0.0011
+    weight: 22         # driver-race residuals
+    why: 0.10 s at 90 s, as in v0
+  compound_step_frac:
+    value: -0.004
+    weight: 400        # laps
+    why: MEDIUM is faster than HARD, and SOFT than MEDIUM, by about 0.35 s at 90 s each
+  deg_frac_per_lap:
+    value: 0.0006
+    weight: 300        # laps
+    why: about 0.05 s per lap at 90 s
+  trend_frac_per_lap:
+    value: -0.0005
+    weight: 2          # races
+    why: fuel burn plus track evolution, about -0.045 s per lap at 90 s
+  lap_noise_frac:
+    value: 0.0035
+    weight: 2          # races
+    why: 0.3 s at 90 s
+strategy:
+  min_stint_laps: 8
+  max_stops: 2

@@ -422,6 +422,96 @@ Three lists:
   - Each race's simulations use their own seed, derived from the master seed and the round.
 - **Why.** These are full forecasts, not 1,000-race experiments. The first full record is 0.13 MB, where 17 stored experiments would be about 1.2 GB. They are enough for the Stage 8 reliability diagrams.
 
+### D-042 Stage 4 in three parts; telemetry frozen
+- **Date:** 2026-11-12 · **Status:** decided; you approved the download
+- **The parts:**
+  - **4a, race pace from timing data:** lap filters, race fits, the tyre-curve comparison, the lap-number trend, team and driver race pace, calibrated uncertainty, component metrics, and a backtest against v0.
+  - **4b, telemetry:** circuit segmentation, segment-type car profiles, the clipping index, and the Ferrari segment gain and loss for one event.
+  - **4c:** the energy and active-aero model, and the driver and Ferrari profile tables.
+  - Each part ends at a checkpoint.
+- **Telemetry download.** You approved it on 2026-11-12 under D-036, for Q and R sessions with one file measured first.
+  - **What was fetched:** OpenF1 `car_data` (speed, throttle, brake, rpm and gear), one request per driver per Q and R session of the 17 completed non-holdout races. That is 748 requests, made through the polite fetcher into the raw cache (`f1sim data telemetry`, `data/telemetry.py`).
+  - **Measured first:** one qualifying file, 3.5 MB served and 0.17 MB stored, inside the estimate.
+  - **Result:** 748 of 748 entries, no failures, 3.56 GB served and 174 MB stored, 28 minutes.
+  - **Index:** `raw/freeze/telemetry-*.json`.
+  - Holdout races were not downloaded.
+
+### D-043 Representative laps
+- **Date:** 2026-11-12 · **Status:** decided · `estimation/laps.py`, MATHS.md 1.3
+- **Filters, in order, each counted:**
+  1. no time;
+  2. in-laps and out-laps;
+  3. lap 1 of a race or sprint;
+  4. neutralised: overlapping a Safety Car or VSC period, plus 120 s after it ends, or within 600 s of a red flag;
+  5. yellow: overlapping a yellow period, by time;
+  6. Low Grip Conditions;
+  7. not on C1 to C5;
+  8. more than 5% above the driver's stint median;
+  9. stints with fewer than 5 laps left.
+- **Yellow flags** are applied by time because marshal sectors (1 to about 20) cannot be placed on the lap without location data. So the filter removes more laps than strictly needed.
+- **Effect on the 17 scored races:** 14,807 of 20,467 race laps are kept (72%). Removed:
+  - 2,112 neutralised;
+  - 1,486 in-laps and out-laps;
+  - 770 yellow;
+  - 623 low grip;
+  - 334 first laps;
+  - 150 in short stints;
+  - 106 slow;
+  - 77 with no time;
+  - 2 not dry.
+
+### D-044 Race fits and model v1
+- **Date:** 2026-11-12 · **Status:** decided · `estimation/racepace.py`, `history.py`, `v1.py`, `models/tyre_curves.py`
+- **Per-race fit.** Each completed race's representative laps are fitted with:
+  - driver effects, with team = the mean of its drivers;
+  - compound offsets;
+  - a degradation curve per compound;
+  - one lap-number trend.
+- **Robustness rules.** Each was found while building v1, and each is tested.
+  - A driver needs at least 8 representative laps.
+  - Compound offsets carry a ridge penalty worth 5 laps. In a sprint nobody stops, so a compound run by one team alone cannot be told apart from that team's pace. Without the penalty, least squares split them arbitrarily (Miami: +19 s compound, +21 s team). A first weight of 50 laps biased identified offsets, which the recovery test caught: planted −0.40 s came back as −0.17 s.
+  - A qualifying "best" lap more than 107% of the median counts as no time (Miami: 121.7 s in sprint qualifying).
+- **Degradation curves.** Linear, quadratic, cliff at 10, 15, 20 or 25 laps, and exponential at scale 10, 20 or 40.
+  - They are compared by leave-one-stint-out cross-validation within each race, pooled over the earlier races, and the simplest within one standard error of the best is chosen. For each predicted race, only earlier races are used.
+  - Exploration on all 17 races put `cliff_10` ahead pooled: RMSE 0.816 against 0.836 for linear. But its shape varied from race to race.
+  - The engine accepts any curve as a degradation table (`TyreConfig.deg_table_s`). The linear path is unchanged, so the demo hash is unchanged.
+- **Pooling by role, not C-number.** Pirelli nominates softer C-numbers for gentler circuits. Pooled by C-number, the estimates said softer compounds degrade less and that the medium was slower than the hard. The role (HARD, MEDIUM, SOFT within an event) is the nomination's own circuit grouping.
+- **Pace for race k.**
+  - Race k's qualifying gaps to the field median, as fractions, plus each team's and driver's qualifying-to-race correction from earlier races. A correction is the per-race centred mean of (race effect − qualifying gap), shrunk toward 0 by empirical Bayes.
+  - Its uncertainty is the spread of this same prediction's errors on the earlier races, each predicted from the races before it (nested walk-forward), with a weak prior.
+  - By Hungary (9 earlier races), that is 0.40 s for the team and 0.26 s for the driver, against v0's assumed 0.15 s and 0.10 s.
+- **Fuel, reference lap and noise.**
+  - The trend sets the fuel effect: time per kg = −trend / burn.
+  - The reference lap is the pooled ratio of median race pace to median qualifying lap.
+  - Lap noise is per driver, from earlier residuals, shrunk to the field.
+- **Strategy.** One common plan: the cheapest clean-air plan for the median car, up to two stops, using two specifications. Plans that differ between cars wait for the Stage 5 rival policies.
+- **Weak priors.** `config/model_v1.yaml` holds them. They were set after the exploration printed per-race 2026 trend and slope values, which is why they carry little weight.
+
+### D-045 When a model change is kept; the variants tried
+- **Date:** 2026-11-12 · **Status:** decided before the first v1 result
+- **Rule.** A change is kept if, on the paired race-level comparison, RPS falls (mean difference below 0) and position error does not rise by more than 0.05.
+- **Declared variants.** Exactly these were declared before any of them was run, to limit trying variants until one looks good:
+  - **v1b:** v1 without the qualifying-to-race corrections.
+  - **v1c:** the sprint-weekend update on top of whichever of v1 and v1b is kept. At a sprint weekend the correction becomes 0.5 x history + 0.5 x the sprint's own race pace minus its sprint-qualifying gap.
+  - **v1d** (v1b plus the sprint update) is in the code but was never needed, so it was not run.
+- **Every run is reported,** including superseded ones (LOG.md, session 3). The first v1 run had the two data defects above, and its comparison is superseded.
+- **Outcome** (final code, backtest `20261112T173419Z-backtest-ddd670c8`; per-race differences, other minus v1):
+  - **v1 kept over v0:** RPS +0.011 [0.007, 0.014]; position error +0.05 [0.01, 0.09].
+  - **v1b rejected:** RPS +0.000 [−0.001, 0.001]; position error +0.05.
+  - **v1c rejected:** RPS +0.008 [0.000, 0.018]; position error +0.24 [0.02, 0.54].
+  - **Model v1 as defined in D-044 is the current model.**
+
+### D-046 Component metrics
+- **Date:** 2026-11-12 · **Status:** decided · `validation/components.py`, MATHS.md 17
+- **Model-agnostic.** A model's point parameters give a RaceConfig. Each representative lap of the race is then predicted with the engine's own clean-air formula, from the lap's actual driver, compound, tyre age and lap number.
+- **Reported, in seconds:**
+  - lap MAE, RMSE and bias;
+  - lap MAE after removing the race's mean error;
+  - stint-mean error;
+  - team race-pace error, against the after-race fit, both centred;
+  - degradation slope error over ages 0 to 15, against the after-race linear fit.
+- **Read only after the race.** Race k's laps come through the scoring view, after the race. Strategy and traffic are left to the race-level metrics.
+
 ---
 
 ## Assumptions in force

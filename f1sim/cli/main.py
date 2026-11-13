@@ -214,10 +214,12 @@ def cmd_validate_backtest(args: argparse.Namespace) -> int:
     seed = args.seed if args.seed is not None else secrets.randbelow(2**32)
     workers = auto_workers(n) if args.workers == "auto" else _positive_int(args.workers, "--workers")
     events = [e.strip() for e in args.events.split(",")] if args.events else None
+    models = tuple(m.strip() for m in args.models.split(","))
     snapshot = latest_snapshot(data_dir, args.season)
-    print(f"snapshot {snapshot.snapshot_id} · seed {seed} · {n} simulations per race · {workers} worker(s)")
+    print(f"snapshot {snapshot.snapshot_id} · models {', '.join(models)} · seed {seed} · {n} simulations per race · "
+          f"{workers} worker(s)")
     result = run_backtest(snapshot, settings, n_simulations=n, master_seed=seed, workers=workers, events=events,
-                          bootstrap=args.bootstrap, confidence=settings.confidence_level,
+                          models=models, bootstrap=args.bootstrap, confidence=settings.confidence_level,
                           store_root=None if args.no_store else data_dir / "backtests", progress=print)
     print()
     print(render_summary(result))
@@ -306,6 +308,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seed", type=int, help="master seed (default: a random one, printed and stored)")
     p.add_argument("--workers", default="auto", help="worker processes, or auto; results never depend on it")
     p.add_argument("--events", metavar="ID,ID", help="only these events (default: every completed non-holdout race)")
+    p.add_argument("--models", default="v0,v1", help="models to backtest, the last is compared with the others "
+                                                      "(default v0,v1)")
     p.add_argument("--bootstrap", type=int, default=2000, help="bootstrap replicates over races")
     p.add_argument("--markdown", action="store_true", help="also print the MODEL_PERFORMANCE.md tables")
     p.add_argument("--no-store", action="store_true", help="do not save the backtest under <data>/backtests")

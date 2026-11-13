@@ -222,6 +222,38 @@ def cmd_check_regulations(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_data_telemetry(args: argparse.Namespace) -> int:
+    """Download OpenF1 car_data for the chosen sessions of completed non-holdout events (Stage 4b)."""
+    from f1sim.data.snapshot import holdout_rounds
+    from f1sim.data.telemetry import plan, run_telemetry
+
+    data_dir = _data_dir(args)
+    snap = latest_snapshot(data_dir, args.season)
+    now = datetime.now(timezone.utc)
+    ev = DataView(snap, now).table("events")
+    holdout = set(ev.loc[ev["holdout"].fillna(False).astype(bool) | ev["round"].isin(holdout_rounds(args.season)),
+                         "event_id"])
+    codes = tuple(c.strip() for c in args.sessions.split(","))
+    requests = plan(DataView(snap, now, exclude_events=holdout), codes)
+    rep = run_telemetry(data_dir, requests, offline=args.offline, dry_run=args.dry_run, limit=args.limit)
+    r = rep.report
+    print(f"telemetry ({rep.mode}): {rep.planned} planned · {r.downloaded} downloaded · {r.already_cached} already cached · "
+          f"{r.no_data} no data · {len(r.failures)} failed · {len(r.not_cached)} not cached · {r.seconds:.0f} s")
+    if rep.report.listing:
+        n = len(rep.report.listing)
+        print(f"size: {rep.served_bytes / 1e6:.1f} MB as served, {rep.stored_bytes / 1e6:.1f} MB stored "
+              f"({rep.served_bytes / n / 1e6:.2f} and {rep.stored_bytes / n / 1e6:.2f} MB per entry)")
+        if args.limit is not None and len(requests) > n:
+            print(f"projected for all {len(requests)}: {rep.served_bytes / n * len(requests) / 1e9:.2f} GB served, "
+                  f"{rep.stored_bytes / n * len(requests) / 1e9:.2f} GB stored")
+    for failure in r.failures[:10]:
+        print(f"  failed: {failure}")
+    print(f"index {rep.index_path}")
+    if (r.failures or r.not_cached) and not args.dry_run:
+        raise SourceError(f"{len(r.failures)} failed, {len(r.not_cached)} not cached; rerun to resume")
+    return 0
+
+
 def add_commands(sub, dsub) -> None:
     """Register `event` (on the top-level parser) and the Stage 2a `data` subcommands."""
     event = sub.add_parser("event", help="events from the calendar data (latest snapshot)")
@@ -257,6 +289,14 @@ def add_commands(sub, dsub) -> None:
     p.add_argument("--season", type=int, default=2026)
     p.add_argument("--data-dir")
     p.set_defaults(func=cmd_check_regulations)
+    p = dsub.add_parser("telemetry", help="download OpenF1 car telemetry for completed non-holdout events (Stage 4b)")
+    p.add_argument("--season", type=int, default=2026)
+    p.add_argument("--sessions", default="Q,R", help="session codes (default Q,R)")
+    p.add_argument("--limit", type=int, help="only the first N planned requests (to measure size first)")
+    p.add_argument("--offline", action="store_true", help="use only the cache; report anything missing")
+    p.add_argument("--dry-run", action="store_true", help="show the plan; download nothing")
+    p.add_argument("--data-dir")
+    p.set_defaults(func=cmd_data_telemetry)
     p = dsub.add_parser("imports", help="list accepted imports")
     p.add_argument("--data-dir")
     p.set_defaults(func=cmd_data_imports)

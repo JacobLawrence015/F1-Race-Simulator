@@ -4,7 +4,10 @@ Backtest results for each model version. Every modelling change from Stage 3 onw
 
 ## Status
 
-**Version 0, 2026-11-12.** Model v0 and three baselines have been backtested on the 17 completed non-holdout 2026 races. v0 is a deliberately minimal starting point (D-038), not a forecasting model anyone should rely on. Nothing in this project may yet be described as accurate.
+**Version 1, 2026-11-12.** Model v0 and three baselines were backtested on the 17 completed non-holdout 2026 races in Stage 3. Model v1 and two declared variants followed in Stage 4a.
+- v1 is better than v0 on probabilities, but still behind the plain qualifying-pace baseline on RPS.
+- v0 is a deliberately minimal starting point (D-038), not a forecasting model anyone should rely on.
+- Nothing in this project may yet be described as accurate.
 
 ## Rules for this file
 
@@ -76,6 +79,67 @@ The simulator's log loss is also worse for podium (0.251 against 0.213 for quali
   - v0 treats every race as dry.
 
 **What later stages have to beat:** the qualifying-pace and grid baselines on every probabilistic metric, without losing the order metrics. The obvious first steps are a calibrated pace uncertainty (Stage 4) and a retirement model (Stage 5). Each change is kept only if held-out error falls (brief section 10.1).
+
+## Model v1 (Stage 4a) and the variants tried
+
+**Backtest `20261112T173419Z-backtest-ddd670c8`**, run 2026-11-12:
+- **Models.** v0 (unchanged), v1 (D-044) and the declared variants v1b and v1c (D-045). The last model listed, v1, is the one the paired columns compare against.
+- **Code** is commit `95cb318` plus the uncommitted Stage 4a work. The snapshot, seed, simulations, bootstrap and races are the same as for v0.
+- **Command:**
+
+  ```powershell
+  uv run f1sim validate backtest -n 1000 --seed 20261112 --models v0,v1b,v1c,v1 --markdown
+  ```
+
+- **v0 reproduces.** Its columns are identical to the v0 section above.
+- **Keep rule** (D-045, fixed before the first v1 result): RPS must fall on the paired comparison, and position error must not rise by more than 0.05.
+
+| Predictor | position error | Spearman | Kendall | Brier win | Brier podium | Brier points | Brier not classified | log loss win | RPS |
+|---|---|---|---|---|---|---|---|---|---|
+| simulator v0 | 2.36 [2.00, 2.74] | 0.776 [0.726, 0.831] | 0.635 [0.581, 0.690] | 0.023 [0.012, 0.035] | 0.076 [0.056, 0.097] | 0.218 [0.171, 0.261] | 0.190 [0.157, 0.222] | 0.089 [0.045, 0.143] | 0.158 [0.132, 0.186] |
+| simulator v1b | 2.36 [2.00, 2.74] | 0.774 [0.723, 0.830] | 0.632 [0.577, 0.689] | 0.024 [0.017, 0.032] | 0.068 [0.055, 0.081] | 0.196 [0.156, 0.237] | 0.187 [0.154, 0.220] | 0.089 [0.062, 0.123] | 0.148 [0.124, 0.173] |
+| simulator v1c | 2.56 [2.11, 3.02] | 0.743 [0.675, 0.811] | 0.602 [0.535, 0.668] | 0.031 [0.020, 0.043] | 0.083 [0.061, 0.109] | 0.203 [0.160, 0.247] | 0.184 [0.151, 0.217] | 0.127 [0.072, 0.197] | 0.155 [0.129, 0.182] |
+| **simulator v1** | 2.32 [1.95, 2.70] | 0.778 [0.725, 0.834] | 0.643 [0.591, 0.697] | 0.024 [0.017, 0.032] | 0.065 [0.052, 0.079] | 0.198 [0.157, 0.238] | 0.187 [0.154, 0.220] | 0.086 [0.063, 0.113] | 0.148 [0.124, 0.173] |
+| grid order | 2.57 [2.15, 3.02] | 0.731 [0.662, 0.801] | 0.595 [0.524, 0.666] | 0.029 [0.025, 0.034] | 0.071 [0.059, 0.083] | 0.185 [0.158, 0.210] | 0.154 [0.133, 0.175] | 0.113 [0.083, 0.162] | 0.139 [0.127, 0.152] |
+| qualifying pace | 2.34 [1.99, 2.71] | 0.782 [0.732, 0.835] | 0.640 [0.587, 0.695] | 0.029 [0.025, 0.033] | 0.069 [0.058, 0.080] | 0.167 [0.143, 0.193] | 0.154 [0.133, 0.175] | 0.094 [0.084, 0.106] | 0.132 [0.119, 0.145] |
+| long-run pace | 4.96 [4.56, 5.40] | 0.196 [0.062, 0.313] | 0.149 [0.050, 0.237] | 0.044 [0.041, 0.048] | 0.119 [0.107, 0.134] | 0.275 [0.241, 0.319] | 0.154 [0.133, 0.175] | 0.220 [0.168, 0.282] | 0.192 [0.174, 0.214] |
+
+Paired differences, other minus simulator v1, by race. (P) means v1 is better and (O) the other is better, where the interval excludes zero.
+
+| Other minus simulator v1 | position error | Spearman | Kendall | Brier win | Brier podium | Brier points | Brier not classified | log loss win | RPS |
+|---|---|---|---|---|---|---|---|---|---|
+| simulator v0 | +0.05 [0.01, 0.09] (P) | -0.002 [-0.006, 0.003] | -0.008 [-0.016, -0.000] (P) | -0.002 [-0.007, 0.004] | +0.011 [0.003, 0.019] (P) | +0.020 [0.008, 0.032] (P) | +0.003 [0.000, 0.008] | +0.003 [-0.022, 0.033] | +0.011 [0.007, 0.014] (P) |
+| simulator v1b | +0.05 [0.01, 0.09] (P) | -0.004 [-0.010, 0.002] | -0.011 [-0.020, -0.003] (P) | -0.000 [-0.002, 0.001] | +0.003 [-0.000, 0.006] | -0.001 [-0.003, 0.001] | +0.000 [0.000, 0.000] | +0.003 [-0.002, 0.011] | +0.000 [-0.001, 0.001] |
+| simulator v1c | +0.24 [0.02, 0.54] (P) | -0.035 [-0.080, -0.003] (P) | -0.042 [-0.089, -0.004] (P) | +0.007 [0.000, 0.016] (P) | +0.018 [0.001, 0.042] (P) | +0.006 [-0.005, 0.023] | -0.003 [-0.009, 0.000] | +0.041 [-0.000, 0.102] | +0.008 [0.000, 0.018] (P) |
+| grid order | +0.25 [0.10, 0.45] (P) | -0.046 [-0.089, -0.013] (P) | -0.048 [-0.082, -0.019] (P) | +0.005 [-0.000, 0.009] | +0.006 [0.000, 0.010] (P) | -0.013 [-0.034, 0.010] | -0.033 [-0.046, -0.020] (O) | +0.027 [0.004, 0.057] (P) | -0.009 [-0.023, 0.005] |
+| qualifying pace | +0.03 [-0.04, 0.10] | +0.004 [-0.002, 0.012] | -0.003 [-0.012, 0.006] | +0.005 [0.000, 0.009] (P) | +0.003 [-0.002, 0.008] | -0.031 [-0.051, -0.011] (O) | -0.033 [-0.046, -0.020] (O) | +0.008 [-0.010, 0.024] | -0.016 [-0.028, -0.003] (O) |
+| long-run pace | +2.64 [2.16, 3.18] (P) | -0.582 [-0.714, -0.461] (P) | -0.494 [-0.591, -0.403] (P) | +0.020 [0.012, 0.028] (P) | +0.054 [0.035, 0.076] (P) | +0.078 [0.036, 0.125] (P) | -0.033 [-0.046, -0.020] (O) | +0.134 [0.073, 0.205] (P) | +0.045 [0.025, 0.065] (P) |
+
+Log loss for points: v0 1.190, v1b 0.814, v1c 0.879, v1 0.833, grid order 0.582, qualifying pace 0.520.
+
+**Component metrics** (D-046), in seconds, mean over races with 95% intervals. Lower is better; bias is predicted minus actual.
+
+| Component | simulator v0 | simulator v1b | simulator v1c | simulator v1 | v0 minus v1 | v1b minus v1 | v1c minus v1 |
+|---|---|---|---|---|---|---|---|
+| lap error | 2.826 [1.507, 4.924] | 2.750 [1.375, 4.954] | 2.883 [1.517, 5.073] | 2.752 [1.367, 4.962] | +0.073 [-0.417, 0.527] | -0.002 [-0.008, 0.005] | +0.131 [0.001, 0.327] |
+| lap error, debiased | 0.820 [0.662, 1.052] | 0.813 [0.667, 1.020] | 0.941 [0.755, 1.171] | 0.809 [0.662, 1.018] | +0.011 [-0.032, 0.054] | +0.004 [-0.003, 0.010] | +0.132 [0.010, 0.314] |
+| lap bias | -0.500 [-2.099, 2.034] | 0.380 [-1.377, 2.987] | 0.364 [-1.413, 2.977] | 0.385 [-1.373, 2.994] | -0.885 [-1.382, -0.381] | -0.006 | -0.021 |
+| stint pace error | 0.605 [0.449, 0.839] | 0.609 [0.455, 0.828] | 0.763 [0.569, 1.001] | 0.609 [0.453, 0.825] | -0.004 [-0.049, 0.039] | +0.000 [-0.010, 0.011] | +0.154 [0.014, 0.348] |
+| team pace error | 0.434 [0.314, 0.601] | 0.435 [0.329, 0.576] | 0.597 [0.427, 0.812] | 0.429 [0.327, 0.561] | +0.005 [-0.022, 0.047] | +0.006 [-0.006, 0.020] | +0.168 [0.009, 0.383] |
+| degradation slope error | 0.045 [0.030, 0.061] | 0.031 [0.021, 0.043] | 0.031 [0.021, 0.043] | 0.031 [0.021, 0.043] | +0.013 [-0.000, 0.026] | 0 | 0 |
+
+**Decisions under the rule:**
+- **v1 is kept over v0.** RPS is better by 0.011 [0.007, 0.014], and position error by 0.05 [0.01, 0.09].
+- **v1b is rejected.** Without the qualifying-to-race corrections there is no RPS gain, and position error is 0.05 worse.
+- **v1c is rejected.** The sprint-weekend update is worse on RPS by 0.008 [0.000, 0.018] and on position error by 0.24. It is clearly worse on every component. A sprint has no pit stops, which makes its pace estimate noisy, and at weight 0.5 that noise outweighs the information.
+
+**What this shows:**
+- **The gain over v0 is in the probabilities,** not the order: podium Brier, points Brier and RPS improve, while rank correlation is unchanged.
+- **It comes from the calibrated pace uncertainty.** v1's components are no better than v0's except degradation slope, where the interval just touches zero. The uncertainty is 0.40 s per team and 0.26 s per driver by mid-season, against v0's assumed 0.15 s and 0.10 s.
+- **Debiased lap error is about 0.81 s for both models.** The absolute level is off by up to several seconds at some circuits (bias −4.4 s at Catalunya for both). Race pace relative to qualifying varies by circuit far more than the pooled ratio allows. A candidate cause is energy management in races, which is the subject of Stage 4c.
+- **v1 is still behind the qualifying-pace baseline.** It is worse on RPS by 0.016 [0.003, 0.028], on points and on not classified. It has no retirements yet (Stage 5).
+
+**Superseded runs.** Four earlier runs used v1 code with defects found during the work (D-044, LOG.md session 3). They are reported there and not used for any decision.
 
 ## Not yet run
 
