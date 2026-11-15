@@ -19,6 +19,8 @@
 still at full throttle with no braking) / peak speed. A car that runs out of deployable energy before the braking point loses speed at full throttle
 (the 2026 "clipping"). This is evidence about behaviour, not a measurement of state of charge (MATHS.md
 5). The driver value is the median over laps, the team value the mean over its drivers.
+`time_loss_s` is the time lost after the peak against holding the peak speed, the sum over 5 m steps of
+(1/v - 1/v_peak) x 5 m: a lap-time cost of running out of energy on that straight.
 
 **What it cannot separate.** Car and driver: a team's profile is its two drivers'. Line, wind and
 traffic: race laps keep traffic laps that the filters do not remove. 4 Hz sampling: at 300 km/h one
@@ -141,7 +143,7 @@ def clipping(traces: dict[str, list[LapTrace]], seg: Segmentation, driver_team: 
         if grid.size < 4:
             continue
         for drv, trs in traces.items():
-            clips, peaks, ends = [], [], []
+            clips, peaks, ends, losses = [], [], [], []
             for tr in trs:
                 v = np.interp(grid, tr.d, tr.v)
                 thr = np.interp(grid, tr.d, tr.throttle)
@@ -153,20 +155,26 @@ def clipping(traces: dict[str, list[LapTrace]], seg: Segmentation, driver_team: 
                 ok = np.flatnonzero((thr >= 95) & (brk < 0.01))
                 if ok.size == 0:
                     continue
-                peak, end = float(v[: ok[-1] + 1].max()), float(v[ok[-1]])
+                last = ok[-1]
+                k = int(np.argmax(v[: last + 1]))
+                peak, end = float(v[k]), float(v[last])
                 clips.append(max(0.0, (peak - end) / peak))
                 peaks.append(peak)
                 ends.append(end)
+                # time lost after the peak, against holding the peak speed to the end of full throttle
+                seg_v = v[k:last + 1]
+                losses.append(float(np.sum(np.maximum(0.0, 1.0 / seg_v - 1.0 / peak)) * 5.0) if seg_v.size > 1 else 0.0)
             if clips:
                 rows.append({"straight": st.index, "start_m": st.start_m, "length_m": st.length_m, "driver_id": drv,
                              "team_id": driver_team.get(drv), "clip": float(np.median(clips)),
                              "v_peak_kph": float(np.median(peaks)) * 3.6, "v_end_kph": float(np.median(ends)) * 3.6,
-                             "laps": len(clips)})
+                             "time_loss_s": float(np.median(losses)), "laps": len(clips)})
     df = pd.DataFrame(rows)
     if not len(df):
         return df
     return df.groupby(["team_id", "straight", "start_m", "length_m"], as_index=False).agg(
-        clip=("clip", "mean"), v_peak_kph=("v_peak_kph", "mean"), v_end_kph=("v_end_kph", "mean"), laps=("laps", "sum"))
+        clip=("clip", "mean"), v_peak_kph=("v_peak_kph", "mean"), v_end_kph=("v_end_kph", "mean"),
+        time_loss_s=("time_loss_s", "mean"), laps=("laps", "sum"))
 
 
 def lap_sum_check(table: pd.DataFrame) -> float:

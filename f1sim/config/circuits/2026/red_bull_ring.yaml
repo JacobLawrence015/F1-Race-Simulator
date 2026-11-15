@@ -11,8 +11,8 @@ built_from:
   laps: 20
 lap_length_m: 4326.0
 sector_ends_m:
-- 1216.5901753650232
-- 2901.2510872666753
+- 1216.6
+- 2901.3
 - 4326.0
 settings:
   grid_m: 5.0

@@ -141,6 +141,10 @@ Log loss for points: v0 1.190, v1b 0.814, v1c 0.879, v1 0.833, grid order 0.582,
 
 **Superseded runs.** Four earlier runs used v1 code with defects found during the work (D-044, LOG.md session 3). They are reported there and not used for any decision.
 
+**Stage 4c engine check (2026-11-13).** The engine gained an energy model that is inert by default (D-048).
+- The same command, rerun on that engine (`--models v0,v1`), reproduced the v0, v1 and baseline rows above exactly.
+- The records stand; no model changed.
+
 ## Not yet run
 
 | Baseline | Status |

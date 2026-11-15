@@ -19,9 +19,15 @@ The chequered flag falls when the leader completes the scheduled laps. Each othe
 the next time it crosses the line, so a lapped car completes fewer laps. Laps after a car has taken the
 flag are discarded.
 
+Energy (Stage 4c, `config.energy`, D-048): each car's state of charge moves by its stint's energy mode
+(save stores, attack spends), and the mode's time effect is the `energy` component of the lap. A mode that
+would leave the window is run as neutral. A car starting a lap less than the detection gap behind the car
+ahead has Overtake on that lap. It adds `overtake_pass_bonus` to its pass probability, but only when the
+bonus is above 0, so the default is exactly the Stage 1 behaviour.
+
 Not modelled yet (later stages): sectors and segments beyond a fixed split of the lap, warm-up, track
-evolution, energy, Safety Car, VSC, red flags, incidents, failures, weather, pit-stop variation,
-strategy policies and team orders.
+evolution, Safety Car, VSC, red flags, incidents, failures, weather, pit-stop variation, strategy policies
+and team orders.
 """
 from __future__ import annotations
 
@@ -70,6 +76,10 @@ class _Run:
     components: dict         # name -> (n, L)
     passes: list             # (lap index, attacker, defender)
     flag_time: float
+    soc: np.ndarray          # (n, L) state of charge at the start of the lap (NaN without energy)
+    recharge: np.ndarray     # (n, L)
+    mode: np.ndarray         # (n, L) mode run
+    overtake: np.ndarray     # (n, L) bool
 
 
 def _pass_probability(p_max: float, k: float, threshold: float, advantage: float) -> float:
@@ -98,7 +108,8 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
         start=np.empty(shape), cross=np.empty(shape), free=np.empty(shape),
         compound=np.empty(shape, dtype=np.int64), age=np.empty(shape), fuel=np.empty(shape),
         pit_in=np.zeros(shape, dtype=bool), components={c: np.empty(shape) for c in ATTRIBUTION_COMPONENTS},
-        passes=[], flag_time=math.nan,
+        passes=[], flag_time=math.nan, soc=np.full(shape, np.nan), recharge=np.full(shape, np.nan),
+        mode=np.zeros(shape), overtake=np.zeros(shape, dtype=bool),
     )
     comp = out.components
     comp["reference"][:] = pace.reference_lap_s
@@ -106,6 +117,12 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
     comp["driver"][:] = pace.driver_offset_s[:, None]
     comp["noise"][:] = pace.lap_noise_sd_s[:, None] * rnd.lap_noise_z
     base = pace.reference_lap_s + pace.car_offset_s + pace.driver_offset_s
+
+    en = config.energy
+    soc = en.start_soc_mj.astype(np.float64) if en is not None else np.full(n, np.nan)
+    stint = np.zeros(n, dtype=np.int64)
+    planned_modes = [plan.energy_modes for plan in config.plans]
+    bonus = en.overtake_pass_bonus if en is not None else 0.0
 
     for lap in range(laps):
         lap_no = lap + 1
@@ -118,13 +135,35 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
         c_fuel = config.fuel.time_per_kg_s * fuel
         c_lane = np.where(pitting, config.pit.lane_loss_s, 0.0)
         c_stat = np.where(pitting, config.pit.stationary_s, 0.0)
-        clean = base + c_comp + c_deg + c_fuel + comp["noise"][:, lap]
+
+        # Energy: the stint's mode, run as neutral when it would leave the state-of-charge window.
+        mode = np.array([m[stint[i]] if m else 0 for i, m in enumerate(planned_modes)], dtype=np.int64)
+        if en is not None:
+            delta = en.mode_delta_mj[idx, mode + 1]
+            outside = (soc + delta < -1e-12) | (soc + delta > en.soc_window_mj + 1e-12)
+            mode = np.where(outside, 0, mode)
+            delta = en.mode_delta_mj[idx, mode + 1]
+            c_energy = en.mode_time_s[idx, mode + 1]
+            recharge = en.neutral_recharge_mj + np.maximum(delta, 0.0)
+        else:
+            mode = np.zeros(n, dtype=np.int64)
+            delta = np.zeros(n)
+            c_energy = np.zeros(n)
+            recharge = np.full(n, np.nan)
+        # Overtake: less than the detection gap behind the car ahead at the line (from lap 2 on).
+        overtake = np.zeros(n, dtype=bool)
+        if en is not None and lap >= 1:
+            ahead = order[:-1]
+            behind = order[1:]
+            overtake[behind] = (t_prev[behind] - t_prev[ahead]) < en.detection_gap_s
+
+        clean = base + c_comp + c_deg + c_fuel + c_energy + comp["noise"][:, lap]
         free = t_prev + clean + c_lane + c_stat
 
         # Traffic: one pass through the cars in the order they started the lap (plain floats for speed).
         free_l, clean_l, start_l = free.tolist(), clean.tolist(), t_prev.tolist()
         cross_l = list(free_l)
-        u_l, pit_l = rnd.overtake_u[:, lap].tolist(), pitting.tolist()
+        u_l, pit_l, ot_l = rnd.overtake_u[:, lap].tolist(), pitting.tolist(), overtake.tolist()
         chain: list[int] = []
         for i in order.tolist():
             if pit_l[i]:
@@ -138,7 +177,10 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
             if free_l[i] >= cross_l[j] + gap:
                 chain.append(i)
                 continue
-            if u_l[i] < _pass_probability(p_max, k, threshold, clean_l[j] - clean_l[i]):
+            p = _pass_probability(p_max, k, threshold, clean_l[j] - clean_l[i])
+            if bonus > 0.0 and ot_l[i]:
+                p = min(1.0, p + bonus)
+            if u_l[i] < p:
                 floor = cross_l[chain[-2]] + gap if len(chain) >= 2 else -math.inf
                 cross_l[i] = max(free_l[i], floor)
                 cross_l[j] = max(cross_l[j], cross_l[i] + gap)
@@ -159,15 +201,22 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
         comp["tyre_compound"][:, lap] = c_comp
         comp["tyre_degradation"][:, lap] = c_deg
         comp["fuel"][:, lap] = c_fuel
+        comp["energy"][:, lap] = c_energy
         comp["pit_lane"][:, lap] = c_lane
         comp["pit_stationary"][:, lap] = c_stat
         comp["traffic"][:, lap] = cross - free
+        out.soc[:, lap] = soc
+        out.recharge[:, lap] = recharge
+        out.mode[:, lap] = mode
+        out.overtake[:, lap] = overtake
 
         if pitting.any():
             new = np.array([stop_at[i].get(lap_no, compound[i]) for i in range(n)], dtype=np.int64)
             compound = np.where(pitting, new, compound)
         age = np.where(pitting, 0.0, age + 1.0)
         fuel = fuel - config.fuel.burn_kg_per_lap
+        soc = soc + delta
+        stint = stint + pitting
         t_prev = cross
         order = np.lexsort((idx, cross))
 
@@ -228,10 +277,13 @@ def _assemble(config: RaceConfig, run: _Run) -> RaceResult:
     for arr in (completed, pit_in, pit_out, in_traffic):
         arr.setflags(write=False)
 
+    overtake = run.overtake & completed
+    overtake.setflags(write=False)
     table = LapTable(
         completed=completed, lap_time_s=lap_time, sector_time_s=sectors, cumulative_time_s=cumulative,
         position=position, gap_to_leader_s=gap, compound=masked(run.compound), tyre_age_laps=masked(run.age),
         fuel_kg=masked(run.fuel), pit_in=pit_in, pit_out=pit_out, in_traffic=in_traffic,
+        soc_mj=masked(run.soc), recharge_mj=masked(run.recharge), energy_mode=masked(run.mode), overtake=overtake,
     )
     attribution = {name: masked(values) for name, values in run.components.items()}
 

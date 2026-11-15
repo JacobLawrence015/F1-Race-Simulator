@@ -43,7 +43,22 @@ Results:
   - team profiles and bootstrap intervals recover a planted corner gap;
   - telemetry follows the leakage and holdout rules.
 
-  On real data: Mexico City segments and its explanation builds; Hungary's stale race telemetry is rejected. A Stage 3 test that used Las Vegas as a "not completed" race started failing on 2026-11-13, when the Vegas schedule became public and it turned into a holdout refusal. It now uses an id that cannot exist.
+  On real data: Mexico City segments and its explanation builds; Hungary's stale race telemetry is rejected.
+- Stage 4c: 228 passed in 346 s.
+  - **`tests/test_energy.py` (7 tests).**
+    - Neutral energy changes nothing.
+    - Attack spends until empty, then runs neutral; save stores until full, at the Recharge limit.
+    - **The brief's "state of charge stays in its window and Recharge per lap never exceeds the limit, in every lap of 200 simulated races"**, with random modes and settings.
+    - The Overtake flag matches the gaps, and a pass bonus adds passes.
+    - Validation and integrity catch tampering.
+    - Schema 2 writes the new columns; a schema 1 table reads them as missing.
+  - **`tests/test_season_profiles.py` (4 tests).**
+    - The wear multiplier recovers a planted 0.7 and 1.3. The first version read 0.91, which the test caught.
+    - Start gains are measured against the slot average.
+    - The qualifying gap uses the last segment both reached and skips laps over 107%.
+    - A real-data driver table.
+  - **A test that every committed circuit file loads.** The Red Bull Ring file had failed on load because of a rounding mismatch.
+  - **The regression reference was regenerated** (D-048), with identical mean positions. A Stage 3 test that used Las Vegas as a "not completed" race started failing on 2026-11-13, when the Vegas schedule became public and it turned into a holdout refusal. It now uses an id that cannot exist.
 
 Real-data tests read the local raw cache, are skipped with a printed reason where it is absent, and use only non-holdout rounds. The performance budget is 30 s, because run time on the laptop varies by up to about 2.5 times (LOG.md). The download tests use a fake transport and never touch the network (section 1). Markers: `integration`, `regression`, `performance`, `needs_pyarrow`, `windows`. Since P-002 (option C), tests run where the software lives, so section 2's split between the two places no longer applies.
 
@@ -90,7 +105,7 @@ uv run pytest -q
 | Invalid datasets are rejected or flagged | A file per defect (wrong type, out of range, duplicate key, bad time zone, missing required column); each yields a `ValidationError` naming row and column | 2 |
 | Missing data is never treated as zero | A missing lap time stays missing through import, storage and estimation; an estimator given a missing input raises instead of returning a number | 1, 2, 4 |
 | Tyre age updates and resets | Age rises by one each lap; resets at a stop and at a red-flag tyre change; never resets otherwise | 1 |
-| Fuel and energy constraints | Fuel never rises; state of charge stays in its window; Recharge per lap never exceeds the limit, in every lap of 200 simulated races | 4, 5 |
+| Fuel and energy constraints | Fuel never rises; state of charge stays in its window; Recharge per lap never exceeds the limit, in every lap of 200 simulated races. **Done in Stage 4c** (`tests/test_energy.py`) | 4, 5 |
 | A pit stop changes race time by the expected amount | Same seed with and without one stop in clean air: the difference equals lane loss + stationary time + tyre effects, to a tight tolerance | 1 |
 | Safety cars compress the field | Same seed with and without a forced Safety Car: the spread of gaps at the restart is smaller | 5 |
 | Classifications are internally consistent | The ten integrity checks in `CONTRACTS.md` 5.3 pass for every simulated race in the suite | 1 |

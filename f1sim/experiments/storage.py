@@ -21,10 +21,16 @@ import pandas as pd
 from f1sim.errors import ConfigError
 from f1sim.paths import default_data_dir  # noqa: F401  (re-exported for callers of this module)
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 MANIFEST = "manifest.json"
 INPUTS = "inputs.json"
 _NULLABLE_INT = {("classification", "position"), ("events", "car_index"), ("events", "other_car_index")}
+
+# Schema 2 (Stage 4c, approved by you 2026-11-13; D-048): the laps table gains soc_mj, energy_mode and
+# overtake, and the attribution table gains energy. A schema 1 experiment is still readable: those columns
+# are added as missing, never as 0.
+_ADDED_IN_2 = {"laps": {"soc_mj": "Float64", "energy_mode": "Int16", "overtake": "boolean"},
+               "attribution": {"energy": "Float64"}}
 
 
 def experiments_root(data_dir: Path) -> Path:
@@ -39,7 +45,9 @@ def make_experiment_id(created: datetime, name: str, config_hash: str) -> str:
 def columns_to_frame(table: str, cols: dict[str, np.ndarray]) -> pd.DataFrame:
     frame = pd.DataFrame(cols)
     for col in frame.columns:
-        if (table, col) in _NULLABLE_INT:
+        if (table, col) in (("laps", "soc_mj"),):
+            frame[col] = frame[col].astype("Float64")                     # NaN -> <NA>: missing, not a number
+        elif (table, col) in _NULLABLE_INT:
             values = frame[col]
             if values.dtype == object:
                 frame[col] = pd.array(list(values), dtype="Int16")
@@ -95,7 +103,11 @@ def read_table(path: Path, name: str) -> pd.DataFrame:
     file = _exp_dir(path) / f"{name}.parquet"
     if not file.exists():
         raise ConfigError(f"experiment has no table {name!r} ({file})")
-    return pd.read_parquet(file, engine="pyarrow")
+    frame = pd.read_parquet(file, engine="pyarrow")
+    for col, dtype in _ADDED_IN_2.get(name, {}).items():
+        if col not in frame.columns:                       # a schema 1 experiment: the column is missing, not 0
+            frame[col] = pd.Series(pd.NA, index=frame.index, dtype=dtype)
+    return frame
 
 
 def list_experiments(data_dir: Path) -> list[dict[str, Any]]:

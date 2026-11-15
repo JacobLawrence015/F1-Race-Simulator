@@ -430,7 +430,9 @@ def build_inputs_v1(view: DataView, pre: PreRace, settings: Settings, history: l
                         min_stint=cfg.min_stint_laps, max_stops=cfg.max_stops)
 
     # parameters
-    defaults: list[Param] = list(regs.params.values())
+    from f1sim.config.energy import energy_params
+
+    defaults: list[Param] = list(regs.params.values()) + energy_params()
     estimated: list[Param] = []
     qsrc = f"snapshot:{snap}#qualifying/{pre.event_id}:Q + {src}"
     for g in teams:

@@ -125,7 +125,9 @@ def build_inputs(view: DataView, pre: PreRace, settings: Settings, *, config: V0
     team_gap = {t: float(np.mean([gap[i] for i in range(pre.n) if pre.team_ids[i] == t])) for t in teams}
     q_source = f"snapshot:{snap}#qualifying/{pre.event_id}:Q"
 
-    defaults: list[Param] = list(regs.params.values())
+    from f1sim.config.energy import energy_params
+
+    defaults: list[Param] = list(regs.params.values()) + energy_params()
     estimated: list[Param] = []
     car_sd, drv_sd = cfg.value("car_offset_sd_s"), cfg.value("driver_offset_sd_s")
     for t in teams:

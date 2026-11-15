@@ -629,3 +629,64 @@ The Stage 1 engine has no estimation layer yet, so the first backtest needs a mi
 - the energy and active-aero model: state of charge, energy modes and Overtake, as a configurable, openly assumed model calibrated against the clipping index where possible;
 - the driver and Ferrari profile tables;
 - a backtest of any model change against v1, under D-045.
+
+**Checkpoint outcome:** you said "continue", then answered three questions:
+- **Storage:** experiment schema 2, yes.
+- **Defaults:** energy effects inert until calibrated.
+- **Commit 4b:** commit now, as `ebfbeab` ("Stage 4b: telemetry traces, circuit segments, profiles, clipping index"). The tree was clean; nothing was pushed.
+
+### Stage 4c: energy model, driver traits, Ferrari profile (at checkpoint; completes Stage 4)
+
+**Built** (D-048, D-049):
+- **The energy model in the engine:**
+  - state of charge per car per lap inside the 4 MJ window;
+  - save, neutral and attack modes per stint, with assumed magnitudes;
+  - Recharge never above the limit;
+  - Overtake within the 1 s detection gap, with its 0.5 MJ allowance and a pass bonus.
+
+  It is inert by default, as you chose: all cars neutral, pass bonus 0.
+- **Integrity check 8** extended to state of charge and Recharge.
+- **Experiment schema 2,** with `soc_mj`, `energy_mode` and `overtake` in laps and `energy` in attribution. Schema 1 still reads, with those columns missing. `MODEL_VERSION` is `stage4c-energy`.
+- **Clipping time loss** (seconds per lap) alongside the clipping index.
+- **Driver traits** and the **team profile:** `f1sim profiles drivers` and `f1sim profiles team <team>`. The reports are `docs/reports/2026-driver-profiles.md` and `docs/reports/2026-ferrari-profile.md`.
+
+**Proof that the energy model changes nothing by default:**
+- the demo's per-car mean positions over the regression run are identical; only the hash changed, so the reference was regenerated with the reason logged;
+- `uv run f1sim validate backtest -n 1000 --seed 20261112 --models v0,v1` on the new engine reproduces the v0, v1 and baseline rows of MODEL_PERFORMANCE.md exactly;
+- `test_neutral_energy_changes_nothing` compares lap times and events directly.
+
+**Found and fixed:**
+1. **Wear multiplier.** The driver's own effect absorbed part of their wear slope: a planted 0.7 read 0.91 in the recovery test. It is now measured within each stint.
+2. **Rounding.** The Red Bull Ring circuit file failed validation on load: timed-sector ends were stored at full precision, segment boundaries at 0.1 m. Both are now at 0.1 m, and a test loads every circuit file.
+3. **The Hungary race entered the Ferrari race profile** with 97 of 1,229 laps usable. A session now needs half its offered laps usable.
+4. **Identical clipping costs.** The near-identical qualifying and race clipping costs were checked against a new per-event table in the report and found genuine.
+
+**Ferrari profile, 2026,** over 17 events (16 race sessions), against the field median of teams, with intervals over events:
+- **Lap:** faster by 1.23% in qualifying [1.09, 1.36] and 1.39% in the race [1.10, 1.69].
+- **Where:** the gain is in traction (−3.0% in qualifying), corners (−2.4%) and braking (−1.7%). On straights it is −0.3% in qualifying [−0.49, −0.16] and −0.7% in the race.
+- **Top speed:** 1.2 km/h below the field in qualifying [−2.8, −0.0]; the race interval includes 0.
+- **Clipping:** slightly more than the field, +1.03 points in qualifying [+0.35, +1.70] and +0.69 in the race. Its time cost is about +0.01 s per lap, with an interval including 0.
+- **Tyres:** wear multiplier 1.05 (raw 1.10) over 1,521 laps, so slightly faster wear than the field.
+- **Qualifying-to-race conversion:** +0.03% [−0.15, +0.20], no clear difference.
+- **Pit stops:** median stationary time 2.60 s (49 stops) against the field's 2.90 s.
+- **Reliability:** 3 retirements in 34 starts, against 72 in 366 for the field.
+- **Drivers:** Leclerc out-qualifies Hamilton by 0.14 s on a 90 s lap. Race pace within the team is equal (±0.02 s). Hamilton's tyre multiplier is 1.08, Leclerc's 1.01. Leclerc gains +1.37 places on lap 1 against the grid-slot average, Hamilton +0.82.
+
+**Test evidence:** `uv run --locked pytest -q` gives **228 passed in 346 s**, none skipped or failed: 7 energy tests, 4 profile tests and the circuit-file test are new. The suite now takes nearly 6 minutes, most of it real-data telemetry and backtest tests. A quick subset (`-m "not integration"`) is worth adding in Stage 5.
+
+**Limitations:**
+- Every energy magnitude is assumed, and inert until Stage 5 and 6.
+- Segment-type profiles are not yet used by the race model.
+- Car and driver are not separable.
+- Retirement causes are not in the data.
+- No wet-weather trait.
+
+**Next step:** on your "continue", Stage 5, race dynamics and uncertainty:
+- traffic and overtaking, calibrated on 2026 passes, including Overtake at the detection gap (U-09);
+- pit stops and double-stacking;
+- strategy policies for every car;
+- Safety Car, VSC and red flags;
+- incidents and reliability (retirements, which v0 and v1 lack);
+- weather and scenario profiles.
+
+Each change will be backtested against v1 under D-045.

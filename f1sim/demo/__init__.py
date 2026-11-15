@@ -81,8 +81,10 @@ def load_demo(settings: Settings, default_params: Iterable[Param] = (), *,
         primary_driver_ids=tuple(primary_driver_ids or settings.primary_driver_ids),
         synthetic=True, dataset_id=f"synthetic-demo-v{meta['version']}@{content_hash[:8]}",
     )
+    from f1sim.config.energy import energy_params
+
     layers = LayeredParameters(
-        defaults=tuple(default_params) + tuple(regs.params.values()),
+        defaults=tuple(default_params) + tuple(regs.params.values()) + tuple(energy_params()),
         estimated=tuple(demo_params),
     )
     return DemoInputs(template=template, layers=layers, regulations=regs, content_hash=content_hash)

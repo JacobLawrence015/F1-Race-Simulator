@@ -111,8 +111,60 @@ def cmd_segments_explain(args: argparse.Namespace) -> int:
     return 0
 
 
+def _season_view(args: argparse.Namespace):
+    from f1sim.validation.backtest import holdout_event_ids
+
+    data_dir = Path(args.data_dir) if args.data_dir else default_data_dir()
+    snap = latest_snapshot(data_dir, args.season)
+    now = datetime.now(timezone.utc)
+    hold = holdout_event_ids(snap, now)
+    return DataView(snap, now, exclude_events=hold), hold
+
+
+def _write(text: str, out: str | None) -> None:
+    if out:
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        Path(out).write_text(text, encoding="utf-8", newline="\n")
+        print(f"wrote {out}")
+    else:
+        print(text)
+
+
+def cmd_profiles_drivers(args: argparse.Namespace) -> int:
+    from f1sim.estimation.season_profiles import driver_table, load_season, render_drivers
+
+    view, hold = _season_view(args)
+    season = load_season(view, hold)
+    _write(render_drivers(driver_table(season), season), args.out)
+    return 0
+
+
+def cmd_profiles_team(args: argparse.Namespace) -> int:
+    from f1sim.estimation.season_profiles import driver_table, load_season, render_team, team_event_rows
+
+    view, hold = _season_view(args)
+    season = load_season(view, hold)
+    events = team_event_rows(season, args.team, progress=print)
+    _write(render_team(args.team, season, events, driver_table(season)), args.out)
+    return 0
+
+
 def add_commands(sub) -> None:
-    seg = sub.add_parser("segments", help="circuit segmentation and segment-level team profiles (Stage 4b)")
+    prof = sub.add_parser("profiles", help="driver traits and a team's performance profile over the season (Stage 4c)")
+    psub = prof.add_subparsers(dest="profiles_command", required=True)
+    p = psub.add_parser("drivers", help="every driver's traits from the completed non-holdout races")
+    p.add_argument("--season", type=int, default=2026)
+    p.add_argument("--out")
+    p.add_argument("--data-dir")
+    p.set_defaults(func=cmd_profiles_drivers)
+    p = psub.add_parser("team", help="a team's effective performance profile (segment types, speeds, energy, tyres)")
+    p.add_argument("team")
+    p.add_argument("--season", type=int, default=2026)
+    p.add_argument("--out")
+    p.add_argument("--data-dir")
+    p.set_defaults(func=cmd_profiles_team)
+
+    seg = sub.add_parser("segments", help="circuit segmentation and segment-level team explanations (Stage 4b)")
     ssub = seg.add_subparsers(dest="segments_command", required=True)
     p = ssub.add_parser("build", help="segment a circuit from the event's qualifying telemetry and save the file")
     p.add_argument("event_id")

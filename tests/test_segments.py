@@ -169,6 +169,14 @@ def test_sector_ends_from_timed_sectors():
     assert sg.sector_ends_from_timing(traces[:2], times, L) is None          # too few laps
 
 
+def test_every_committed_circuit_file_loads_and_validates():
+    files = sorted((ROOT / "f1sim" / "config" / "circuits" / "2026").glob("*.yaml"))
+    assert files, "no circuit files"
+    for f in files:
+        seg = sg.load(2026, f.stem)                        # validate() runs on load
+        assert seg.circuit_id == f.stem and len(seg.segments) >= 10
+
+
 def test_short_pieces_are_split_not_swallowed():
     runs = [["corner#1", 0, 100], ["traction", 100, 120], ["corner#2", 120, 160], ["braking", 160, 175],
             ["corner#3", 175, 300]]

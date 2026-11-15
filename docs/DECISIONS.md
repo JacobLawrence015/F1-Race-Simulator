@@ -554,6 +554,61 @@ Three lists:
   - overtaking and Straight Mode zones;
   - intervals for single segments and speeds.
 
+### D-048 Energy model in the engine; experiment schema 2
+- **Date:** 2026-11-13 · **Status:** decided; you chose schema 2 and inert defaults · `models/race.py` (`EnergyConfig`, `CarPlan.energy_modes`), `engine/race.py`, `engine/integrity.py` (check 8), `config/energy_model.yaml`, `config/energy.py`; MATHS.md 5
+- **State of charge.**
+  - It is tracked per car per lap inside the window (EN-05, 4 MJ), starting at 2 MJ (assumed).
+  - Each stint has an energy mode. Save stores 0.5 MJ per lap and costs 0.15 s; attack spends 0.5 MJ and gains 0.15 s; neutral does nothing. Both magnitudes are assumed, at 0.3 s per MJ.
+  - A mode that would leave the window is run as neutral for that lap.
+  - Recharge per lap is the limit (EN-06 base, 8.5 MJ) minus the save amount, plus what a save stores, so it never exceeds the limit. EN-07's lower designated limit applies to unnamed events and is not used (R-07).
+- **Overtake.** A car starting a lap, from lap 2 on, less than the detection gap (1 s, A-04) behind the car ahead on the road has it for that lap. It raises the Recharge allowance by 0.5 MJ (EN-09) and adds `overtake.pass_bonus` to the pass probability.
+- **Inert by default, your decision.** Every car runs neutral unless a strategy gives it a mode (Stage 6), and `pass_bonus` is 0 until calibrated on 2026 passes at the detection gap (Stage 5).
+  - With these defaults race outcomes are exactly those of the engine without energy. The neutral term is an exact 0.0, and the bonus is applied only when above 0.
+  - Proof:
+    - the demo's per-car mean positions over the 20-race regression run are identical;
+    - the v0 and v1 backtest rows (seed 20261112, 17 races) are identical to MODEL_PERFORMANCE.md;
+    - a test compares lap times and events with and without energy.
+- **Integrity check 8** now checks:
+  - fuel never rises;
+  - state of charge stays in its window and moves by exactly the mode run;
+  - Recharge never exceeds the limit plus the Overtake allowance.
+
+  It is tested on every lap of 200 races with random modes and settings (TESTING.md 4).
+- **Experiment schema 2, your approval.**
+  - The laps table gains `soc_mj`, `energy_mode` and `overtake`; the attribution table gains `energy`.
+  - A schema 1 experiment still reads, with those columns as missing, never 0.
+- **Regression reference regenerated** for this reason (D-032's rule): the result hash covers the new arrays, the parameter set gained the energy settings, and `MODEL_VERSION` is now `stage4c-energy`. The mean positions are unchanged.
+- **Not modelled:**
+  - energy per segment;
+  - Boost Mode;
+  - per-event Recharge limits;
+  - the Straight Mode and Corner Mode zones. Active aero in normal grip is inside the measured pace (MATHS.md 5).
+
+### D-049 Driver traits and the team profile
+- **Date:** 2026-11-13 · **Status:** decided · `estimation/season_profiles.py`; MATHS.md 6 and 7
+- **Driver traits,** from the 17 completed non-holdout races, each with its sample size:
+  - race pace within the team (shrunk by empirical Bayes);
+  - qualifying gap to the teammate, in the last segment both reached;
+  - consistency (median robust residual spread);
+  - tyre wear multiplier against the field;
+  - start gains against the average from the same grid slot;
+  - retirements and non-starts.
+- **The wear multiplier is measured within each stint** (centred tyre age and residual). The first version let the driver's own effect absorb part of the slope, so a planted 0.7 read 0.91; the recovery test caught it.
+- **Not estimated:**
+  - wet pace (too few wet races);
+  - overtaking and defending (Stage 5);
+  - pressure (MATHS.md 6);
+  - retirement causes (Jolpica gives only "Retired").
+- **Team profile:**
+  - segment-type gaps to the field per event and pooled, in qualifying and race, with bootstrap intervals over events;
+  - top speed and clipping on each event's longest straight;
+  - wear multiplier;
+  - qualifying-to-race conversion;
+  - stationary pit times;
+  - retirements.
+- **Commands:** `f1sim profiles drivers` and `f1sim profiles team <team>`. Reports are in `docs/reports/`.
+- **Clipping time loss.** The time lost after the peak against holding the peak speed, (1/v − 1/v_peak) summed over 5 m steps, is added to the clipping index as a lap-time cost of energy-limited running (`profiles.clipping`, `time_loss_s`).
+
 ---
 
 ## Assumptions in force

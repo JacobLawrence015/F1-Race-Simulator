@@ -35,6 +35,7 @@ ATTRIBUTION_COMPONENTS = (
     "tyre_compound",     # compound offset
     "tyre_degradation",  # linear degradation x tyre age
     "fuel",              # time per kg x fuel mass at the start of the lap
+    "energy",            # energy mode: attack gains time, save costs time, neutral 0 (Stage 4c)
     "noise",             # lap-to-lap variation
     "traffic",           # time lost behind another car, or after being passed
     "pit_lane",          # pit-lane loss, on the lap the car enters the pits
@@ -200,6 +201,64 @@ class TrafficConfig:
         object.__setattr__(self, "overtake_threshold_s", _finite(self.overtake_threshold_s, "traffic.overtake_threshold_s"))
 
 
+SAVE, NEUTRAL, ATTACK = -1, 0, 1     # energy modes; index into the mode arrays is mode + 1
+
+
+@dataclass(frozen=True, eq=False)
+class EnergyConfig:
+    """Battery state of charge (SoC) and energy modes (MATHS.md 5; DECISIONS.md D-048).
+
+    Each lap a car's SoC changes by its mode's `mode_delta_mj` (save > 0, neutral 0, attack < 0), and its lap
+    time by `mode_time_s` (save > 0, neutral 0, attack < 0). Neutral is the pace already measured, so it adds
+    nothing. A mode that would take SoC outside [0, window] is run as neutral for that lap.
+
+    Recharge per lap is `neutral_recharge_mj` plus what a save mode stores. It may not exceed
+    `recharge_limit_mj`, plus `overtake_extra_mj` on a lap with Overtake.
+
+    Overtake: a car starting a lap (lap 2 on) less than `detection_gap_s` behind the car ahead on the road
+    has it for that lap. It raises the Recharge allowance and adds `overtake_pass_bonus` to that car's pass
+    probability. Both default to having no effect on race outcomes (bonus 0) until calibrated (Stage 5).
+    """
+
+    soc_window_mj: float
+    start_soc_mj: np.ndarray          # (n,)
+    recharge_limit_mj: float
+    overtake_extra_mj: float
+    neutral_recharge_mj: float
+    mode_delta_mj: np.ndarray         # (n, 3): save, neutral, attack
+    mode_time_s: np.ndarray           # (n, 3): save, neutral, attack
+    detection_gap_s: float
+    overtake_pass_bonus: float = 0.0
+
+    def __post_init__(self) -> None:
+        w = _finite(self.soc_window_mj, "energy.soc_window_mj", minimum=1e-9)
+        object.__setattr__(self, "soc_window_mj", w)
+        start = _array(self.start_soc_mj, np.float64, None, "energy.start_soc_mj")
+        if np.any(start < 0) or np.any(start > w):
+            raise ConfigError("energy.start_soc_mj must lie inside the state-of-charge window")
+        object.__setattr__(self, "start_soc_mj", start)
+        lim = _finite(self.recharge_limit_mj, "energy.recharge_limit_mj", minimum=0.0)
+        object.__setattr__(self, "recharge_limit_mj", lim)
+        object.__setattr__(self, "overtake_extra_mj", _finite(self.overtake_extra_mj, "energy.overtake_extra_mj", minimum=0.0))
+        base = _finite(self.neutral_recharge_mj, "energy.neutral_recharge_mj", minimum=0.0)
+        object.__setattr__(self, "neutral_recharge_mj", base)
+        delta = _array(self.mode_delta_mj, np.float64, None, "energy.mode_delta_mj")
+        tcost = _array(self.mode_time_s, np.float64, None, "energy.mode_time_s")
+        if delta.ndim != 2 or delta.shape[1] != 3 or tcost.shape != delta.shape:
+            raise ConfigError("energy.mode_delta_mj and mode_time_s must have shape (cars, 3): save, neutral, attack")
+        if np.any(delta[:, 0] < 0) or np.any(delta[:, 1] != 0) or np.any(delta[:, 2] > 0):
+            raise ConfigError("energy.mode_delta_mj: save must store (>= 0), neutral 0, attack spend (<= 0)")
+        if np.any(tcost[:, 0] < 0) or np.any(tcost[:, 1] != 0) or np.any(tcost[:, 2] > 0):
+            raise ConfigError("energy.mode_time_s: save must cost time (>= 0), neutral 0, attack gain (<= 0)")
+        if np.any(base + delta[:, 0] > lim + 1e-12):
+            raise ConfigError("energy: neutral recharge plus a save would exceed the Recharge limit")
+        object.__setattr__(self, "mode_delta_mj", delta)
+        object.__setattr__(self, "mode_time_s", tcost)
+        object.__setattr__(self, "detection_gap_s", _finite(self.detection_gap_s, "energy.detection_gap_s", minimum=0.0))
+        object.__setattr__(self, "overtake_pass_bonus",
+                           _finite(self.overtake_pass_bonus, "energy.overtake_pass_bonus", minimum=0.0, maximum=1.0))
+
+
 @dataclass(frozen=True, eq=False)
 class RulesConfig:
     points: tuple[float, ...]      # points for positions 1, 2, ... (full-distance table)
@@ -224,6 +283,7 @@ class CarPlan:
     start_compound: int
     start_tyre_age_laps: int
     stops: tuple[tuple[int, int], ...] = ()
+    energy_modes: tuple[int, ...] = ()   # one per stint (SAVE, NEUTRAL, ATTACK); empty = neutral throughout
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "start_compound", _whole(self.start_compound, "plan.start_compound"))
@@ -233,6 +293,10 @@ class CarPlan:
         if laps != sorted(set(laps)):
             raise ConfigError("plan stop laps must be strictly increasing")
         object.__setattr__(self, "stops", stops)
+        modes = tuple(int(m) for m in self.energy_modes)
+        if modes and (len(modes) != len(stops) + 1 or any(m not in (SAVE, NEUTRAL, ATTACK) for m in modes)):
+            raise ConfigError(f"plan energy_modes must give one of -1, 0, 1 for each of the {len(stops) + 1} stints")
+        object.__setattr__(self, "energy_modes", modes)
 
 
 @dataclass(frozen=True, eq=False)
@@ -252,6 +316,7 @@ class RaceConfig:
     traffic: TrafficConfig
     rules: RulesConfig
     plans: tuple[CarPlan, ...]
+    energy: EnergyConfig | None = None   # None: energy not modelled (state of charge recorded as missing)
 
     def __post_init__(self) -> None:
         if not isinstance(self.event_id, str) or not self.event_id:
@@ -273,6 +338,8 @@ class RaceConfig:
             "fuel.time_per_kg_s": (self.fuel.time_per_kg_s, (n,)),
             "pit.stationary_s": (self.pit.stationary_s, (n,)),
         }
+        if self.energy is not None and (self.energy.start_soc_mj.shape != (n,) or self.energy.mode_delta_mj.shape != (n, 3)):
+            raise ConfigError(f"energy arrays must cover the {n} cars")
         if self.tyres.deg_table_s is not None and self.tyres.deg_table_s.shape[:2] != (n, k):
             raise ConfigError(f"tyres.deg_table_s: expected shape ({n}, {k}, ages), got {self.tyres.deg_table_s.shape}")
         for name, (arr, shape) in shapes.items():
@@ -322,6 +389,10 @@ class LapTable:
     pit_in: np.ndarray            # bool: the car entered the pits at the end of this lap
     pit_out: np.ndarray           # bool: the lap started from the pit lane
     in_traffic: np.ndarray        # bool: the car lost time to another car on this lap
+    soc_mj: np.ndarray            # state of charge at the start of the lap (NaN when energy is not modelled)
+    recharge_mj: np.ndarray       # Recharge during the lap (NaN when energy is not modelled)
+    energy_mode: np.ndarray       # mode actually run (-1 save, 0 neutral, 1 attack; NaN when not driven)
+    overtake: np.ndarray          # bool: the car had Overtake on this lap
 
 
 @dataclass(frozen=True)
@@ -383,9 +454,9 @@ def result_hash(result: RaceResult) -> str:
         h.update(np.ascontiguousarray(arr, dtype="<i8").tobytes())
     lt = result.laps
     for arr in (lt.lap_time_s, lt.sector_time_s, lt.cumulative_time_s, lt.position, lt.gap_to_leader_s,
-                lt.compound, lt.tyre_age_laps, lt.fuel_kg):
+                lt.compound, lt.tyre_age_laps, lt.fuel_kg, lt.soc_mj, lt.recharge_mj, lt.energy_mode):
         h.update(_canonical_float_bytes(arr))
-    for arr in (lt.completed, lt.pit_in, lt.pit_out, lt.in_traffic):
+    for arr in (lt.completed, lt.pit_in, lt.pit_out, lt.in_traffic, lt.overtake):
         h.update(np.ascontiguousarray(arr, dtype="<i8").tobytes())
     for name in sorted(result.attribution):
         h.update(name.encode("utf-8"))

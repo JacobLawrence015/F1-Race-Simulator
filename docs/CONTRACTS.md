@@ -506,6 +506,13 @@ It round-trips through JSON.
 | `models.tyre_curves` | **Implemented (Stage 4a).** `FORMS`, `curve_value(age, form, coefs)`, `n_coefficients(form)`; numpy only, shared by estimation and assembly |
 | Engine degradation table | **Implemented (Stage 4a).** `TyreConfig.deg_table_s` (cars x compounds x ages), optional. When it is given, degradation is a table lookup (ages past the end use the last column); otherwise linear as before. `experiments.assemble` builds it from `tyre.<ROLE>.deg_form` and `tyre.<ROLE>.deg_coefs` x `tyre.deg_multiplier.<team>` |
 | `validation.components` | **Implemented (Stage 4a).** `component_metrics(config, template, race_facts) -> dict` (D-046) |
+| Engine energy | **Implemented (Stage 4c).**
+- `RaceConfig.energy: EnergyConfig | None`, with soc window, start SoC, Recharge limit, Overtake extra allowance, neutral recharge, `mode_delta_mj` and `mode_time_s` (cars × save/neutral/attack), detection gap and pass bonus.
+- `CarPlan.energy_modes`: one mode per stint (`SAVE`, `NEUTRAL`, `ATTACK` = −1, 0, 1); empty means neutral throughout.
+- `LapTable` gains `soc_mj`, `recharge_mj`, `energy_mode` and `overtake`, and `ATTRIBUTION_COMPONENTS` gains `energy`.
+- Parameters: `energy.*` and `overtake.detection_gap_s` and `overtake.pass_bonus` (`config/energy_model.yaml`), with `reg.es_soc_window`, `reg.recharge_limit_base` and `reg.recharge_extra_overtake`.
+- Experiment schema 2: `laps.soc_mj`, `laps.energy_mode`, `laps.overtake` and `attribution.energy`; schema 1 reads with them missing (D-048) |
+| `estimation.season_profiles` | **Implemented (Stage 4c).** `load_season(view, holdout) -> Season`; `driver_table(season)`; `deg_multipliers(season, by=driver_id|team_id)`; `start_gains`; `quali_gap_to_teammate`; `consistency`; `team_event_rows(season, team)`; `render_drivers`, `render_team`. CLI: `f1sim profiles drivers [--out]`, `f1sim profiles team <team> [--out]` (D-049) |
 | `DataView.telemetry` | **Implemented (Stage 4b).** `view.telemetry(session_id, driver_id) -> DataFrame` (time UTC, speed_mps, throttle, brake, gear, rpm). It is read from the raw cache (`DataView(..., raw_root=...)`, default `<data dir>/raw`) and becomes readable exactly when the session's laps do. A holdout event or an unavailable session raises `LeakageError`; a file that is not frozen raises `MissingDataError` |
 | `estimation.traces` | **Implemented (Stage 4b).** `lap_traces(car, laps, driver_id, lap_length_m, *, reference=None) -> list[LapTrace]`. Each trace has t, d (scaled to the lap length), v, throttle, brake, scale, offset_s and correlation; `segment_times(boundaries)`, `time_at(d)`, `on_grid(grid)`. With a reference, each lap is first aligned by its speed trace. Laps that are stale, gappy, badly scaled or poorly correlated are skipped (D-047) |
 | `estimation.segments` | **Implemented (Stage 4b).** `segment_circuit(traces, *, circuit_id, event_id, session_id, lap_length_m, sector_ends_m) -> Segmentation` (segments with kind straight, braking, corner or traction, sector, and speed range); `validate()`; `save`, `load` (`config/circuits/<season>/<circuit_id>.yaml`, versioned and editable); `sector_ends_from_timing` |
@@ -533,6 +540,6 @@ All errors derive from `F1SimError`.
 
 A planned command that is not built yet (for example `f1sim optimise` in Stage 1) prints which stage delivers it and exits with code 1.
 
-## 9. Parameter names used by the Stage 1 engine
+## 9. Parameter names used by the engine (Stage 1; Stage 4a and 4c additions in section 7)
 
 `circuit.lap_length_m`, `circuit.sector_fraction`, `pace.reference_lap_s`, `pace.car_offset_s.<team_id>`, `pace.driver_offset_s.<driver_id>`, `pace.lap_noise_sd_s.<driver_id>`, `tyre.<ROLE>.offset_s`, `tyre.<ROLE>.deg_s_per_lap`, `tyre.deg_multiplier.<team_id>`, `fuel.start_mass_kg`, `fuel.burn_kg_per_lap`, `fuel.time_per_kg_s`, `pit.lane_loss_s`, `pit.stationary_s.<team_id>`, `traffic.min_gap_s`, `overtake.p_max`, `overtake.steepness_per_s`, `overtake.threshold_s`, `start.grid_slot_gap_s`, `reg.points_full_distance`, `reg.classification_min_share`, `reg.dry_specs_required`. Units are in the parameter table (`f1sim params show --demo`).

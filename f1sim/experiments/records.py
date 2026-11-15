@@ -61,6 +61,9 @@ def result_to_columns(result: RaceResult, attribution_cars: tuple[int, ...], *,
         "pit_in": lt.pit_in[car, lap],
         "pit_out": lt.pit_out[car, lap],
         "in_traffic": lt.in_traffic[car, lap],
+        "soc_mj": lt.soc_mj[car, lap],                 # NaN (stored as missing) when energy is not modelled
+        "energy_mode": lt.energy_mode[car, lap].astype(np.int16),
+        "overtake": lt.overtake[car, lap],
     }
 
     stint_rows = {k: [] for k in ("car_index", "stint_number", "compound", "lap_start", "lap_end", "laps",

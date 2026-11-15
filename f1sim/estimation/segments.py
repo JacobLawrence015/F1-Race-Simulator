@@ -110,9 +110,10 @@ class Segmentation:
             if s.length_m <= 0:
                 problems.append(f"segment {s.index}: length {s.length_m}")
         ends = (0.0,) + tuple(self.sector_ends_m)
+        tol = 0.06                       # the file stores distances to 0.1 m
         for s in segs:
             lo, hi = ends[s.sector - 1], ends[s.sector]
-            if s.start_m < lo - 1e-6 or s.end_m > hi + 1e-6:
+            if s.start_m < lo - tol or s.end_m > hi + tol:
                 problems.append(f"segment {s.index} crosses a sector line")
         if [s.index for s in segs] != list(range(len(segs))):
             problems.append("segment indices are not 0..n-1 in order")
@@ -124,7 +125,7 @@ class Segmentation:
         return {
             "circuit_id": self.circuit_id, "version": self.version, "method_version": self.method_version,
             "built_from": {"event_id": self.event_id, "session_id": self.session_id, "laps": self.laps_used},
-            "lap_length_m": self.lap_length_m, "sector_ends_m": list(self.sector_ends_m),
+            "lap_length_m": self.lap_length_m, "sector_ends_m": [round(x, 1) for x in self.sector_ends_m],
             "settings": vars(s),
             "segments": [{"index": g.index, "start_m": round(g.start_m, 1), "end_m": round(g.end_m, 1), "kind": g.kind,
                           "sector": g.sector, "v_min_kph": round(g.v_min_mps * 3.6, 1),
@@ -157,7 +158,7 @@ def sector_ends_from_timing(traces: list[LapTrace], sector_times: dict[tuple[str
         s2.append(d2)
     if len(s1) < 3:
         return None
-    return float(np.median(s1)), float(np.median(s2)), float(lap_length_m)
+    return round(float(np.median(s1)), 1), round(float(np.median(s2)), 1), float(lap_length_m)
 
 
 def circuit_path(season: int, circuit_id: str, root: Path | None = None) -> Path:

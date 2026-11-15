@@ -1,6 +1,6 @@
 {
   "hashes": {
-    "win32|python 3.15.2|numpy 2.5.4": "bb17d7cfe32ac864392a47d7a247b183902dad6aad4a5f236686173aff988d3f"
+    "win32|python 3.15.2|numpy 2.5.4": "d5764987b7b2df24f279abaf1a7059101763fc72683cb1b1973c71d4f44a076d"
   },
   "mean_position": {
     "alpine:colapinto": 13.4,
@@ -27,8 +27,8 @@
     "williams:sainz": 4.0
   },
   "demo_dataset": "synthetic-demo-v1@9c0c72d6",
-  "params_hash": "ce45bd2fd45199901793959fe9e5e8a0300f3909214018c31ab988e6d805d59d",
-  "model_version": "stage1-skeleton",
+  "params_hash": "4fbc42fd509194d18a51700066675503c02fbb0a2cd2a07d25b4718c05d57d27",
+  "model_version": "stage4c-energy",
   "master_seed": 20261111,
   "n_simulations": 20,
   "reference_platform": "win32|python 3.15.2|numpy 2.5.4"

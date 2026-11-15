@@ -19,6 +19,12 @@ Optional, Stage 4 (D-044): `tyre.<ROLE>.deg_form` (a curve form from `models.tyr
 `tyre.<ROLE>.deg_coefs` (its coefficients). When every compound has both, degradation is a table:
 curve(age) x `tyre.deg_multiplier.<team>`, for ages 0 .. laps + 40. `tyre.<ROLE>.deg_s_per_lap` is not
 read in that case.
+
+Energy, Stage 4c (D-048): when `energy.start_soc_mj` is present, the engine models energy from
+`reg.es_soc_window`, `reg.recharge_limit_base`, `reg.recharge_extra_overtake`, `energy.start_soc_mj`,
+`energy.save_mj_per_lap`, `energy.save_time_s`, `energy.attack_mj_per_lap`, `energy.attack_time_s`,
+`overtake.detection_gap_s` and `overtake.pass_bonus`. Neutral recharge is set to the Recharge limit minus
+what a save stores, so a save is exactly at the limit.
 """
 from __future__ import annotations
 
@@ -28,7 +34,8 @@ from f1sim.errors import ConfigError
 from f1sim.models.params import EngineValues
 from f1sim.models.tyre_curves import curve_value
 from f1sim.models.race import (
-    CarPlan, CarsConfig, FuelConfig, PaceConfig, PitConfig, RaceConfig, RulesConfig, TrafficConfig, TyreConfig,
+    CarPlan, CarsConfig, EnergyConfig, FuelConfig, PaceConfig, PitConfig, RaceConfig, RulesConfig, TrafficConfig,
+    TyreConfig,
 )
 from f1sim.models.template import RaceTemplate
 
@@ -68,6 +75,22 @@ def build_race_config(template: RaceTemplate, values: EngineValues, master_seed:
     points = values["reg.points_full_distance"]
     if not isinstance(points, tuple):
         raise ConfigError("reg.points_full_distance must be a list of points")
+
+    energy = None
+    if "energy.start_soc_mj" in values:
+        save, attack = float(values["energy.save_mj_per_lap"]), float(values["energy.attack_mj_per_lap"])
+        limit = float(values["reg.recharge_limit_base"])
+        energy = EnergyConfig(
+            soc_window_mj=float(values["reg.es_soc_window"]),
+            start_soc_mj=[float(values["energy.start_soc_mj"])] * n,
+            recharge_limit_mj=limit,
+            overtake_extra_mj=float(values["reg.recharge_extra_overtake"]),
+            neutral_recharge_mj=limit - save,
+            mode_delta_mj=[[save, 0.0, -attack]] * n,
+            mode_time_s=[[float(values["energy.save_time_s"]), 0.0, -float(values["energy.attack_time_s"])]] * n,
+            detection_gap_s=float(values["overtake.detection_gap_s"]),
+            overtake_pass_bonus=float(values["overtake.pass_bonus"]),
+        )
 
     return RaceConfig(
         event_id=template.event_id,
@@ -109,4 +132,5 @@ def build_race_config(template: RaceTemplate, values: EngineValues, master_seed:
             dry_specs_required=int(values["reg.dry_specs_required"]),
         ),
         plans=tuple(plans),
+        energy=energy,
     )

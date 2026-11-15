@@ -178,6 +178,11 @@ There is no public state-of-charge, deployment or wing-position data. The model 
 
 **Indirect evidence used.** A *clipping index* per team and circuit: the fraction of peak speed lost by the end of each main straight on race laps. It ranks teams by how energy-limited they are and feeds the straight-segment car effect. It is evidence about behaviour, not a state-of-charge measurement, and is labelled that way.
 
+**As built in Stage 4c (2026-11-13; D-048):**
+- **The design above is in the engine,** apart from the energy-to-lap-time exchange rate: one assumed value (0.3 s per MJ, the same at every circuit) instead of one per circuit.
+- **It is inert by default, your decision:** neutral modes, and an Overtake pass bonus of 0. Race outcomes are therefore identical to the engine without energy until Stage 5 calibrates Overtake and Stage 6 chooses modes.
+- **The clipping index is measured** (Stage 4b), with a time-loss figure in seconds per lap. It is not yet used to set any energy parameter.
+
 ---
 
 ## 6. Drivers

@@ -1,0 +1,36 @@
+# Energy model settings (Stage 4c; MATHS.md 5; DECISIONS.md D-048). Every value here is ASSUMED: no public data
+# measures 2026 energy use. The window, the Recharge limit and the Overtake allowance come from the regulation
+# files (EN-05, EN-06, EN-09); these are the settings around them.
+#
+# Inert by default (your decision, 2026-11-13): every car runs neutral unless a strategy gives it another
+# mode, and Overtake adds nothing to the pass chance (pass_bonus 0) until it is calibrated in Stage 5. With
+# these defaults race outcomes are exactly those of the model without energy.
+params:
+  - name: energy.start_soc_mj
+    value: 2.0
+    units: MJ
+    evidence: half of the 4 MJ window at the start; assumed
+  - name: energy.save_mj_per_lap
+    value: 0.5
+    units: MJ/lap
+    evidence: extra energy stored per lap in save mode; assumed
+  - name: energy.save_time_s
+    value: 0.15
+    units: s
+    evidence: lap time cost of save mode; assumed (0.3 s per MJ)
+  - name: energy.attack_mj_per_lap
+    value: 0.5
+    units: MJ/lap
+    evidence: extra energy deployed per lap in attack mode; assumed
+  - name: energy.attack_time_s
+    value: 0.15
+    units: s
+    evidence: lap time gained in attack mode; assumed (0.3 s per MJ)
+  - name: overtake.detection_gap_s
+    value: 1.0
+    units: s
+    evidence: Overtake Detection Gap, assumption A-04 (the FIA event notes do not state it)
+  - name: overtake.pass_bonus
+    value: 0.0
+    units: probability
+    evidence: inert until calibrated on 2026 passes at the detection gap (Stage 5, MATHS.md 5)

@@ -135,14 +135,33 @@ def _tyre_age(cfg: RaceConfig, res: RaceResult) -> CheckOutcome:
 
 
 def _fuel_energy(cfg: RaceConfig, res: RaceResult) -> CheckOutcome:
+    """Fuel never rises or goes negative. With energy modelled: state of charge stays in its window, it moves by
+    exactly the mode run each lap, and Recharge never exceeds the limit (plus the Overtake allowance)."""
     name = "8_fuel_energy"
     lt = res.laps
+    en = cfg.energy
+    tol = 1e-9
     for i in range(cfg.cars.n):
         done = int(res.classification.laps_completed[i])
         fuel = lt.fuel_kg[i, :done]
         if np.any(np.diff(fuel) > 0) or np.any(fuel < 0):
             return _fail(name, f"{res.car_ids[i]}: fuel rose or went negative")
-    return CheckOutcome(name, "passed", "fuel checked; state of charge and Recharge are not modelled in Stage 1")
+        if en is None:
+            continue
+        soc, rec, mode = lt.soc_mj[i, :done], lt.recharge_mj[i, :done], lt.energy_mode[i, :done].astype(int)
+        if np.any(soc < -tol) or np.any(soc > en.soc_window_mj + tol):
+            return _fail(name, f"{res.car_ids[i]}: state of charge left its window")
+        allowed = en.recharge_limit_mj + np.where(lt.overtake[i, :done], en.overtake_extra_mj, 0.0)
+        if np.any(rec > allowed + tol):
+            return _fail(name, f"{res.car_ids[i]}: Recharge exceeded the limit on a lap")
+        expected = soc[:-1] + en.mode_delta_mj[i, mode[:-1] + 1]
+        if done > 1 and np.max(np.abs(expected - soc[1:])) > tol:
+            return _fail(name, f"{res.car_ids[i]}: state of charge did not follow the energy modes")
+        if abs(float(lt.soc_mj[i, 0]) - float(en.start_soc_mj[i])) > tol:
+            return _fail(name, f"{res.car_ids[i]}: state of charge did not start at its configured value")
+    if en is None:
+        return CheckOutcome(name, "passed", "fuel checked; energy is not modelled in this race")
+    return _ok(name)
 
 
 def _tyre_rule(cfg: RaceConfig, res: RaceResult) -> CheckOutcome:
