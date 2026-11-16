@@ -1,6 +1,6 @@
 {
   "hashes": {
-    "win32|python 3.15.2|numpy 2.5.4": "d5764987b7b2df24f279abaf1a7059101763fc72683cb1b1973c71d4f44a076d"
+    "win32|python 3.15.2|numpy 2.5.4": "3ad797dcd2aa2c1d2adeee4017a4ed624613bc8551de03d64e10d4f41964c2f2"
   },
   "mean_position": {
     "alpine:colapinto": 13.4,
@@ -28,7 +28,7 @@
   },
   "demo_dataset": "synthetic-demo-v1@9c0c72d6",
   "params_hash": "4fbc42fd509194d18a51700066675503c02fbb0a2cd2a07d25b4718c05d57d27",
-  "model_version": "stage4c-energy",
+  "model_version": "stage5a-incidents",
   "master_seed": 20261111,
   "n_simulations": 20,
   "reference_platform": "win32|python 3.15.2|numpy 2.5.4"

@@ -364,7 +364,9 @@ Validated on construction (`ConfigError`): shapes, finite values, grid a permuta
 | `traffic` | `min_gap_s`, `overtake_p_max`, `overtake_steepness_per_s`, `overtake_threshold_s` (one logistic attempt per lap) | implemented; per-zone battles, attack and defence terms, Stage 5 |
 | `rules` | `points` (full-distance table), `classification_share`, `dry_specs_required` | implemented; reduced-distance points and penalties, Stage 5 |
 | `plans` | One `CarPlan(start_compound, start_tyre_age_laps, stops=((lap, compound), …))` per car | implemented; replaced by `PolicySpec` with contingencies, Stage 5 |
-| `energy`, `hazards`, `neutralisation`, `weather` | As designed in Stage 0 | Stages 4 and 5 |
+| `energy` | `EnergyConfig` (D-048) | implemented, Stage 4c |
+| `incidents` | `IncidentConfig`: `hazard_per_lap`, `lap1_hazard`, `dns_prob` (n each); `p_sc/p_vsc/p_red_given_retirement`; `rate_sc/rate_vsc/rate_red` per race; `sc_laps`, `vsc_laps` (durations to draw from); `sc_ratio`, `vsc_ratio`, `sc_catchup_ratio` (≤ `sc_ratio`); `sc_queue_gap_s`, `restart_gap_s`, `pit_bypass_s`; `forced` ((kind, first lap, laps) with kind SC, VSC or RED). None: no incidents, exactly the Stage 4c engine | implemented, Stage 5a (D-050) |
+| `weather` | As designed in Stage 0 | Stage 5c |
 
 Stage 1 lap time: `reference + car + driver + compound offset + deg × tyre age + time_per_kg × fuel + noise_sd × z`, plus pit-lane loss and stationary time on the lap a car pits, plus traffic. A stop on lap `l` puts the car on a new set (age 0) from lap `l + 1`.
 
@@ -372,10 +374,11 @@ Stage 1 lap time: `reference + car + driver + compound offset + deg × tyre age 
 
 | Field | Content |
 |---|---|
-| `classification` | Per car: `position` (NaN if not classified), `classified`, `finish_status` (`FINISHED`, `LAPPED`, `NOT_CLASSIFIED`, `DSQ`; `RETIRED` and `DNS` from Stage 5), `laps_completed`, `total_time_s` (start signal to last crossing), `time_penalties_s`, `points` |
+| `classification` | Per car: `position` (NaN if not classified), `classified`, `finish_status` (`FINISHED`, `LAPPED`, `NOT_CLASSIFIED`, `DSQ`, `RETIRED`, `DNS`), `laps_completed` (0 for a non-starter), `total_time_s` (start signal to last crossing; NaN with no lap), `time_penalties_s`, `points`. A retired car is classified when it covered the required share of the winner's laps |
 | `laps` (`LapTable`, n × L) | `completed`, `lap_time_s`, `sector_time_s` (n × L × 3), `cumulative_time_s`, `position` (order at the line on that lap), `gap_to_leader_s`, `compound`, `tyre_age_laps`, `fuel_kg`, `pit_in`, `pit_out`, `in_traffic`. Laps a car did not complete are NaN (False for flags). `soc_mj` and the SC, VSC, red-flag, Overtake and low-grip flags arrive with their models |
-| `attribution` | n × L per component: `reference`, `car`, `driver`, `tyre_compound`, `tyre_degradation`, `fuel`, `noise`, `traffic`, `pit_lane`, `pit_stationary`. They sum exactly to the lap time. The other designed components (`track_evolution`, `energy_aero`, `pit_queue`, `neutralisation`, `weather`, `error`) arrive with their models |
-| `events` | Ordered `RaceEvent(lap, race_time_s, kind, car_index, other_car_index, detail)`. Stage 1 kinds: `START`, `PIT_STOP`, `OVERTAKE`, `TYRE_RULE_BREACH`, `FINISH` |
+| `attribution` | n × L per component: `reference`, `car`, `driver`, `tyre_compound`, `tyre_degradation`, `fuel`, `energy` (4c), `noise`, `traffic`, `neutralisation` (5a), `pit_lane`, `pit_stationary`. They sum exactly to the lap time. The other designed components (`track_evolution`, `pit_queue`, `weather`, `error`) arrive with their models |
+| `events` | Ordered `RaceEvent(lap, race_time_s, kind, car_index, other_car_index, detail)`. Kinds: `START`, `PIT_STOP`, `OVERTAKE`, `TYRE_RULE_BREACH`, `FINISH`; from Stage 5a `DNS`, `RETIREMENT`, `SC_START`, `SC_END`, `VSC_START`, `VSC_END`, `RED_FLAG` |
+| `track_status` | (L,) per lap: `GREEN`, `SAFETY_CAR`, `VSC`, `RED_FLAG` (0 to 3). None when incidents are not modelled; included in `result_hash` when present (5a) |
 | `integrity` | One `CheckOutcome(check, status, message)` per check; status `passed`, `failed` or `not_applicable` |
 
 `result_hash(result)` (in `models/race.py`): SHA-256 over a canonical byte form of everything above except `integrity`.
@@ -386,14 +389,15 @@ Chequered flag: shown when the leader completes `n_laps`. Every other car takes 
 
 1. Classified positions are 1…k with no gaps or repeats.
 2. Order agrees with laps completed, then total time including penalties.
-3. Each car's completed laps are 1…c with no gaps; lap times exist exactly for those laps; positions at the line on each lap are 1…m.
-4. The leader completed `n_laps`; every other car started its last lap before the flag and finished it at or after the flag.
+3. Each car's completed laps are 1…c with no gaps; lap times exist exactly for those laps; positions at the line on each lap are 1…m. A non-starter has 0 laps; a car that stopped may have 0.
+4. The leader completed `n_laps`; every other car started its last lap before the flag and finished it at or after the flag. A car that stopped did so before the flag. Not applicable when every car stopped.
 5. Cumulative time equals the sum of lap times plus start offset.
 6. Lap time equals the sum of sector times; components in `attribution` sum to the lap time; traffic never gains time.
 7. Tyre age rises by one per lap and resets at a tyre change; compound changes only at a stop (red flag from Stage 5).
 8. Fuel never rises or goes negative. State of charge and Recharge: from Stage 4 (the check's message says so).
 9. Every classified car in a dry race has used the required dry specifications; a car that has not carries a `TYRE_RULE_BREACH` event and is `DSQ`.
 10. Points sum to the table's total for the classified positions.
+11. Under a Safety Car or VSC nobody passes: among cars that neither pitted nor stopped across two laps, the order at the line on a neutralised lap is the order on the lap before (Stage 5a; not applicable without incidents).
 
 A failed check raises `IntegrityError` in tests (`engine.integrity.raise_on_failure`) and is recorded and counted in normal runs (`--strict-integrity` makes the command exit with code 6).
 
@@ -512,6 +516,10 @@ It round-trips through JSON.
 - `LapTable` gains `soc_mj`, `recharge_mj`, `energy_mode` and `overtake`, and `ATTRIBUTION_COMPONENTS` gains `energy`.
 - Parameters: `energy.*` and `overtake.detection_gap_s` and `overtake.pass_bonus` (`config/energy_model.yaml`), with `reg.es_soc_window`, `reg.recharge_limit_base` and `reg.recharge_extra_overtake`.
 - Experiment schema 2: `laps.soc_mj`, `laps.energy_mode`, `laps.overtake` and `attribution.energy`; schema 1 reads with them missing (D-048) |
+| Engine incidents | **Implemented (Stage 5a).** `RaceConfig.incidents: IncidentConfig | None` (5.1); `RaceResult.track_status`; random purposes RELIABILITY (per car, non-start and each lap), INCIDENT (per car, kind and duration of a triggered period) and SAFETY_CAR (race level, independent periods), drawn only when incidents are present. Parameters, assembled by `experiments.assemble.incident_config`: `incident.hazard_per_lap.<team>` (drawn, clipped to [0, 1]), `incident.lap1_hazard`, `incident.dns_prob`, `incident.p_given_retirement.<SC|VSC|RED>`, `incident.rate_per_race.<SC|VSC|RED>`, `incident.sc_laps`, `incident.vsc_laps`, `incident.sc_ratio`, `incident.vsc_ratio`, `incident.sc_catchup_ratio`, `incident.sc_queue_gap_s`, `incident.restart_gap_s`, `incident.pit_bypass_s`. Experiment schema 3: `attribution.neutralisation`; schemas 1 and 2 read with it missing. `MODEL_VERSION` `stage5a-incidents` (D-050) |
+| `estimation.incidents` | **Implemented (Stage 5a).** `incident_facts(view, event_id) -> IncidentFacts` (starts, non-starts, lap-1 and later retirements by team, car-laps, periods, periods matched to a retirement, lap-time ratios); `neutral_periods(race_control)`; `circuit_factors(view, event_id, kappa) -> (factors, past races)`; `estimate(history, teams, cfg, factors, circuit_races, *, team_hazards, neutralisations) -> IncidentEstimate` |
+| `estimation.v2` | **Implemented (Stage 5a).** `build_inputs_v2(view, prerace, settings, history, incident_history, *, config_v1, config, variant) -> V2Inputs` (V1Inputs plus `incidents`); `VARIANTS` v2, v2b, v2c; `load_v2_config()` (`config/model_v2.yaml`); `IncidentFactsCache`; `incident_params` |
+| `data.history` | **Implemented (Stage 5a).** `run_history(data_dir, seasons, *, offline, dry_run, limit) -> HistoryReport`; `neutralisation_history(raw_root) -> DataFrame` (one row per 2023–2025 Grand Prix race: circuit_key, sc, vsc, red); `circuit_key_of(raw_root, season, meeting_key)`. CLI: `f1sim data history [--seasons 2023,2024,2025] [--limit N] [--offline] [--dry-run]` (D-051) |
 | `estimation.season_profiles` | **Implemented (Stage 4c).** `load_season(view, holdout) -> Season`; `driver_table(season)`; `deg_multipliers(season, by=driver_id|team_id)`; `start_gains`; `quali_gap_to_teammate`; `consistency`; `team_event_rows(season, team)`; `render_drivers`, `render_team`. CLI: `f1sim profiles drivers [--out]`, `f1sim profiles team <team> [--out]` (D-049) |
 | `DataView.telemetry` | **Implemented (Stage 4b).** `view.telemetry(session_id, driver_id) -> DataFrame` (time UTC, speed_mps, throttle, brake, gear, rpm). It is read from the raw cache (`DataView(..., raw_root=...)`, default `<data dir>/raw`) and becomes readable exactly when the session's laps do. A holdout event or an unavailable session raises `LeakageError`; a file that is not frozen raises `MissingDataError` |
 | `estimation.traces` | **Implemented (Stage 4b).** `lap_traces(car, laps, driver_id, lap_length_m, *, reference=None) -> list[LapTrace]`. Each trace has t, d (scaled to the lap length), v, throttle, brake, scale, offset_s and correlation; `segment_times(boundaries)`, `time_at(d)`, `on_grid(grid)`. With a reference, each lap is first aligned by its speed trace. Laps that are stale, gappy, badly scaled or poorly correlated are skipped (D-047) |
@@ -519,7 +527,7 @@ It round-trips through JSON.
 | `estimation.profiles` | **Implemented (Stage 4b).** `event_traces(view, event_id, lap_length_m) -> EventTraces` (aligned fast qualifying laps and representative race laps); `segment_table`; `team_profile -> Profile` (by_kind, by_kind_frac, by_sector, lap_gap, per_segment); `clipping` |
 | `estimation.explain` | **Implemented (Stage 4b).** `explain(view, event_id, team, segmentation, traces) -> Markdown`; `bootstrap_gaps` (95% intervals over laps). CLI: `f1sim segments build <event_id> [--check]`, `f1sim segments explain <event_id> --team ferrari [--out file.md]` |
 | `data.telemetry` | **Implemented (Stage 4a).** `plan(view, session_codes) -> list[PlannedRequest]`; `run_telemetry(data_dir, requests, *, offline, dry_run, limit, ...) -> TelemetryReport` (sizes served and stored). CLI: `f1sim data telemetry [--sessions Q,R] [--limit N] [--offline] [--dry-run]` |
-| Backtest records | **Implemented (Stage 3; schema 2 in Stage 4a).** `run_backtest(..., models=("v0", "v1", ...))`: each model's race metrics and component metrics; `paired` and `component_paired` are against the last model listed. `metrics.parquet` also holds `component.<metric>` rows. Earlier: |
+| Backtest records | **Implemented (Stage 3; schema 2 in Stage 4a; models v2, v2b, v2c in 5a).** `run_backtest(..., models=("v0", "v1", ...))`: each model's race metrics and component metrics; `paired` and `component_paired` are against the last model listed. `metrics.parquet` also holds `component.<metric>` rows. Earlier: |
 | Backtest records (Stage 3) | **Implemented (Stage 3).** `<data dir>/backtests/<backtest_id>/`: `manifest.json` (+ `.sha256`), `metrics`, `forecasts`, `outcomes` and `params` Parquet tables (D-041). CLI: `f1sim validate backtest [-n] [--seed] [--workers] [--events] [--bootstrap] [--markdown] [--no-store]` |
 
 ## 8. Errors and exit codes (implemented: `f1sim/errors.py`)

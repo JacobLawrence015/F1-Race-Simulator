@@ -690,3 +690,66 @@ The Stage 1 engine has no estimation layer yet, so the first backtest needs a mi
 - weather and scenario profiles.
 
 Each change will be backtested against v1 under D-045.
+
+## Session 4 · 2026-11-15 · Stage 5a
+
+You said "commit, and continue". Stage 4c was committed as `99f577e`. You then approved experiment schema 3 and the 2023–2025 OpenF1 download ("yes to both").
+
+### Stage 5a: non-starts, retirements, Safety Car, VSC, red flag; model v2 (at checkpoint)
+
+**Built** (D-050, D-051):
+- **History download.** `f1sim data history` fetched OpenF1 `race_control` and `pit` for the 70 Grand Prix races of 2023–2025, with each season's calendar, at the usual polite rate. Raw files are local and git-ignored.
+- **The engine:**
+  - non-starts, and retirements on lap 1 and later laps;
+  - neutralisations triggered by retirements, plus independent ones;
+  - Safety Car laps (queue and catch-up), VSC laps (common pace) and red-flag laps (lead-lap restart spacing);
+  - cheaper stops under neutralisation;
+  - Overtake off under a Safety Car and on the lap after;
+  - a `neutralisation` attribution component and a per-lap track status.
+
+  With incidents off it is exactly the 4c engine: 40 demo races match lap for lap.
+- **Integrity:** checks 3, 4, 5, 7 and 9 allow stopped cars, and new check 11 forbids passing under a Safety Car or VSC.
+- **Experiment schema 3** (`attribution.neutralisation`). `MODEL_VERSION` is `stage5a-incidents`, and the regression reference was regenerated with unchanged mean positions.
+- **Model v2:** v1 plus incident parameters, walk-forward from the earlier 2026 races and a circuit factor from 2023–2025.
+- **Variants v2b and v2c,** declared before any result.
+
+**The exploration that set the priors** (all 17 non-holdout races; the priors are weak for this reason):
+- 72 retirements in 366 starts, 2 on lap 1; non-starts 2.1%.
+- 14 Safety Cars, 20 VSCs and 4 red flags. 11, 9 and 2 of them came within one lap of a retirement.
+- Lap-time ratio 1.39 under a Safety Car and 1.33 under a VSC.
+- History, 2023–2025: 0.66 Safety Cars, 0.46 VSCs and 0.16 red flags per race.
+
+**Found and fixed:**
+1. **A Safety Car interrupted by a red flag** (Mexico City, lap 44) was paired with a later Safety Car's end message, giving a 19-lap period and a lap ratio of 0.99. Periods now end at their own end message or at the next deployment of any kind. Separately, Sepang's lap-43 VSC has no ending message; the Safety Car on lap 45 replaced it, so it is now 2 laps.
+2. **A lapped car could retire after the chequered flag.** In the first backtest attempt, 3 of 50 Shanghai races failed check 4. When this happens the engine now re-runs with the flag time known, as it already did for passes after the flag, and repeats until nothing changes.
+3. **A red-flag restart un-lapped cars.** It re-spaced every car, including cars two laps down, so they skipped a lap. In the first full backtest, 46 of 1,000 Albert Park races in v2c failed checks 3, 4 and 7. Only lead-lap cars are re-spaced now. A test reproduces the exact failure.
+4. **Two smaller fixes:**
+   - laps after every car has stopped were left uninitialised, and are now missing;
+   - a neutralisation event's time could come from a stopped car's frozen time.
+
+**Backtest** `20261115T162916Z-backtest-bd64e91c`, from `uv run f1sim validate backtest -n 1000 --seed 20261112 --models v1,v2b,v2c,v2 --markdown`, over 17 races:
+- **v2 is kept over v1:**
+  - RPS 0.129 against 0.148, paired +0.019 [0.007, 0.031];
+  - position error unchanged;
+  - not-classified Brier 0.143 against 0.187.
+- **v2 is now ahead of the qualifying-pace baseline on RPS,** by 0.003 [0.001, 0.004]. It is still behind on points log loss.
+- **v2c is rejected:** RPS +0.004 [0.001, 0.007], so team hazards help.
+- **v2b ties v2:** RPS +0.00007, 9 races to 8. The neutralisations are kept by the rule, but nothing measurable supports them yet (R-24).
+- **The v1 and baseline rows reproduce exactly.**
+
+**Test evidence:** `uv run --locked pytest -q` gives **245 passed in 191 s**, none skipped or failed. `tests/test_incidents.py` adds 17 tests, including the brief's "Safety cars compress the field".
+
+**Limitations:**
+- One hazard per team covers every cause; driver errors and collisions are not separate.
+- Neutralisation magnitudes are assumed: catch-up 1.20, queue gap 1.0 s, restart gap 0.25 s, bypass 25 s.
+- Lane loss is still one assumed 20 s.
+- Cars do not react to a Safety Car, so its strategic effect is missing.
+- No time limits, no red-flag tyre changes, and no unlapping.
+- Madrid and Sepang have no circuit history.
+
+**Next step:** on your "continue", Stage 5b:
+- pit-lane loss per circuit from the 2023–2025 and 2026 pit data;
+- stationary-time distributions and double stacks;
+- overtaking calibrated on 2026 passes, including Overtake at the detection gap (U-09).
+
+Each will be backtested against v2 under D-045.

@@ -254,6 +254,27 @@ def cmd_data_telemetry(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_data_history(args: argparse.Namespace) -> int:
+    """Freeze OpenF1 race_control and pit for the 2023-2025 Grands Prix (Stage 5; D-051)."""
+    from f1sim.data.history import run_history
+
+    seasons = tuple(int(s) for s in args.seasons.split(","))
+    rep = run_history(_data_dir(args), seasons, offline=args.offline, dry_run=args.dry_run, limit=args.limit)
+    r = rep.report
+    print(f"history ({rep.mode}): {rep.planned} planned · {r.downloaded} downloaded · {r.already_cached} already cached · "
+          f"{r.no_data} no data · {len(r.failures)} failed · {len(r.not_cached)} not cached · {r.seconds:.0f} s")
+    n = len([x for x in r.listing if x["kind"] != "calendar"])
+    if n:
+        print(f"size: {rep.served_bytes / 1e6:.2f} MB as served, {rep.stored_bytes / 1e6:.2f} MB stored "
+              f"({rep.served_bytes / n / 1e3:.0f} and {rep.stored_bytes / n / 1e3:.0f} kB per entry)")
+    for failure in r.failures[:10]:
+        print(f"  failed: {failure}")
+    print(f"index {rep.index_path}")
+    if (r.failures or r.not_cached) and not args.dry_run:
+        raise SourceError(f"{len(r.failures)} failed, {len(r.not_cached)} not cached; rerun to resume")
+    return 0
+
+
 def add_commands(sub, dsub) -> None:
     """Register `event` (on the top-level parser) and the Stage 2a `data` subcommands."""
     event = sub.add_parser("event", help="events from the calendar data (latest snapshot)")
@@ -297,6 +318,13 @@ def add_commands(sub, dsub) -> None:
     p.add_argument("--dry-run", action="store_true", help="show the plan; download nothing")
     p.add_argument("--data-dir")
     p.set_defaults(func=cmd_data_telemetry)
+    p = dsub.add_parser("history", help="download OpenF1 race_control and pit for the 2023-2025 Grands Prix (Stage 5)")
+    p.add_argument("--seasons", default="2023,2024,2025")
+    p.add_argument("--limit", type=int, help="only the first N planned requests (to measure size first)")
+    p.add_argument("--offline", action="store_true")
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--data-dir")
+    p.set_defaults(func=cmd_data_history)
     p = dsub.add_parser("imports", help="list accepted imports")
     p.add_argument("--data-dir")
     p.set_defaults(func=cmd_data_imports)

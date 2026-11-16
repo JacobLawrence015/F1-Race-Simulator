@@ -25,9 +25,16 @@ would leave the window is run as neutral. A car starting a lap less than the det
 ahead has Overtake on that lap. It adds `overtake_pass_bonus` to its pass probability, but only when the
 bonus is above 0, so the default is exactly the Stage 1 behaviour.
 
+Incidents (Stage 5a, `config.incidents`, D-050): non-starts, retirements on lap 1 and later, and
+Safety Car, VSC and red-flag periods, triggered by retirements or independently (models.race.
+IncidentConfig). The extra time on neutralised laps, and the gap gained at a red-flag restart, is the
+`neutralisation` component. There is no passing under a Safety Car or VSC, and Overtake is off under a
+Safety Car or red flag and on the lap after one. With `incidents` None the engine is exactly the Stage 4c
+engine.
+
 Not modelled yet (later stages): sectors and segments beyond a fixed split of the lap, warm-up, track
-evolution, Safety Car, VSC, red flags, incidents, failures, weather, pit-stop variation, strategy policies
-and team orders.
+evolution, collisions in battles, red-flag tyre changes, time limits, weather, pit-stop variation,
+strategy policies and team orders.
 """
 from __future__ import annotations
 
@@ -38,10 +45,13 @@ import numpy as np
 
 from f1sim.engine.integrity import check_integrity
 from f1sim.models.race import (
-    ATTRIBUTION_COMPONENTS, DSQ, FINISHED, LAPPED, NOT_CLASSIFIED,
-    Classification, LapTable, RaceConfig, RaceEvent, RaceResult,
+    ATTRIBUTION_COMPONENTS, DNS, DSQ, FINISHED, GREEN, LAPPED, NOT_CLASSIFIED, RED_FLAG, RETIRED, SAFETY_CAR,
+    TRACK_STATUS_NAMES, VSC, Classification, LapTable, RaceConfig, RaceEvent, RaceResult,
 )
-from f1sim.models.seeding import Purpose, generator
+from f1sim.models.seeding import RACE_LEVEL, Purpose, generator
+
+_KIND_CODE = {"SC": SAFETY_CAR, "VSC": VSC, "RED": RED_FLAG}
+_PRIORITY = {GREEN: 0, VSC: 1, SAFETY_CAR: 2, RED_FLAG: 3}
 
 
 @dataclass(frozen=True, eq=False)
@@ -50,6 +60,23 @@ class RandomInputs:
 
     lap_noise_z: np.ndarray   # (n, L) standard normal, purpose LAP_NOISE
     overtake_u: np.ndarray    # (n, L) uniform on [0, 1), purpose OVERTAKE; used when the car attacks
+    reliability_u: np.ndarray | None = None   # (n, L + 1) purpose RELIABILITY: [0] non-start, [l + 1] lap l
+    trigger_u: np.ndarray | None = None       # (n, L, 2) purpose INCIDENT: neutralisation kind, duration
+    independent: tuple[tuple[int, int, int], ...] = ()   # (code, first lap index, laps), purpose SAFETY_CAR
+
+
+def _independent_periods(config: RaceConfig) -> tuple[tuple[int, int, int], ...]:
+    inc = config.incidents
+    rng = generator(config.master_seed, config.simulation_index, Purpose.SAFETY_CAR, RACE_LEVEL)
+    out = []
+    for code, rate, durations in ((SAFETY_CAR, inc.rate_sc, inc.sc_laps), (VSC, inc.rate_vsc, inc.vsc_laps),
+                                  (RED_FLAG, inc.rate_red, (1,))):
+        count = int(rng.poisson(rate))
+        for _ in range(count):
+            start = int(rng.integers(0, max(1, config.n_laps - 1)))
+            length = int(durations[int(rng.integers(0, len(durations)))])
+            out.append((code, start, length))
+    return tuple(out)
 
 
 def draw_random_inputs(config: RaceConfig) -> RandomInputs:
@@ -61,7 +88,16 @@ def draw_random_inputs(config: RaceConfig) -> RandomInputs:
         u[car] = generator(config.master_seed, config.simulation_index, Purpose.OVERTAKE, car).random(laps)
     z.setflags(write=False)
     u.setflags(write=False)
-    return RandomInputs(z, u)
+    if config.incidents is None:
+        return RandomInputs(z, u)
+    rel = np.empty((n, laps + 1))
+    trig = np.empty((n, laps, 2))
+    for car in range(n):
+        rel[car] = generator(config.master_seed, config.simulation_index, Purpose.RELIABILITY, car).random(laps + 1)
+        trig[car] = generator(config.master_seed, config.simulation_index, Purpose.INCIDENT, car).random((laps, 2))
+    rel.setflags(write=False)
+    trig.setflags(write=False)
+    return RandomInputs(z, u, rel, trig, _independent_periods(config))
 
 
 @dataclass
@@ -80,6 +116,9 @@ class _Run:
     recharge: np.ndarray     # (n, L)
     mode: np.ndarray         # (n, L) mode run
     overtake: np.ndarray     # (n, L) bool
+    track: np.ndarray        # (L,) track status
+    stopped_at: np.ndarray   # (n,) lap index the car did not complete (-1: ran to the end; 0 with dns: did not start)
+    dns: np.ndarray          # (n,) bool
 
 
 def _pass_probability(p_max: float, k: float, threshold: float, advantage: float) -> float:
@@ -87,6 +126,14 @@ def _pass_probability(p_max: float, k: float, threshold: float, advantage: float
     if x > 700.0:  # exp would overflow; the probability is zero to machine precision
         return 0.0
     return p_max / (1.0 + math.exp(x))
+
+
+def _schedule(track: np.ndarray, code: int, start: int, length: int) -> None:
+    """Mark laps start .. start + length - 1 with `code`, unless a stronger status is already there."""
+    span = 1 if code == RED_FLAG else length
+    for lap in range(max(0, start), min(track.size, start + span)):
+        if _PRIORITY[code] > _PRIORITY[int(track[lap])]:
+            track[lap] = code
 
 
 def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) -> _Run:
@@ -104,12 +151,14 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
     p_max, k, threshold = traffic.overtake_p_max, traffic.overtake_steepness_per_s, traffic.overtake_threshold_s
 
     shape = (n, laps)
+    # NaN until written: if every car stops, the laps after that are never run
     out = _Run(
-        start=np.empty(shape), cross=np.empty(shape), free=np.empty(shape),
-        compound=np.empty(shape, dtype=np.int64), age=np.empty(shape), fuel=np.empty(shape),
-        pit_in=np.zeros(shape, dtype=bool), components={c: np.empty(shape) for c in ATTRIBUTION_COMPONENTS},
+        start=np.full(shape, np.nan), cross=np.full(shape, np.nan), free=np.full(shape, np.nan),
+        compound=np.zeros(shape, dtype=np.int64), age=np.full(shape, np.nan), fuel=np.full(shape, np.nan),
+        pit_in=np.zeros(shape, dtype=bool), components={c: np.full(shape, np.nan) for c in ATTRIBUTION_COMPONENTS},
         passes=[], flag_time=math.nan, soc=np.full(shape, np.nan), recharge=np.full(shape, np.nan),
-        mode=np.zeros(shape), overtake=np.zeros(shape, dtype=bool),
+        mode=np.zeros(shape), overtake=np.zeros(shape, dtype=bool), track=np.zeros(laps, dtype=np.int64),
+        stopped_at=np.full(n, -1, dtype=np.int64), dns=np.zeros(n, dtype=bool),
     )
     comp = out.components
     comp["reference"][:] = pace.reference_lap_s
@@ -124,16 +173,54 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
     planned_modes = [plan.energy_modes for plan in config.plans]
     bonus = en.overtake_pass_bonus if en is not None else 0.0
 
+    inc = config.incidents
+    alive = np.ones(n, dtype=bool)
+    track = out.track
+    if inc is not None:
+        out.dns[:] = rnd.reliability_u[:, 0] < inc.dns_prob
+        alive &= ~out.dns
+        out.stopped_at[out.dns] = 0
+        for code, start, length in rnd.independent:
+            _schedule(track, code, start, length)
+        for kind, lap1, length in inc.forced:
+            _schedule(track, _KIND_CODE[kind], lap1 - 1, length)
+        p_sc, p_vsc, p_red = inc.p_sc_given_retirement, inc.p_vsc_given_retirement, inc.p_red_given_retirement
+
     for lap in range(laps):
         lap_no = lap + 1
-        pitting = np.array([lap_no in stops for stops in stop_at], dtype=bool)
+        # Retirements: a retiring car does not complete this lap. It may bring out a neutralisation next lap.
+        if inc is not None:
+            hazard = inc.lap1_hazard if lap == 0 else inc.hazard_per_lap
+            fails = alive & (rnd.reliability_u[:, lap + 1] < hazard)
+            if flag_time is not None:
+                fails &= t_prev < flag_time            # a car that has taken the flag no longer races
+            for i in np.flatnonzero(fails).tolist():
+                alive[i] = False
+                out.stopped_at[i] = lap
+                kind_u, dur_u = rnd.trigger_u[i, lap]
+                if kind_u < p_sc:
+                    _schedule(track, SAFETY_CAR, lap + 1, inc.sc_laps[int(dur_u * len(inc.sc_laps))])
+                elif kind_u < p_sc + p_vsc:
+                    _schedule(track, VSC, lap + 1, inc.vsc_laps[int(dur_u * len(inc.vsc_laps))])
+                elif kind_u < p_sc + p_vsc + p_red:
+                    _schedule(track, RED_FLAG, lap + 1, 1)
+            if not alive.any():
+                break
+        status = int(track[lap])
+        after_neutral = lap >= 1 and int(track[lap - 1]) in (SAFETY_CAR, RED_FLAG)
+
+        pitting = np.array([lap_no in stops for stops in stop_at], dtype=bool) & alive
         c_comp = tyres.offset_s[idx, compound]
         if tyres.deg_table_s is None:
             c_deg = tyres.deg_s_per_lap[idx, compound] * age
         else:
             c_deg = tyres.deg_table_s[idx, compound, np.minimum(age.astype(np.int64), tyres.deg_table_s.shape[2] - 1)]
         c_fuel = config.fuel.time_per_kg_s * fuel
-        c_lane = np.where(pitting, config.pit.lane_loss_s, 0.0)
+        lane = config.pit.lane_loss_s
+        if inc is not None and status != GREEN:
+            ratio = inc.vsc_ratio if status == VSC else inc.sc_ratio
+            lane = max(0.0, lane - (ratio - 1.0) * inc.pit_bypass_s)       # cheaper stop: the field is slower
+        c_lane = np.where(pitting, lane, 0.0)
         c_stat = np.where(pitting, config.pit.stationary_s, 0.0)
 
         # Energy: the stint's mode, run as neutral when it would leave the state-of-charge window.
@@ -150,46 +237,89 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
             delta = np.zeros(n)
             c_energy = np.zeros(n)
             recharge = np.full(n, np.nan)
-        # Overtake: less than the detection gap behind the car ahead at the line (from lap 2 on).
+        # Overtake: less than the detection gap behind the car ahead at the line (from lap 2 on), and not
+        # under a Safety Car or red flag or on the lap after one.
         overtake = np.zeros(n, dtype=bool)
-        if en is not None and lap >= 1:
-            ahead = order[:-1]
-            behind = order[1:]
+        if en is not None and lap >= 1 and status not in (SAFETY_CAR, RED_FLAG) and not after_neutral:
+            running = order[alive[order]]
+            ahead, behind = running[:-1], running[1:]
             overtake[behind] = (t_prev[behind] - t_prev[ahead]) < en.detection_gap_s
 
         clean = base + c_comp + c_deg + c_fuel + c_energy + comp["noise"][:, lap]
         free = t_prev + clean + c_lane + c_stat
+        neutral_time = np.zeros(n)
 
-        # Traffic: one pass through the cars in the order they started the lap (plain floats for speed).
-        free_l, clean_l, start_l = free.tolist(), clean.tolist(), t_prev.tolist()
-        cross_l = list(free_l)
-        u_l, pit_l, ot_l = rnd.overtake_u[:, lap].tolist(), pitting.tolist(), overtake.tolist()
-        chain: list[int] = []
-        for i in order.tolist():
-            if pit_l[i]:
-                continue
-            if flag_time is not None and start_l[i] >= flag_time:
-                continue  # this car has already taken the chequered flag; it no longer races
-            if not chain:
-                chain.append(i)
-                continue
-            j = chain[-1]
-            if free_l[i] >= cross_l[j] + gap:
-                chain.append(i)
-                continue
-            p = _pass_probability(p_max, k, threshold, clean_l[j] - clean_l[i])
-            if bonus > 0.0 and ot_l[i]:
-                p = min(1.0, p + bonus)
-            if u_l[i] < p:
-                floor = cross_l[chain[-2]] + gap if len(chain) >= 2 else -math.inf
-                cross_l[i] = max(free_l[i], floor)
-                cross_l[j] = max(cross_l[j], cross_l[i] + gap)
-                chain.insert(len(chain) - 1, i)
-                out.passes.append((lap, i, j))
+        if status == GREEN:
+            # Traffic: one pass through the cars in the order they started the lap (plain floats for speed).
+            free_l, clean_l, start_l = free.tolist(), clean.tolist(), t_prev.tolist()
+            cross_l = list(free_l)
+            u_l, pit_l, ot_l, alive_l = rnd.overtake_u[:, lap].tolist(), pitting.tolist(), overtake.tolist(), alive.tolist()
+            chain: list[int] = []
+            for i in order.tolist():
+                if pit_l[i] or not alive_l[i]:
+                    continue
+                if flag_time is not None and start_l[i] >= flag_time:
+                    continue  # this car has already taken the chequered flag; it no longer races
+                if not chain:
+                    chain.append(i)
+                    continue
+                j = chain[-1]
+                if free_l[i] >= cross_l[j] + gap:
+                    chain.append(i)
+                    continue
+                p = _pass_probability(p_max, k, threshold, clean_l[j] - clean_l[i])
+                if bonus > 0.0 and ot_l[i]:
+                    p = min(1.0, p + bonus)
+                if u_l[i] < p:
+                    floor = cross_l[chain[-2]] + gap if len(chain) >= 2 else -math.inf
+                    cross_l[i] = max(free_l[i], floor)
+                    cross_l[j] = max(cross_l[j], cross_l[i] + gap)
+                    chain.insert(len(chain) - 1, i)
+                    out.passes.append((lap, i, j))
+                else:
+                    cross_l[i] = cross_l[j] + gap
+                    chain.append(i)
+            cross = np.array(cross_l)
+            traffic_time = cross - free
+        else:
+            cross = free.copy()
+            field = float(np.median(clean[alive]))
+            if status == VSC:
+                # every car at the VSC pace: gaps are held
+                lap_time = inc.vsc_ratio * field
+                cross[alive] = t_prev[alive] + lap_time + c_lane[alive] + c_stat[alive]
             else:
-                cross_l[i] = cross_l[j] + gap
-                chain.append(i)
-        cross = np.array(cross_l)
+                # Safety Car (a red-flag lap is run the same way): the first car at Safety Car pace, the others
+                # closing up at catch-up pace until they are a queue gap behind; no passing
+                prev = None
+                for i in order.tolist():
+                    if not alive[i]:
+                        continue
+                    if pitting[i]:
+                        cross[i] = t_prev[i] + inc.sc_catchup_ratio * clean[i] + c_lane[i] + c_stat[i]
+                        continue
+                    if flag_time is not None and t_prev[i] >= flag_time:
+                        continue
+                    if prev is None:
+                        c = t_prev[i] + inc.sc_ratio * field
+                    else:
+                        c = max(t_prev[i] + inc.sc_catchup_ratio * clean[i], prev + inc.sc_queue_gap_s)
+                    cross[i] = c
+                    prev = c
+                if status == RED_FLAG:
+                    # Suspension: the cars on the lead lap restart re-spaced, in their order at the line, so
+                    # their gaps reset. A car that starts this lap after the leader has completed it is a lap
+                    # or more down; it keeps its own time, so it stays laps down.
+                    running = np.flatnonzero(alive)
+                    first = float(cross[running].min())
+                    lead = running[t_prev[running] < first]
+                    ranked = lead[np.lexsort((lead, cross[lead]))]
+                    cross[ranked] = first + inc.restart_gap_s * np.arange(ranked.size)
+            neutral_time = np.where(alive, cross - free, 0.0)
+            traffic_time = np.zeros(n)
+        not_running = ~alive
+        cross[not_running] = t_prev[not_running]
+        free[not_running] = t_prev[not_running]
 
         out.start[:, lap] = t_prev
         out.cross[:, lap] = cross
@@ -204,11 +334,12 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
         comp["energy"][:, lap] = c_energy
         comp["pit_lane"][:, lap] = c_lane
         comp["pit_stationary"][:, lap] = c_stat
-        comp["traffic"][:, lap] = cross - free
+        comp["traffic"][:, lap] = np.where(alive, traffic_time, 0.0)
+        comp["neutralisation"][:, lap] = neutral_time
         out.soc[:, lap] = soc
         out.recharge[:, lap] = recharge
         out.mode[:, lap] = mode
-        out.overtake[:, lap] = overtake
+        out.overtake[:, lap] = overtake & alive
 
         if pitting.any():
             new = np.array([stop_at[i].get(lap_no, compound[i]) for i in range(n)], dtype=np.int64)
@@ -220,7 +351,11 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
         t_prev = cross
         order = np.lexsort((idx, cross))
 
-    out.flag_time = float(out.cross[:, laps - 1].min())
+    running = out.stopped_at < 0
+    if running.any():
+        out.flag_time = float(out.cross[running, laps - 1].min())
+    else:                                   # every car stopped: the flag falls after the last crossing
+        out.flag_time = float(np.nanmax(out.cross)) if np.isfinite(out.cross).any() else 0.0
     return out
 
 
@@ -230,13 +365,23 @@ def _contaminated(run: _Run) -> bool:
     return any(run.start[i, lap] >= flag and run.start[j, lap] < flag for lap, i, j in run.passes)
 
 
+def _stopped_after_flag(run: _Run) -> bool:
+    """Did a car retire on a lap it started after the chequered flag (a lapped car, already finished)?"""
+    cars = np.flatnonzero((run.stopped_at >= 0) & ~run.dns)
+    return any(run.start[i, run.stopped_at[i]] >= run.flag_time for i in cars.tolist())
+
+
 def simulate_race(config: RaceConfig) -> RaceResult:
     """Simulate one race. Pure and deterministic."""
     rnd = draw_random_inputs(config)
     run = _run_laps(config, rnd, flag_time=None)
-    if _contaminated(run):
-        # Rare: re-run with the flag time known, so cars that have finished stop interacting. The leader's
-        # laps cannot depend on those cars, so the flag time is unchanged (integrity check 4 confirms).
+    for _ in range(3):
+        if not (_contaminated(run) or _stopped_after_flag(run)):
+            break
+        # Rare: re-run with the flag time known, so cars that have finished stop interacting and cannot
+        # retire. The leader's laps cannot depend on traffic from those cars. They can depend on a
+        # neutralisation that such a car's retirement brought out, so the re-run repeats until nothing
+        # changes (at most three times; integrity check 4 confirms the result).
         run = _run_laps(config, rnd, flag_time=run.flag_time)
     result = _assemble(config, run)
     return replace(result, integrity=check_integrity(config, result))
@@ -245,8 +390,11 @@ def simulate_race(config: RaceConfig) -> RaceResult:
 def _assemble(config: RaceConfig, run: _Run) -> RaceResult:
     n, laps = config.cars.n, config.n_laps
     flag = run.flag_time
+    lap_index = np.arange(laps)[None, :]
+    stopped = run.stopped_at[:, None]
     completed = run.start < flag
-    completed[:, 0] = True  # every car completes lap 1 (Stage 1 has no retirements or non-starters)
+    completed[:, 0] = True          # every car that starts the race completes lap 1, unless it stops on it
+    completed &= (stopped < 0) | (lap_index < stopped)
     laps_done = completed.sum(axis=1)
 
     def masked(values: np.ndarray, dtype=np.float64) -> np.ndarray:
@@ -263,6 +411,8 @@ def _assemble(config: RaceConfig, run: _Run) -> RaceResult:
     gap = np.full((n, laps), np.nan)
     for lap in range(laps):
         cars = np.flatnonzero(completed[:, lap])
+        if not cars.size:
+            continue
         ranked = cars[np.lexsort((cars, run.cross[cars, lap]))]
         position[ranked, lap] = np.arange(1, len(ranked) + 1)
         gap[cars, lap] = run.cross[cars, lap] - run.cross[ranked[0], lap]
@@ -293,19 +443,43 @@ def _assemble(config: RaceConfig, run: _Run) -> RaceResult:
     for i in range(n):
         for lap in np.flatnonzero(pit_in[i]).tolist():
             before = compounds[run.compound[i, lap]]
-            after = compounds[run.compound[i, lap + 1]]
+            after = compounds[run.compound[i, lap + 1]] if lap + 1 < laps else before
             events.append(RaceEvent(lap + 1, float(run.cross[i, lap]), "PIT_STOP", i, None, f"{before}->{after}"))
     for lap, i, j in run.passes:
         if completed[i, lap] and completed[j, lap]:
             events.append(RaceEvent(lap + 1, float(run.cross[i, lap]), "OVERTAKE", i, j, ""))
+    for i in np.flatnonzero(run.dns).tolist():
+        events.append(RaceEvent(0, 0.0, "DNS", i, None, "did not start"))
+    for i in np.flatnonzero((run.stopped_at >= 0) & ~run.dns).tolist():
+        stop = int(run.stopped_at[i])
+        t = float(run.start[i, stop])
+        events.append(RaceEvent(stop + 1, t, "RETIREMENT", i, None, f"stopped on lap {stop + 1}"))
+    track = run.track.copy()
+    for lap in range(laps):
+        s, before = int(track[lap]), int(track[lap - 1]) if lap else GREEN
+        live = run.start[(run.stopped_at < 0) | (lap < run.stopped_at), lap]      # cars still running
+        t = float(np.nanmin(live)) if np.isfinite(live).any() else 0.0
+        if s != before and before in (SAFETY_CAR, VSC):
+            events.append(RaceEvent(lap + 1, t, f"{TRACK_STATUS_NAMES[before]}_END", None, None, ""))
+        if s != before and s != GREEN:
+            events.append(RaceEvent(lap + 1, t, f"{TRACK_STATUS_NAMES[s]}_START" if s != RED_FLAG else "RED_FLAG",
+                                    None, None, ""))
 
-    # Classification (B2.5.5): laps completed, then order of crossing the line.
-    total = run.cross[np.arange(n), laps_done - 1]
+    # Classification (B2.5.5): laps completed, then order of crossing the line. A car that retired is
+    # classified if it covered at least the required share of the winner's laps.
+    total = np.array([run.cross[i, laps_done[i] - 1] if laps_done[i] > 0 else np.nan for i in range(n)])
     winner_laps = int(laps_done.max())
     min_laps = math.floor(config.rules.classification_share * winner_laps)
     dry = config.tyres.is_dry
     status = [""] * n
+    stopped_cars = (run.stopped_at >= 0)
     for i in range(n):
+        if run.dns[i]:
+            status[i] = DNS
+            continue
+        if stopped_cars[i]:
+            status[i] = RETIRED
+            continue
         used = {int(c) for c in run.compound[i, completed[i]].tolist() if dry[int(c)]}
         if len(used) < config.rules.dry_specs_required:
             status[i] = DSQ
@@ -315,7 +489,8 @@ def _assemble(config: RaceConfig, run: _Run) -> RaceResult:
             status[i] = NOT_CLASSIFIED
         else:
             status[i] = FINISHED if laps_done[i] == winner_laps else LAPPED
-    classified = np.array([s in (FINISHED, LAPPED) for s in status])
+    classified = np.array([s in (FINISHED, LAPPED) or (s == RETIRED and laps_done[i] >= max(min_laps, 1))
+                           for i, s in enumerate(status)])
     cars = np.flatnonzero(classified)
     ranked = cars[np.lexsort((cars, total[cars], -laps_done[cars]))]
     pos = np.full(n, np.nan)
@@ -325,9 +500,11 @@ def _assemble(config: RaceConfig, run: _Run) -> RaceResult:
     for rank, car in enumerate(ranked.tolist()):
         if rank < len(table_pts):
             points[car] = table_pts[rank]
-    leader = int(np.argmin(run.cross[:, laps - 1]))
+    running = np.flatnonzero(~stopped_cars)
+    leader = int(running[np.argmin(run.cross[running, laps - 1])]) if running.size else 0
     events.append(RaceEvent(laps, flag, "FINISH", leader, None, "chequered flag"))
-    order = {"START": 0, "OVERTAKE": 1, "PIT_STOP": 2, "TYRE_RULE_BREACH": 3, "FINISH": 4}
+    order = {"START": 0, "DNS": 1, "SC_START": 2, "VSC_START": 2, "RED_FLAG": 2, "SC_END": 3, "VSC_END": 3,
+             "RETIREMENT": 4, "OVERTAKE": 5, "PIT_STOP": 6, "TYRE_RULE_BREACH": 7, "FINISH": 8}
     events.sort(key=lambda e: (e.race_time_s, e.lap, order[e.kind], -1 if e.car_index is None else e.car_index))
 
     arrays = []
@@ -339,8 +516,10 @@ def _assemble(config: RaceConfig, run: _Run) -> RaceResult:
         position=arrays[0], classified=arrays[1], finish_status=tuple(status), laps_completed=arrays[2],
         total_time_s=arrays[3], time_penalties_s=arrays[4], points=arrays[5],
     )
+    track.setflags(write=False)
     return RaceResult(
         event_id=config.event_id, master_seed=config.master_seed, simulation_index=config.simulation_index,
         car_ids=config.cars.car_ids, compounds=compounds, n_laps=laps, classification=classification,
         laps=table, attribution=attribution, events=tuple(events),
+        track_status=track if config.incidents is not None else None,
     )

@@ -270,6 +270,8 @@ time lost = lane_time − bypass_time + stationary + queue
 
 Pit-lane geometry persists between seasons, so `lane_time` may use earlier years (justified in `DECISIONS.md`). Stationary times are 2026 only.
 
+**As built in Stage 5a (D-050).** The lane loss is still one assumed number (20 s) for every circuit. Under a Safety Car or VSC it falls by `(ratio − 1) × pit_bypass_s`, with `pit_bypass_s` = 25 s assumed. At ratio 1.39 a stop is about 9.7 s cheaper. Per-circuit lane and bypass times come in Stage 5b.
+
 ---
 
 ## 10. Start and lap 1
@@ -292,6 +294,29 @@ Each car gets a launch time: a driver and team start effect plus noise. Launch t
 
 Durations (laps under Safety Car, under VSC) are drawn from the observed distributions.
 
+**As built in Stage 5a (D-050).**
+- **Both routes are used together.**
+  - **Triggered:** each retirement brings out a Safety Car, VSC or red flag with probabilities `p_kind`, from the next lap.
+  - **Independent:** each kind also has a Poisson count of periods per race, `rate_kind`, on uniformly drawn laps.
+  - A period within one lap of a retirement counts as triggered (A-10). Over 17 races that is 11 of 14 Safety Cars, 9 of 20 VSCs and 2 of 4 red flags.
+- **Estimates:**
+
+  ```
+  p_kind    = (matched_kind + p0 × w) / (retirements + w)          × circuit factor_kind
+  rate_kind = (other_kind   + r0 × w) / (races + w)                × circuit factor_kind
+  factor    = (events at the circuit 2023–25 + 3 × g) / ((past races + 3) × g)
+  ```
+
+  Here `g` is the all-circuit rate per race in 2023–2025. A circuit with no history gets a factor of 1.
+- **Safety Car lap.** The first car laps at `sc_ratio` × the field's median clean lap. Each car behind laps at `max(start + catch-up × own clean lap, car ahead + queue gap)`, with catch-up 1.20 and queue gap 1.0 s (assumed). A car that pits on the lap takes the catch-up pace plus its stop. There is no passing.
+- **Not built yet:**
+  - which cars can pit on the deployment lap;
+  - lapped cars unlapping;
+  - the 2-hour and 3-hour limits;
+  - tyre changes under a red flag.
+- **Red-flag lap.** It is run as a Safety Car lap. Cars on the lead lap restart `restart_gap_s` (0.25 s) apart; cars a lap or more down keep their time.
+- **Ratios,** from the earlier races: 1.39 under a Safety Car (whole laps by number) and 1.33 under a VSC (between its messages), against the race's median clean lap.
+
 ---
 
 ## 12. Incidents and reliability
@@ -306,6 +331,21 @@ Durations (laps under Safety Car, under VSC) are drawn from the observed distrib
 Hazards are small numbers from few events, so each is stored with a beta or gamma uncertainty and re-drawn for every simulation. That makes retirement risk honestly uncertain instead of a fixed percentage.
 
 Scenario profiles (`clean`, `normal`, `high-risk`, `custom`) multiply these hazards. `normal` uses the estimates; the multipliers for the others are settings and are labelled as assumptions.
+
+**As built in Stage 5a (D-050).** One per-lap hazard per team covers every cause, because Jolpica gives only "Retired". There are separate field-wide values for lap 1 and for a non-start. The causes in the table above stay the design.
+
+```
+team hazard  h_t  = (retirements_t + 600 × h_field) / (car-laps_t + 600)       sd = sqrt(numerator) / denominator
+field hazard h_field = (retirements + 0.0025 × 2000) / (car-laps + 2000)
+lap 1        = (lap-1 retirements + 0.02 × 22) / (starts + 22)
+non-start    = (non-starts + 0.02 × 22) / (entries + 22)
+```
+
+- Retirements on lap 1 count only in the lap-1 value.
+- The team hazard's gamma sd is drawn per simulation and clipped to [0, 1].
+- A car that has taken the chequered flag cannot retire.
+- **Over 17 races:** 0.00335 per car-lap after lap 1, 0.0063 on lap 1, and 2.1% non-starts. After shrinkage, the team hazards run from 0.0016 (RB) to 0.0104 (Aston Martin).
+- **Not built yet:** driver error, collisions in battles, and the power-unit supplier level.
 
 ---
 

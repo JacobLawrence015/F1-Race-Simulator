@@ -21,16 +21,16 @@ import pandas as pd
 from f1sim.errors import ConfigError
 from f1sim.paths import default_data_dir  # noqa: F401  (re-exported for callers of this module)
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 MANIFEST = "manifest.json"
 INPUTS = "inputs.json"
 _NULLABLE_INT = {("classification", "position"), ("events", "car_index"), ("events", "other_car_index")}
 
-# Schema 2 (Stage 4c, approved by you 2026-11-13; D-048): the laps table gains soc_mj, energy_mode and
-# overtake, and the attribution table gains energy. A schema 1 experiment is still readable: those columns
-# are added as missing, never as 0.
+# Columns added after schema 1, each approved by you. Reading an older experiment adds them as missing, never 0.
+#   Schema 2 (Stage 4c, 2026-11-13; D-048): laps soc_mj, energy_mode, overtake; attribution energy.
+#   Schema 3 (Stage 5a, 2026-11-15; D-050): attribution neutralisation.
 _ADDED_IN_2 = {"laps": {"soc_mj": "Float64", "energy_mode": "Int16", "overtake": "boolean"},
-               "attribution": {"energy": "Float64"}}
+               "attribution": {"energy": "Float64", "neutralisation": "Float64"}}
 
 
 def experiments_root(data_dir: Path) -> Path:

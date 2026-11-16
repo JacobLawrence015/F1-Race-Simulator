@@ -60,6 +60,28 @@ Results:
   - **A test that every committed circuit file loads.** The Red Bull Ring file had failed on load because of a rounding mismatch.
   - **The regression reference was regenerated** (D-048), with identical mean positions. A Stage 3 test that used Las Vegas as a "not completed" race started failing on 2026-11-13, when the Vegas schedule became public and it turned into a holdout refusal. It now uses an id that cannot exist.
 
+- Stage 5a: 245 passed in 191 s.
+  - **`tests/test_incidents.py` (17 tests).**
+    - Zero incidents change nothing but the track status.
+    - **The brief's "Safety cars compress the field":** a forced Safety Car reduces the field's spread by more than half, to a queue one gap apart, with no order change.
+    - A VSC holds the gaps, with one common lap time.
+    - A red flag resets the lead-lap gaps to the restart gap; Overtake is off under it and on the lap after.
+    - A red-flag restart keeps lapped cars lapped. This was found by the backtest's integrity checks.
+    - A retirement and a non-start give the right status, laps, events and missing totals.
+    - A late retirement is classified.
+    - A retirement brings out a Safety Car on the next lap.
+    - A stop is cheaper under a Safety Car or VSC by (ratio − 1) × bypass.
+    - 150 random incident races, with cars one and two laps down, pass every integrity check.
+    - A race in which every car stops.
+    - A lapped car cannot retire after the flag. This was also found by the backtest.
+    - Check 11 catches a pass under the Safety Car.
+    - `IncidentConfig` validation.
+    - Race-control periods end at their message, a red flag or the next deployment.
+    - The v2 estimates shrink toward the priors and the field; the variants switch parts off.
+    - The assembled `IncidentConfig`, with a drawn hazard clipped at 0.
+  - **The schema test** now covers schema 3: a schema 2 attribution table reads `neutralisation` as missing.
+  - **The regression reference was regenerated** (D-050). The mean positions are identical, and 40 demo races match the committed 4c engine lap for lap.
+
 Real-data tests read the local raw cache, are skipped with a printed reason where it is absent, and use only non-holdout rounds. The performance budget is 30 s, because run time on the laptop varies by up to about 2.5 times (LOG.md). The download tests use a fake transport and never touch the network (section 1). Markers: `integration`, `regression`, `performance`, `needs_pyarrow`, `windows`. Since P-002 (option C), tests run where the software lives, so section 2's split between the two places no longer applies.
 
 ## 1. Principles
@@ -107,8 +129,8 @@ uv run pytest -q
 | Tyre age updates and resets | Age rises by one each lap; resets at a stop and at a red-flag tyre change; never resets otherwise | 1 |
 | Fuel and energy constraints | Fuel never rises; state of charge stays in its window; Recharge per lap never exceeds the limit, in every lap of 200 simulated races. **Done in Stage 4c** (`tests/test_energy.py`) | 4, 5 |
 | A pit stop changes race time by the expected amount | Same seed with and without one stop in clean air: the difference equals lane loss + stationary time + tyre effects, to a tight tolerance | 1 |
-| Safety cars compress the field | Same seed with and without a forced Safety Car: the spread of gaps at the restart is smaller | 5 |
-| Classifications are internally consistent | The ten integrity checks in `CONTRACTS.md` 5.3 pass for every simulated race in the suite | 1 |
+| Safety cars compress the field | Same seed with and without a forced Safety Car: the spread of gaps at the restart is smaller. **Done in Stage 5a** (`test_safety_car_compresses_the_field_and_nobody_passes`) | 5 |
+| Classifications are internally consistent | The integrity checks in `CONTRACTS.md` 5.3 (eleven since Stage 5a) pass for every simulated race in the suite | 1 |
 | Optimisation is reproducible | Two runs with the same seed give the same ranking and the same final statistics | 6 |
 | Backtests cannot read race data | With `as_of` at the race start, asking for race laps, stints, pit stops, results or telemetry raises `LeakageError` | 2 |
 

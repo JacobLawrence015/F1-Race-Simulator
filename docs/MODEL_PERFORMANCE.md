@@ -4,8 +4,9 @@ Backtest results for each model version. Every modelling change from Stage 3 onw
 
 ## Status
 
-**Version 1, 2026-11-12.** Model v0 and three baselines were backtested on the 17 completed non-holdout 2026 races in Stage 3. Model v1 and two declared variants followed in Stage 4a.
+**Version 2, 2026-11-15.** Model v0 and three baselines were backtested on the 17 completed non-holdout 2026 races in Stage 3. Model v1 and two declared variants followed in Stage 4a, and model v2 (retirements and neutralisations) with two more in Stage 5a.
 - v1 is better than v0 on probabilities, but still behind the plain qualifying-pace baseline on RPS.
+- v2 is better than v1 on RPS, entirely through retirements. It is the first model ahead of the qualifying-pace baseline on RPS, by 0.003 [0.001, 0.004]; its finishing order is no better.
 - v0 is a deliberately minimal starting point (D-038), not a forecasting model anyone should rely on.
 - Nothing in this project may yet be described as accurate.
 
@@ -144,6 +145,61 @@ Log loss for points: v0 1.190, v1b 0.814, v1c 0.879, v1 0.833, grid order 0.582,
 **Stage 4c engine check (2026-11-13).** The engine gained an energy model that is inert by default (D-048).
 - The same command, rerun on that engine (`--models v0,v1`), reproduced the v0, v1 and baseline rows above exactly.
 - The records stand; no model changed.
+
+## Model v2 (Stage 5a) and the variants tried
+
+**Backtest `20261115T162916Z-backtest-bd64e91c`**, run 2026-11-15:
+- **Models.** v1 (unchanged), v2 (D-050) and its declared variants v2b and v2c. The last model listed, v2, is the one the paired columns compare against.
+- **Code** is commit `99f577e` plus the uncommitted Stage 5a work. The snapshot, seed, simulations, bootstrap and races are the same as for v0 and v1.
+- **Command:**
+
+  ```powershell
+  uv run f1sim validate backtest -n 1000 --seed 20261112 --models v1,v2b,v2c,v2 --markdown
+  ```
+
+- **v1 reproduces.** Its row and the baseline rows are identical to the v1 section above, so the incident code changes nothing when it is off.
+- **Keep rule** (D-045): RPS must fall on the paired comparison, and position error must not rise by more than 0.05.
+
+| Predictor | position error | Spearman | Kendall | Brier win | Brier podium | Brier points | Brier not classified | log loss win | RPS |
+|---|---|---|---|---|---|---|---|---|---|
+| simulator v1 | 2.32 [1.95, 2.70] | 0.778 [0.725, 0.834] | 0.643 [0.591, 0.697] | 0.024 [0.017, 0.032] | 0.065 [0.052, 0.079] | 0.198 [0.157, 0.238] | 0.187 [0.154, 0.220] | 0.086 [0.063, 0.113] | 0.148 [0.124, 0.173] |
+| simulator v2b | 2.33 [1.96, 2.70] | 0.778 [0.726, 0.833] | 0.644 [0.592, 0.697] | 0.026 [0.020, 0.032] | 0.066 [0.054, 0.078] | 0.169 [0.145, 0.195] | 0.143 [0.122, 0.164] | 0.090 [0.070, 0.114] | 0.129 [0.116, 0.143] |
+| simulator v2c | 2.32 [1.96, 2.69] | 0.782 [0.730, 0.836] | 0.647 [0.595, 0.702] | 0.026 [0.020, 0.033] | 0.066 [0.056, 0.077] | 0.170 [0.149, 0.193] | 0.153 [0.132, 0.173] | 0.091 [0.073, 0.112] | 0.133 [0.121, 0.145] |
+| **simulator v2** | 2.32 [1.97, 2.68] | 0.781 [0.731, 0.835] | 0.647 [0.595, 0.699] | 0.026 [0.020, 0.033] | 0.066 [0.054, 0.078] | 0.168 [0.144, 0.195] | 0.143 [0.122, 0.164] | 0.091 [0.072, 0.112] | 0.129 [0.116, 0.143] |
+| grid order | 2.57 [2.15, 3.02] | 0.731 [0.662, 0.801] | 0.595 [0.524, 0.666] | 0.029 [0.025, 0.034] | 0.071 [0.059, 0.083] | 0.185 [0.158, 0.210] | 0.154 [0.133, 0.175] | 0.113 [0.083, 0.162] | 0.139 [0.127, 0.152] |
+| qualifying pace | 2.34 [1.99, 2.71] | 0.782 [0.732, 0.835] | 0.640 [0.587, 0.695] | 0.029 [0.025, 0.033] | 0.069 [0.058, 0.080] | 0.167 [0.143, 0.193] | 0.154 [0.133, 0.175] | 0.094 [0.084, 0.106] | 0.132 [0.119, 0.145] |
+| long-run pace | 4.96 [4.56, 5.40] | 0.196 [0.062, 0.313] | 0.149 [0.050, 0.237] | 0.044 [0.041, 0.048] | 0.119 [0.107, 0.134] | 0.275 [0.241, 0.319] | 0.154 [0.133, 0.175] | 0.220 [0.168, 0.282] | 0.192 [0.174, 0.214] |
+
+Paired differences, other minus simulator v2, by race. (P) means v2 is better and (O) the other is better, where the interval excludes zero.
+
+| Other minus simulator v2 | position error | Spearman | Kendall | Brier win | Brier podium | Brier points | Brier not classified | log loss win | RPS |
+|---|---|---|---|---|---|---|---|---|---|
+| simulator v1 | -0.00 [-0.03, 0.02] | -0.003 [-0.009, 0.001] | -0.003 [-0.008, 0.001] | -0.002 [-0.003, -0.001] (O) | -0.001 [-0.003, 0.002] | +0.029 [0.008, 0.052] (P) | +0.044 [0.029, 0.059] (P) | -0.005 [-0.010, 0.002] | +0.019 [0.007, 0.031] (P) |
+| simulator v2b | +0.01 [-0.01, 0.03] | -0.003 [-0.008, 0.001] | -0.003 [-0.007, 0.001] | -0.000 [-0.001, 0.000] | -0.000 [-0.001, 0.000] | +0.000 [-0.000, 0.001] | +0.000 [0.000, 0.000] | -0.000 [-0.002, 0.002] | +0.000 [-0.000, 0.000] |
+| simulator v2c | +0.00 [-0.02, 0.02] | +0.001 [-0.001, 0.002] | +0.000 [-0.004, 0.004] | +0.000 [-0.000, 0.001] | +0.000 [-0.001, 0.001] | +0.002 [-0.003, 0.007] | +0.010 [0.005, 0.015] (P) | +0.001 [-0.001, 0.002] | +0.004 [0.001, 0.007] (P) |
+| grid order | +0.25 [0.09, 0.45] (P) | -0.050 [-0.095, -0.015] (P) | -0.051 [-0.086, -0.021] (P) | +0.003 [-0.002, 0.007] | +0.005 [0.001, 0.009] (P) | +0.016 [0.002, 0.035] (P) | +0.011 [0.006, 0.016] (P) | +0.022 [-0.003, 0.058] | +0.010 [0.005, 0.017] (P) |
+| qualifying pace | +0.02 [-0.04, 0.09] | +0.001 [-0.004, 0.006] | -0.007 [-0.014, 0.002] | +0.003 [-0.001, 0.007] | +0.003 [-0.001, 0.006] | -0.002 [-0.006, 0.004] | +0.011 [0.007, 0.016] (P) | +0.004 [-0.010, 0.016] | +0.003 [0.001, 0.004] (P) |
+| long-run pace | +2.64 [2.17, 3.16] (P) | -0.585 [-0.715, -0.466] (P) | -0.497 [-0.593, -0.408] (P) | +0.018 [0.011, 0.026] (P) | +0.053 [0.036, 0.074] (P) | +0.107 [0.076, 0.148] (P) | +0.011 [0.006, 0.016] (P) | +0.130 [0.071, 0.198] (P) | +0.063 [0.049, 0.079] (P) |
+
+Exact RPS means, other minus v2: v1 +0.0188 (v2 better in 13 races of 17), v2b +0.00007 (9 of 17), v2c +0.0037 (11 of 17).
+
+Log loss for points: v1 0.833, v2b 0.542, v2c 0.540, v2 0.540, grid order 0.582, qualifying pace 0.520.
+
+**Component metrics** are identical for all four models: lap error 2.752, debiased 0.809, stint pace 0.609, team pace 0.429, degradation slope 0.031. v2 changes no pace parameter.
+
+**Decisions under the rule:**
+- **v2 is kept over v1.**
+  - RPS is better by 0.019 [0.007, 0.031], with position error unchanged.
+  - It is clearly better on points Brier (+0.029) and not-classified Brier (+0.044), and on points log loss (+0.293 [0.144, 0.470]).
+  - v1 is slightly better on win Brier, by 0.002 [0.001, 0.003]. Spreading probability over retirements takes a little from the favourites, and the 2026 winners mostly finished.
+- **v2c is rejected.** With the field hazard for every team, RPS is worse by 0.004 [0.001, 0.007] and not-classified Brier by 0.010 [0.005, 0.015].
+- **v2b against v2: a tie.** RPS differs by 0.00007, 9 races to 8. Under the rule the neutralisations stay (RPS does not rise; position error is 0.01 better). Nothing measurable supports them yet.
+
+**What this shows:**
+- **The whole gain is retirements and non-starts.** Not-classified Brier goes from 0.187, worse than every baseline, to 0.143, better than every baseline (+0.011 [0.007, 0.016] against qualifying pace).
+- **v2 is the first model ahead of the qualifying-pace baseline on RPS,** by 0.003 [0.001, 0.004]. The baseline is still better on points log loss (−0.020 [−0.037, −0.002]).
+- **Neutralisations change almost nothing in these metrics.** Every car follows one fixed plan, so a Safety Car compresses the field without changing who stops when. Stage 5c, with cars that react to a Safety Car, is where they should matter. They are not yet validated by any outcome.
+- **The order is no better than v1's.** Rank correlation and position error do not move. The order still comes from qualifying and pace.
 
 ## Not yet run
 

@@ -38,6 +38,7 @@ ATTRIBUTION_COMPONENTS = (
     "energy",            # energy mode: attack gains time, save costs time, neutral 0 (Stage 4c)
     "noise",             # lap-to-lap variation
     "traffic",           # time lost behind another car, or after being passed
+    "neutralisation",    # time lost under a Safety Car or VSC, or gained at a red-flag restart (Stage 5a)
     "pit_lane",          # pit-lane loss, on the lap the car enters the pits
     "pit_stationary",    # stationary time, same lap
 )
@@ -259,6 +260,90 @@ class EnergyConfig:
                            _finite(self.overtake_pass_bonus, "energy.overtake_pass_bonus", minimum=0.0, maximum=1.0))
 
 
+GREEN, SAFETY_CAR, VSC, RED_FLAG = 0, 1, 2, 3     # track status per lap
+TRACK_STATUS_NAMES = {GREEN: "GREEN", SAFETY_CAR: "SC", VSC: "VSC", RED_FLAG: "RED"}
+
+
+@dataclass(frozen=True, eq=False)
+class IncidentConfig:
+    """Retirements, non-starts and neutralisations (MATHS.md 11 and 12; DECISIONS.md D-050).
+
+    **Retirements.** Each car may fail to start (`dns_prob`). On lap 1 it retires with probability
+    `lap1_hazard`, and on each later lap with `hazard_per_lap`. A retiring car does not complete that lap.
+
+    **Neutralisations.** A retirement brings out a Safety Car, a VSC or a red flag with the given
+    probabilities, starting on the next lap. Independently of retirements, `rate_*` periods per race start
+    on laps drawn uniformly. Durations are drawn from `sc_laps` and `vsc_laps`. A red flag lasts one lap.
+
+    **Under a Safety Car,** the first car laps at `sc_ratio` x the field's median clean lap. Each car behind
+    laps at `sc_catchup_ratio` x its own clean lap, until it is `sc_queue_gap_s` behind the car ahead. That
+    is what compresses the field. There is no passing.
+
+    **Under a VSC,** every car laps at `vsc_ratio` x the field's median clean lap, so gaps are held.
+
+    **A red flag lap** is run like a Safety Car lap. At its end the cars on the lead lap are re-spaced
+    `restart_gap_s` apart (the gaps reset); a car a lap or more down keeps its time. Tyre changes under the
+    red flag are not modelled.
+
+    **Pit stops under either** are cheaper: the lane loss falls by (ratio - 1) x `pit_bypass_s`, the time
+    the pit lane's length takes at racing speed (MATHS.md 9).
+
+    `forced` schedules periods for scenarios and tests, as (kind, first lap 1-based, laps), kind in
+    "SC", "VSC" or "RED".
+    """
+
+    hazard_per_lap: np.ndarray        # (n,)
+    lap1_hazard: np.ndarray           # (n,)
+    dns_prob: np.ndarray              # (n,)
+    p_sc_given_retirement: float
+    p_vsc_given_retirement: float
+    p_red_given_retirement: float
+    rate_sc: float
+    rate_vsc: float
+    rate_red: float
+    sc_laps: tuple[int, ...]
+    vsc_laps: tuple[int, ...]
+    sc_ratio: float
+    vsc_ratio: float
+    sc_catchup_ratio: float
+    sc_queue_gap_s: float
+    restart_gap_s: float
+    pit_bypass_s: float
+    forced: tuple[tuple[str, int, int], ...] = ()
+
+    def __post_init__(self) -> None:
+        for name in ("hazard_per_lap", "lap1_hazard", "dns_prob"):
+            arr = _array(getattr(self, name), np.float64, None, f"incidents.{name}")
+            if np.any(arr < 0) or np.any(arr > 1):
+                raise ConfigError(f"incidents.{name} must be probabilities in [0, 1]")
+            object.__setattr__(self, name, arr)
+        ps = [_finite(getattr(self, f"p_{k}_given_retirement"), f"incidents.p_{k}_given_retirement", minimum=0.0, maximum=1.0)
+              for k in ("sc", "vsc", "red")]
+        if sum(ps) > 1 + 1e-12:
+            raise ConfigError("incidents: the Safety Car, VSC and red-flag probabilities after a retirement sum above 1")
+        for k, v in zip(("sc", "vsc", "red"), ps):
+            object.__setattr__(self, f"p_{k}_given_retirement", v)
+        for name in ("rate_sc", "rate_vsc", "rate_red"):
+            object.__setattr__(self, name, _finite(getattr(self, name), f"incidents.{name}", minimum=0.0))
+        for name in ("sc_laps", "vsc_laps"):
+            laps = tuple(_whole(x, f"incidents.{name}", minimum=1) for x in getattr(self, name))
+            if not laps:
+                raise ConfigError(f"incidents.{name} needs at least one duration")
+            object.__setattr__(self, name, laps)
+        for name in ("sc_ratio", "vsc_ratio", "sc_catchup_ratio"):
+            object.__setattr__(self, name, _finite(getattr(self, name), f"incidents.{name}", minimum=1.0))
+        if self.sc_catchup_ratio > self.sc_ratio:
+            raise ConfigError("incidents.sc_catchup_ratio must not exceed sc_ratio (cars behind close up)")
+        for name in ("sc_queue_gap_s", "restart_gap_s", "pit_bypass_s"):
+            object.__setattr__(self, name, _finite(getattr(self, name), f"incidents.{name}", minimum=0.0))
+        forced = []
+        for kind, lap, laps in self.forced:
+            if kind not in ("SC", "VSC", "RED"):
+                raise ConfigError(f"incidents.forced: unknown kind {kind!r}")
+            forced.append((str(kind), _whole(lap, "incidents.forced lap", minimum=1), _whole(laps, "incidents.forced laps", minimum=1)))
+        object.__setattr__(self, "forced", tuple(forced))
+
+
 @dataclass(frozen=True, eq=False)
 class RulesConfig:
     points: tuple[float, ...]      # points for positions 1, 2, ... (full-distance table)
@@ -317,6 +402,7 @@ class RaceConfig:
     rules: RulesConfig
     plans: tuple[CarPlan, ...]
     energy: EnergyConfig | None = None   # None: energy not modelled (state of charge recorded as missing)
+    incidents: IncidentConfig | None = None   # None: no retirements or neutralisations (Stage 1 behaviour)
 
     def __post_init__(self) -> None:
         if not isinstance(self.event_id, str) or not self.event_id:
@@ -340,6 +426,13 @@ class RaceConfig:
         }
         if self.energy is not None and (self.energy.start_soc_mj.shape != (n,) or self.energy.mode_delta_mj.shape != (n, 3)):
             raise ConfigError(f"energy arrays must cover the {n} cars")
+        if self.incidents is not None:
+            inc = self.incidents
+            if any(a.shape != (n,) for a in (inc.hazard_per_lap, inc.lap1_hazard, inc.dns_prob)):
+                raise ConfigError(f"incident arrays must cover the {n} cars")
+            for kind, lap, _ in inc.forced:
+                if lap > self.n_laps:
+                    raise ConfigError(f"incidents.forced: {kind} on lap {lap} of a {self.n_laps}-lap race")
         if self.tyres.deg_table_s is not None and self.tyres.deg_table_s.shape[:2] != (n, k):
             raise ConfigError(f"tyres.deg_table_s: expected shape ({n}, {k}, ages), got {self.tyres.deg_table_s.shape}")
         for name, (arr, shape) in shapes.items():
@@ -425,6 +518,7 @@ class RaceResult:
     attribution: Mapping[str, np.ndarray]   # component -> (n, L)
     events: tuple[RaceEvent, ...]
     integrity: tuple[CheckOutcome, ...] = ()
+    track_status: np.ndarray | None = None  # (L,) GREEN, SAFETY_CAR, VSC or RED_FLAG per lap (None before Stage 5a)
 
     @property
     def integrity_failures(self) -> tuple[CheckOutcome, ...]:
@@ -461,4 +555,6 @@ def result_hash(result: RaceResult) -> str:
     for name in sorted(result.attribution):
         h.update(name.encode("utf-8"))
         h.update(_canonical_float_bytes(result.attribution[name]))
+    if result.track_status is not None:
+        h.update(np.ascontiguousarray(result.track_status, dtype="<i8").tobytes())
     return h.hexdigest()

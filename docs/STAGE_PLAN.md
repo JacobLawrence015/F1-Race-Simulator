@@ -16,8 +16,11 @@ Version 1, 2026-11-10. The brief's Section 17 stays the base. This file records 
   - 4a (lap filters, race fits, curve comparison, model v1, component metrics, telemetry freeze): done; you said "yes, continue" (commit `6cfe440`).
   - 4b (circuit segmentation, segment-type car profiles, clipping index, Ferrari segment gain and loss for one event): done; you said "continue" (commit `ebfbeab`). This met Stage 4's done criterion of a segment-level Ferrari explanation for one event (Mexico City).
   - 4c (energy model in the engine, inert by default; experiment schema 2; driver traits; Ferrari profile): done and at its checkpoint, 2026-11-13. **Stage 4 is complete.**
-- Next: Stage 5, race dynamics and uncertainty.
-  - 4c (energy and active-aero model, driver and Ferrari profile tables).
+- Stage 4c was committed on your "commit, and continue" (commit `99f577e`).
+- Stage 5 is split (D-050):
+  - 5a (non-starts, retirements, Safety Car, VSC, red flag; model v2; experiment schema 3; the 2023–2025 OpenF1 race history, D-051): done and at its checkpoint, 2026-11-15. v2 is kept over v1.
+  - 5b: overtaking calibration (including Overtake at the detection gap), pit-lane loss per circuit, stationary-time distributions, double stacks.
+  - 5c: strategy policies (including reacting to a Safety Car), weather, scenario profiles.
 
 ## 1. Decisions needed from you
 

@@ -27,7 +27,7 @@ from f1sim.models.race import RaceResult
 from f1sim.models.template import RaceTemplate
 from f1sim.paths import code_version
 
-MODEL_VERSION = "stage4c-energy"   # engine: Stage 1 skeleton + degradation tables (4a) + energy and Overtake (4c)
+MODEL_VERSION = "stage5a-incidents"   # engine: Stage 1 skeleton + degradation tables (4a) + energy (4c) + incidents (5a)
 SCENARIO = "none: incidents, failures, Safety Car and weather are not modelled before Stage 5"
 
 

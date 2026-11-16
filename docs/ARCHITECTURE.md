@@ -116,6 +116,15 @@ legacy/  the pre-existing scripts, if you approve P-003
 - the `grids`, `penalties` and `circuits` tables;
 - a PDF-text cache in `data/cache/`.
 
+**Built in Stage 3** (D-037 to D-041): `validation/` (`metrics`, `baselines`, `backtest`, `report`) and `estimation/prerace.py`, `estimation/v0.py`.
+
+**Built in Stage 4** (D-042 to D-049):
+- 4a: `estimation/laps.py`, `racepace.py`, `history.py` and `v1.py`; `models/tyre_curves.py`; `validation/components.py`; `data/telemetry.py`.
+- 4b: `estimation/traces.py`, `segments.py`, `profiles.py` and `explain.py`; `cli/segment_commands.py`; `config/circuits/2026/`.
+- 4c: `config/energy.py` and `energy_model.yaml`; `estimation/season_profiles.py`.
+
+**Built in Stage 5a** (D-050, D-051): `estimation/incidents.py`, `estimation/v2.py`, `config/model_v2.yaml` and `data/history.py`. Neutralisations live in `engine/race.py` rather than a separate `engine/neutralisation` module, because they change how each lap is run rather than adding a step.
+
 Everything else in the layout above is still to come.
 
 This follows the brief's suggested layout with three changes: `estimation/pit`, `estimation/incidents` and `estimation/overtaking` are added because those parameters are estimated from data like the rest; the engine gains `traffic` and `integrity`; FastF1 becomes `fastf1_optional` (proposal P-001).

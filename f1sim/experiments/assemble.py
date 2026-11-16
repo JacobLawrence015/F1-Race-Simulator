@@ -25,6 +25,13 @@ Energy, Stage 4c (D-048): when `energy.start_soc_mj` is present, the engine mode
 `energy.save_mj_per_lap`, `energy.save_time_s`, `energy.attack_mj_per_lap`, `energy.attack_time_s`,
 `overtake.detection_gap_s` and `overtake.pass_bonus`. Neutral recharge is set to the Recharge limit minus
 what a save stores, so a save is exactly at the limit.
+
+Incidents, Stage 5a (D-050): when `incident.lap1_hazard` is present, the engine models non-starts,
+retirements and neutralisations from `incident.hazard_per_lap.<team>` (clipped to [0, 1], since a drawn
+value can fall outside), `incident.lap1_hazard`, `incident.dns_prob`, `incident.p_given_retirement.<KIND>`
+and `incident.rate_per_race.<KIND>` for SC, VSC and RED, `incident.sc_laps`, `incident.vsc_laps`,
+`incident.sc_ratio`, `incident.vsc_ratio`, `incident.sc_catchup_ratio`, `incident.sc_queue_gap_s`,
+`incident.restart_gap_s` and `incident.pit_bypass_s`.
 """
 from __future__ import annotations
 
@@ -34,8 +41,8 @@ from f1sim.errors import ConfigError
 from f1sim.models.params import EngineValues
 from f1sim.models.tyre_curves import curve_value
 from f1sim.models.race import (
-    CarPlan, CarsConfig, EnergyConfig, FuelConfig, PaceConfig, PitConfig, RaceConfig, RulesConfig, TrafficConfig,
-    TyreConfig,
+    CarPlan, CarsConfig, EnergyConfig, FuelConfig, IncidentConfig, PaceConfig, PitConfig, RaceConfig, RulesConfig,
+    TrafficConfig, TyreConfig,
 )
 from f1sim.models.template import RaceTemplate
 
@@ -92,6 +99,8 @@ def build_race_config(template: RaceTemplate, values: EngineValues, master_seed:
             overtake_pass_bonus=float(values["overtake.pass_bonus"]),
         )
 
+    incidents = incident_config(template, values) if "incident.lap1_hazard" in values else None
+
     return RaceConfig(
         event_id=template.event_id,
         n_laps=template.n_laps,
@@ -133,4 +142,36 @@ def build_race_config(template: RaceTemplate, values: EngineValues, master_seed:
         ),
         plans=tuple(plans),
         energy=energy,
+        incidents=incidents,
+    )
+
+
+def incident_config(template: RaceTemplate, values: EngineValues) -> IncidentConfig:
+    n = len(template.entries)
+
+    def prob(name: str) -> float:
+        return min(1.0, max(0.0, float(values[name])))
+
+    def laps(name: str) -> tuple[int, ...]:
+        raw = values[name]
+        return tuple(int(x) for x in (raw if isinstance(raw, tuple) else (raw,)))
+
+    return IncidentConfig(
+        hazard_per_lap=[prob(f"incident.hazard_per_lap.{e.team_id}") for e in template.entries],
+        lap1_hazard=[prob("incident.lap1_hazard")] * n,
+        dns_prob=[prob("incident.dns_prob")] * n,
+        p_sc_given_retirement=float(values["incident.p_given_retirement.SC"]),
+        p_vsc_given_retirement=float(values["incident.p_given_retirement.VSC"]),
+        p_red_given_retirement=float(values["incident.p_given_retirement.RED"]),
+        rate_sc=float(values["incident.rate_per_race.SC"]),
+        rate_vsc=float(values["incident.rate_per_race.VSC"]),
+        rate_red=float(values["incident.rate_per_race.RED"]),
+        sc_laps=laps("incident.sc_laps"),
+        vsc_laps=laps("incident.vsc_laps"),
+        sc_ratio=float(values["incident.sc_ratio"]),
+        vsc_ratio=float(values["incident.vsc_ratio"]),
+        sc_catchup_ratio=float(values["incident.sc_catchup_ratio"]),
+        sc_queue_gap_s=float(values["incident.sc_queue_gap_s"]),
+        restart_gap_s=float(values["incident.restart_gap_s"]),
+        pit_bypass_s=float(values["incident.pit_bypass_s"]),
     )

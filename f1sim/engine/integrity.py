@@ -10,7 +10,14 @@ import math
 import numpy as np
 
 from f1sim.errors import IntegrityError
-from f1sim.models.race import ATTRIBUTION_COMPONENTS, DSQ, CheckOutcome, RaceConfig, RaceResult
+from f1sim.models.race import (
+    ATTRIBUTION_COMPONENTS, DNS, DSQ, RETIRED, SAFETY_CAR, VSC, CheckOutcome, RaceConfig, RaceResult,
+)
+
+
+def _stopped(res: RaceResult, i: int) -> bool:
+    """Retired or did not start: such a car may complete fewer laps than the flag implies (Stage 5a)."""
+    return res.classification.finish_status[i] in (RETIRED, DNS)
 
 TIME_TOL_S = 1e-6      # accumulated float error over a race is ~1e-10 s; anything above this is a defect
 SUM_TOL_S = 1e-9
@@ -55,8 +62,10 @@ def _lap_counts(cfg: RaceConfig, res: RaceResult) -> CheckOutcome:
     for i in range(cfg.cars.n):
         done = int(c.laps_completed[i])
         row = lt.completed[i]
-        if done < 1 or not row[:done].all() or row[done:].any():
+        if (done < 1 and not _stopped(res, i)) or not row[:done].all() or row[done:].any():
             return _fail(name, f"{res.car_ids[i]}: completed laps are not 1..{done} without gaps")
+        if c.finish_status[i] == DNS and done != 0:
+            return _fail(name, f"{res.car_ids[i]}: did not start but completed {done} laps")
         if not np.all(np.isfinite(lt.lap_time_s[i, :done])) or not np.all(np.isnan(lt.lap_time_s[i, done:])):
             return _fail(name, f"{res.car_ids[i]}: a lap time is missing inside, or present after, the completed laps")
     for lap in range(cfg.n_laps):
@@ -70,11 +79,17 @@ def _lapped_cars(cfg: RaceConfig, res: RaceResult) -> CheckOutcome:
     name = "4_lapped_cars"
     lt, c = res.laps, res.classification
     laps = cfg.n_laps
+    if all(_stopped(res, i) for i in range(cfg.cars.n)):
+        return CheckOutcome(name, "not_applicable", "every car stopped: there is no chequered flag")
     if int(c.laps_completed.max()) != laps:
         return _fail(name, f"the leader completed {int(c.laps_completed.max())} laps, not {laps}")
     flag = float(np.nanmin(lt.cumulative_time_s[:, laps - 1]))
     for i in range(cfg.cars.n):
         done = int(c.laps_completed[i])
+        if _stopped(res, i):
+            if done and lt.cumulative_time_s[i, done - 1] > flag + TIME_TOL_S and done < laps:
+                return _fail(name, f"{res.car_ids[i]} retired after the chequered flag yet completed only {done} laps")
+            continue
         last = lt.cumulative_time_s[i, done - 1]
         started_last = cfg.cars.start_offset_s[i] if done == 1 else lt.cumulative_time_s[i, done - 2]
         if last < flag - TIME_TOL_S:
@@ -89,6 +104,10 @@ def _cumulative_time(cfg: RaceConfig, res: RaceResult) -> CheckOutcome:
     lt = res.laps
     for i in range(cfg.cars.n):
         done = int(res.classification.laps_completed[i])
+        if done == 0:
+            if not np.isnan(res.classification.total_time_s[i]):
+                return _fail(name, f"{res.car_ids[i]}: no lap completed but a total time is set")
+            continue
         expected = cfg.cars.start_offset_s[i] + np.cumsum(lt.lap_time_s[i, :done])
         err = np.max(np.abs(expected - lt.cumulative_time_s[i, :done]))
         if err > TIME_TOL_S:
@@ -121,6 +140,8 @@ def _tyre_age(cfg: RaceConfig, res: RaceResult) -> CheckOutcome:
     lt = res.laps
     for i, plan in enumerate(cfg.plans):
         done = int(res.classification.laps_completed[i])
+        if done == 0:
+            continue
         age, comp, pit = lt.tyre_age_laps[i, :done], lt.compound[i, :done], lt.pit_in[i, :done]
         if age[0] != plan.start_tyre_age_laps or comp[0] != plan.start_compound:
             return _fail(name, f"{res.car_ids[i]}: lap 1 tyre does not match the plan")
@@ -169,6 +190,8 @@ def _tyre_rule(cfg: RaceConfig, res: RaceResult) -> CheckOutcome:
     c, lt = res.classification, res.laps
     breach = {e.car_index for e in res.events if e.kind == "TYRE_RULE_BREACH"}
     for i in range(cfg.cars.n):
+        if _stopped(res, i):
+            continue                      # the two-specification rule (TYR-05) binds cars that run to the flag
         done = int(c.laps_completed[i])
         used = {int(x) for x in lt.compound[i, :done] if cfg.tyres.is_dry[int(x)]}
         satisfied = len(used) >= cfg.rules.dry_specs_required
@@ -189,9 +212,29 @@ def _points_sum(cfg: RaceConfig, res: RaceResult) -> CheckOutcome:
     return _ok(name)
 
 
+def _neutralised_order(cfg: RaceConfig, res: RaceResult) -> CheckOutcome:
+    """Under a Safety Car or VSC nobody passes: among cars that neither pitted nor stopped across two laps,
+    the order at the line on a neutralised lap is the order on the lap before."""
+    name = "11_neutralised_order"
+    track = res.track_status
+    if track is None:
+        return CheckOutcome(name, "not_applicable", "neutralisations are not modelled in this race")
+    lt = res.laps
+    for lap in range(1, cfg.n_laps):
+        if int(track[lap]) not in (SAFETY_CAR, VSC):
+            continue
+        cars = np.flatnonzero(lt.completed[:, lap] & lt.completed[:, lap - 1] & ~lt.pit_in[:, lap]
+                              & ~lt.pit_in[:, lap - 1] & ~lt.pit_out[:, lap - 1])
+        before = cars[np.argsort(lt.cumulative_time_s[cars, lap - 1], kind="stable")]
+        after = cars[np.argsort(lt.cumulative_time_s[cars, lap], kind="stable")]
+        if not np.array_equal(before, after):
+            return _fail(name, f"lap {lap + 1}: the order changed under a neutralisation")
+    return _ok(name)
+
+
 CHECKS = (
     _positions_unique, _order_consistent, _lap_counts, _lapped_cars, _cumulative_time,
-    _lap_time_sums, _tyre_age, _fuel_energy, _tyre_rule, _points_sum,
+    _lap_time_sums, _tyre_age, _fuel_energy, _tyre_rule, _points_sum, _neutralised_order,
 )
 
 

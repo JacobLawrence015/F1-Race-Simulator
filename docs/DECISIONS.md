@@ -609,6 +609,101 @@ Three lists:
 - **Commands:** `f1sim profiles drivers` and `f1sim profiles team <team>`. Reports are in `docs/reports/`.
 - **Clipping time loss.** The time lost after the peak against holding the peak speed, (1/v − 1/v_peak) summed over 5 m steps, is added to the clipping index as a lap-time cost of energy-limited running (`profiles.clipping`, `time_loss_s`).
 
+### D-050 Stage 5 split; incidents and neutralisations; model v2; experiment schema 3
+- **Date:** 2026-11-15 · **Status:** decided; you approved schema 3 ("yes to both") · `models/race.py` (`IncidentConfig`), `engine/race.py`, `engine/integrity.py` (checks 3 to 5, 7, 9 and new 11), `estimation/incidents.py`, `estimation/v2.py`, `config/model_v2.yaml`, `experiments/assemble.py`; MATHS.md 9, 11 and 12
+- **Stage 5 is split,** as Stages 2 and 4 were:
+  - **5a:** non-starts, retirements, Safety Car, VSC and red flag; model v2.
+  - **5b:** overtaking calibration (including Overtake at the detection gap), pit-lane loss per circuit, stationary-time distributions, double stacks.
+  - **5c:** strategy policies (including reacting to a Safety Car), weather, scenario profiles.
+- **Engine.**
+  - **Non-starts and retirements.**
+    - A car may fail to start. On lap 1, and on each later lap, it may retire.
+    - The draws come from the car's own uniform stream (purpose RELIABILITY).
+    - A retiring car does not complete that lap. It is classified if it covered the required share of the winner's laps.
+  - **Triggered neutralisations.** A retirement brings out a Safety Car, a VSC or a red flag with set probabilities, from the next lap. The duration is drawn from a list (purpose INCIDENT).
+  - **Independent neutralisations.**
+    - Each kind has a Poisson count per race, on uniformly drawn laps (purpose SAFETY_CAR).
+    - Where periods overlap, the stronger status wins: red flag over Safety Car, Safety Car over VSC.
+  - **Safety Car lap.**
+    - The first car laps at `sc_ratio` x the field's median clean lap.
+    - The others lap at `sc_catchup_ratio` x their own clean lap, until they are `sc_queue_gap_s` behind the car ahead.
+    - There is no passing.
+  - **VSC lap.** Every car laps at `vsc_ratio` x the field's median clean lap, so gaps are held.
+  - **Red-flag lap.**
+    - It is run as a Safety Car lap. The cars on the lead lap are then re-spaced `restart_gap_s` apart.
+    - A car a lap or more down keeps its time, so it stays laps down.
+    - The first version re-spaced those cars too, which un-lapped them; the backtest's integrity checks caught it.
+  - **Pit stops** under either cost (ratio − 1) x `pit_bypass_s` less (MATHS.md 9).
+  - **Overtake** is off under a Safety Car or red flag, and on the lap after one.
+  - **A car that has taken the flag cannot retire.**
+    - When a lapped car draws a failure after the flag, the engine re-runs the race with the flag time known. It already did this for passes after the flag.
+    - The re-run repeats until nothing changes, at most three times. This is needed because removing a retirement can remove the neutralisation it brought out.
+  - **Attribution** gains a `neutralisation` component: the extra time on neutralised laps, and the gap gained at a red-flag restart.
+  - **With no incidents, the engine is exactly the Stage 4c engine.** Proof:
+    - 40 demo races (54,528 laps) give identical lap times, crossing times, positions and statuses to the committed 4c code;
+    - the regression run's mean positions are unchanged;
+    - the v1 and baseline rows of the backtest below are identical to MODEL_PERFORMANCE.md.
+- **Integrity.**
+  - Checks 3, 4, 5, 7 and 9 now allow cars that stopped: a non-starter has 0 laps, a car with no lap has no total time, and check 4 is not applicable when every car stopped.
+  - **New check 11:** under a Safety Car or VSC, among cars that neither pitted nor stopped, the order at the line is the order on the lap before.
+- **Experiment schema 3, your approval.**
+  - The attribution table gains `neutralisation`. Schema 1 and 2 experiments still read, with it as missing, never 0.
+  - `MODEL_VERSION` is now `stage5a-incidents`. The regression reference was regenerated (D-032's rule), because the result hash covers the new component; the mean positions are unchanged.
+- **Model v2** is model v1, unchanged, plus incident parameters. They are estimated walk-forward from the earlier non-holdout 2026 races, read through race k's own view (`estimation/incidents.py`):
+  - **Retirement hazard per lap after lap 1, by team.**
+    - Retirements over car-laps, shrunk toward the field rate (gamma-Poisson, 600 car-laps of weight).
+    - The field rate is itself shrunk toward 0.0025, with 2,000 car-laps of weight.
+    - The gamma sd is drawn per simulation, and the drawn value is clipped to [0, 1].
+  - **Lap-1 hazard and non-start probability:** field-wide, each with a beta prior (0.02, weight 22 starts).
+  - **P(kind | retirement):** periods deployed within one lap of a retirement, over retirements (A-10), with beta priors.
+  - **Other periods per race,** with gamma priors.
+  - **Circuit factor,** from the 2023–2025 history (D-051).
+    - It is (events at the circuit + 3 x the all-circuit rate) / ((past races + 3) x the all-circuit rate).
+    - It scales both the probabilities and the rates.
+    - Madrid and Sepang have no history, so they get 1.
+  - **Durations** come from the earlier races' periods, once there are three of a kind.
+    - A period ends at its own end message, or at the next deployment of any kind, a red flag included.
+    - The first version paired a Safety Car that a red flag interrupted (Mexico City, lap 44) with a later Safety Car's end message, which gave 19 laps.
+  - **Lap-time ratios:** the median clean lap in each period over the race's median clean lap.
+    - A VSC uses the time between its messages.
+    - A Safety Car uses its whole laps, by lap number. Its "in this lap" message comes at the start of a lap that is also slow.
+  - **Assumed** (`model_v2.yaml`): catch-up ratio 1.20, queue gap 1.0 s, restart gap 0.25 s, pit bypass 25 s.
+  - **The priors are weak** because they were set after the Stage 5 exploration had printed 2026 season totals (LOG.md, session 4).
+  - **The strategy is still v1's fixed plan.** A car does not react to a Safety Car; a planned stop that happens to fall under one is just cheaper. Reacting comes in 5c.
+- **The 2026 facts behind it** (17 completed non-holdout races):
+  - **Retirements:** 72 in 366 starts, 2 of them on lap 1. That is 0.00335 per car-lap after lap 1. Non-starts: 2.1%.
+  - **By team, after shrinkage:** Aston Martin 0.0104 per lap (about 45% of races at 57 laps); Mercedes 0.0019.
+  - **Neutralisations:** 14 Safety Cars, 20 VSCs and 4 red flags. Within one lap of a retirement came 11 of the Safety Cars, 9 VSCs and 2 red flags.
+  - **Lap-time ratios:** 1.39 under a Safety Car, 1.33 under a VSC.
+- **Declared variants (D-045), before any result:**
+  - **v2b:** retirements and non-starts only, with no neutralisations.
+  - **v2c:** every team gets the field hazard.
+- **Outcome** (backtest `20261115T162916Z-backtest-bd64e91c`; per-race differences, other minus v2):
+  - **v2 kept over v1:**
+    - RPS +0.019 [0.007, 0.031];
+    - position error −0.00 [−0.03, 0.02];
+    - not-classified Brier +0.044 [0.029, 0.059].
+
+    v1 is better on win Brier, by 0.002 [0.001, 0.003].
+  - **v2c rejected:** RPS +0.004 [0.001, 0.007]. Team hazards help.
+  - **v2b:** RPS +0.00007 (9 races to 8); position error +0.01 [−0.01, 0.03].
+    - Under the rule, neutralisations are kept. They are kept because the rule decides so, not because they improve anything measurable yet.
+    - With one common fixed plan, they move finishing order very little. Stage 5c, where cars pit under a Safety Car, is where they should matter.
+  - **Model v2 as defined here is the current model.**
+
+### D-051 OpenF1 2023–2025 race history: download and use
+- **Date:** 2026-11-15 · **Status:** decided; you approved the download ("yes to both") · `data/history.py`, `f1sim data history`
+- **What was downloaded.**
+  - For each Grand Prix race of 2023, 2024 and 2025 (70 races; no sprints or testing): OpenF1 `race_control` and `pit`.
+  - Each season's `meetings` and `sessions` calendar.
+  - It used the same source, client, cache and polite rate as the 2026 freeze (D-036). Raw files stay local and git-ignored; the index is `raw/freeze/history-*.json`.
+- **Use in 5a:** only the circuit factor for neutralisations (D-050).
+  - The counts are deployment messages: 0.66 Safety Cars, 0.46 VSCs and 0.16 red flags per race.
+  - A 2026 event is matched to its circuit through `circuit_key` in the 2026 OpenF1 calendar.
+- **Not used for:** retirement rates, pace, or anything else specific to 2026, because the 2026 cars and power units are new.
+- **The `pit` files** are for Stage 5b pit-lane losses; pit-lane geometry carries over between seasons (MATHS.md 9).
+- **No leakage:** all of it predates the 2026 season.
+
 ---
 
 ## Assumptions in force
@@ -624,3 +719,4 @@ Three lists:
 | A-07 | The pit-lane speed limit was 80 km/h at every 2026 event | Event notes are read |
 | A-08 | An event's schedule (its sessions and their times) was public at least 7 days before its first session; `events` and `sessions` rows get that `available_from` | Dated calendar announcements are collected. The one late change known, the Bahrain GP moved to Sepang, was announced on 26 July for a 4 October race |
 | A-09 | A session's entry list is public by the session's scheduled start (`entries.available_from`) | The FIA entry-list documents are read (Stage 2c) |
+| A-10 | A Safety Car, VSC or red flag deployed within one lap of a retirement was brought out by it (D-050) | Race-control messages are matched to each retirement's cause and place |

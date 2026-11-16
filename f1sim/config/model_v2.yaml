@@ -1,0 +1,85 @@
+# Model v2 (Stage 5a; DECISIONS.md D-050, D-051): model v1 (model_v1.yaml, unchanged) plus non-starts,
+# retirements and neutralisations, estimated walk-forward from earlier non-holdout 2026 races
+# (f1sim/estimation/incidents.py) and, for the circuit factor, the 2023-2025 OpenF1 race history.
+#
+# `assumed`: values used as they are (status assumed).
+# `priors`: starting values that earlier races outweigh at the stated weight. They were set after the Stage 5
+#   exploration had printed 2026 season totals (LOG.md, session 4); they are kept weak for that reason.
+model_version: v2
+assumed:
+  sc_catchup_ratio:
+    value: 1.20
+    units: ratio
+    why: a car behind the Safety Car laps at this x its clean lap until it reaches the queue; at about 1.38 for the leader the field closes up by about 16 s per lap
+  sc_queue_gap_s:
+    value: 1.0
+    units: s
+    why: gap at the line between cars queued behind the Safety Car
+  restart_gap_s:
+    value: 0.25
+    units: s
+    why: a red-flag restart from the grid, spaced like the start (start.grid_slot_gap_s)
+  pit_bypass_s:
+    value: 25.0
+    units: s
+    why: under a neutralisation a stop costs (ratio - 1) x this less; at a Safety Car ratio of about 1.38 that is about 9.5 s, roughly half the assumed 20 s lane loss. Not estimated; Stage 5b estimates pit losses per circuit
+  team_hazard_weight_laps:
+    value: 600
+    units: car-laps
+    why: weight of the field hazard in each team's hazard (gamma-Poisson shrinkage)
+  circuit_kappa_races:
+    value: 3
+    units: races
+    why: weight of the all-circuit rate in a circuit's 2023-2025 neutralisation factor
+  min_periods_for_durations:
+    value: 3
+    units: periods
+    why: below this many earlier periods of a kind, durations come from default_durations
+priors:
+  field_hazard_per_lap:
+    value: 0.0025
+    weight: 2000       # car-laps
+    why: retirement probability per car per lap after lap 1
+  lap1_hazard:
+    value: 0.02
+    weight: 22         # starts
+    why: retirement probability per car on lap 1
+  dns_prob:
+    value: 0.02
+    weight: 22         # entries
+    why: probability that a car on the grid does not start
+  p_sc_given_retirement:
+    value: 0.15
+    weight: 5          # retirements
+    why: a Safety Car within one lap of a retirement
+  p_vsc_given_retirement:
+    value: 0.12
+    weight: 5
+    why: a VSC within one lap of a retirement
+  p_red_given_retirement:
+    value: 0.03
+    weight: 5
+    why: a red flag within one lap of a retirement
+  rate_sc_per_race:
+    value: 0.2
+    weight: 2          # races
+    why: Safety Cars per race not within one lap of a retirement
+  rate_vsc_per_race:
+    value: 0.5
+    weight: 2
+    why: VSCs per race not within one lap of a retirement
+  rate_red_per_race:
+    value: 0.1
+    weight: 2
+    why: red flags per race not within one lap of a retirement
+  sc_ratio:
+    value: 1.40
+    weight: 2          # periods
+    why: median lap under a Safety Car over the race's median clean lap
+  vsc_ratio:
+    value: 1.35
+    weight: 2
+    why: median lap under a VSC over the race's median clean lap
+default_durations:
+  sc_laps: [4, 5, 6]
+  vsc_laps: [1, 2, 2]
