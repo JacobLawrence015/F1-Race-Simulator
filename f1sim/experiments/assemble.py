@@ -36,6 +36,15 @@ and `incident.rate_per_race.<KIND>` for SC, VSC and RED, `incident.sc_laps`, `in
 Pit stops, Stage 5b (D-052), each optional: `pit.stationary_log_sd` (spread around the median
 `pit.stationary_s.<team>`), `pit.delay_prob` with `pit.delay_s` (a rare delay drawn from the list), and
 `pit.queue_buffer_s` (double stacks queue; absent: no queue).
+
+Strategy, Stage 5c (D-053), each optional:
+- **Plan menu.** With `strategy.menu` (encoded plans, `estimation.strategy.encode`) and
+  `strategy.menu_weight` (their probabilities), every car draws its plan from the menu on its own
+  RIVAL_POLICY stream. The template's strategy then only sets the starting tyre age.
+- **Policy.** With `policy.min_stint_laps`, the engine runs the contingency rules of `models.race.PolicyConfig`:
+  - `policy.sc_min_stint_laps`, `policy.vsc_window_laps`;
+  - `policy.late_laps_left`, `policy.late_min_age`, `policy.late_compound` (a role, for example SOFT);
+  - `policy.red_flag_change`, `policy.team_orders` (`none` or `hold_position`).
 """
 from __future__ import annotations
 
@@ -45,9 +54,10 @@ from f1sim.errors import ConfigError
 from f1sim.models.params import EngineValues
 from f1sim.models.tyre_curves import curve_value
 from f1sim.models.race import (
-    CarPlan, CarsConfig, EnergyConfig, FuelConfig, IncidentConfig, PaceConfig, PitConfig, RaceConfig, RulesConfig,
-    TrafficConfig, TyreConfig,
+    CarPlan, CarsConfig, EnergyConfig, FuelConfig, IncidentConfig, PaceConfig, PitConfig, PolicyConfig, RaceConfig,
+    RulesConfig, TrafficConfig, TyreConfig,
 )
+from f1sim.models.seeding import Purpose, generator
 from f1sim.models.template import RaceTemplate
 
 
@@ -82,6 +92,8 @@ def build_race_config(template: RaceTemplate, values: EngineValues, master_seed:
         stints = spec.stints
         stops = tuple((stints[i].end_lap, comp_index[stints[i + 1].compound]) for i in range(len(stints) - 1))
         plans.append(CarPlan(comp_index[stints[0].compound], spec.start_tyre_age_laps, stops))
+    if "strategy.menu" in values:
+        plans = sampled_plans(template, values, comp_index, master_seed, simulation_index)
 
     points = values["reg.points_full_distance"]
     if not isinstance(points, tuple):
@@ -104,6 +116,7 @@ def build_race_config(template: RaceTemplate, values: EngineValues, master_seed:
         )
 
     incidents = incident_config(template, values) if "incident.lap1_hazard" in values else None
+    policy = policy_config(values, comp_index) if "policy.min_stint_laps" in values else None
 
     return RaceConfig(
         event_id=template.event_id,
@@ -151,6 +164,50 @@ def build_race_config(template: RaceTemplate, values: EngineValues, master_seed:
         plans=tuple(plans),
         energy=energy,
         incidents=incidents,
+        policy=policy,
+    )
+
+
+def sampled_plans(template: RaceTemplate, values: EngineValues, comp_index: dict[str, int], master_seed: int,
+                  simulation_index: int) -> list[CarPlan]:
+    """Each car's plan for this simulation, drawn from the menu on its own RIVAL_POLICY stream (D-053)."""
+    from f1sim.estimation.strategy import decode
+
+    menu = values["strategy.menu"]
+    menu = menu if isinstance(menu, tuple) else (menu,)
+    weights = np.asarray(_floats(values["strategy.menu_weight"]))
+    if len(weights) != len(menu) or np.any(weights < 0) or weights.sum() <= 0:
+        raise ConfigError("strategy.menu_weight must give one weight of at least 0 per plan in strategy.menu")
+    cum = np.cumsum(weights / weights.sum())
+    decoded = [decode(str(m)) for m in menu]
+    out = []
+    for car, spec in enumerate(template.strategies):
+        u = generator(master_seed, simulation_index, Purpose.RIVAL_POLICY, car).random()
+        plan = decoded[min(int(np.searchsorted(cum, u, side="right")), len(decoded) - 1)]
+        stops = tuple((end, comp_index[plan[i + 1][0]]) for i, (_, end) in enumerate(plan[:-1]))
+        out.append(CarPlan(comp_index[plan[0][0]], spec.start_tyre_age_laps, stops))
+    return out
+
+
+def policy_config(values: EngineValues, comp_index: dict[str, int]) -> PolicyConfig:
+    def whole(name: str, default: int | None) -> int | None:
+        return int(values[name]) if name in values else default
+
+    late = str(values["policy.late_compound"]) if "policy.late_compound" in values else ""
+    if late and late not in comp_index:
+        raise ConfigError(f"policy.late_compound {late!r} is not one of {', '.join(comp_index)}")
+    orders = str(values["policy.team_orders"]) if "policy.team_orders" in values else "none"
+    if orders not in ("none", "hold_position"):
+        raise ConfigError(f"policy.team_orders must be none or hold_position, got {orders!r}")
+    return PolicyConfig(
+        sc_min_stint_laps=whole("policy.sc_min_stint_laps", None),
+        vsc_window_laps=whole("policy.vsc_window_laps", None),
+        late_laps_left=whole("policy.late_laps_left", 0),
+        late_min_age=whole("policy.late_min_age", 0),
+        late_compound=comp_index[late] if late else -1,
+        red_flag_change=bool(values["policy.red_flag_change"]) if "policy.red_flag_change" in values else False,
+        min_stint_laps=int(values["policy.min_stint_laps"]),
+        hold_position=orders == "hold_position",
     )
 
 

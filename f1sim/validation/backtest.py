@@ -42,6 +42,8 @@ from f1sim.estimation.v2 import VARIANTS as V2_VARIANTS
 from f1sim.estimation.v2 import IncidentFactsCache, build_inputs_v2, load_v2_config
 from f1sim.estimation.v3 import VARIANTS as V3_VARIANTS
 from f1sim.estimation.v3 import PassFactsCache, StopFactsCache, build_inputs_v3, load_v3_config
+from f1sim.estimation.v4 import VARIANTS as V4_VARIANTS
+from f1sim.estimation.v4 import StrategyFactsCache, build_inputs_v4, load_v4_config
 from f1sim.experiments.assemble import build_race_config
 from f1sim.experiments.experiment import MODEL_VERSION as ENGINE_VERSION
 from f1sim.experiments.runner import RunSpec, run_simulations
@@ -53,7 +55,8 @@ from f1sim.validation.metrics import (
     METRICS, Forecast, Interval, Outcome, bootstrap_mean, bootstrap_paired, category_counts, race_metrics,
 )
 
-MODELS = ("v0", "v1", "v1b", "v1c", "v1d", "v2", "v2b", "v2c", "v3", "v3b", "v3c")   # variants: estimation.v1/v2/v3.VARIANTS
+MODELS = ("v0", "v1", "v1b", "v1c", "v1d", "v2", "v2b", "v2c", "v3", "v3b", "v3c", "v4", "v4b", "v4c")
+# variants: estimation.v1, v2, v3 and v4 VARIANTS (D-045, D-050, D-052, D-053)
 SIMULATOR = "simulator_v0"
 PREDICTORS = (SIMULATOR,) + bl.BASELINES          # the default, v0-only backtest
 SCHEMA_VERSION = 2
@@ -180,7 +183,7 @@ def run_backtest(snapshot: Snapshot, settings: Settings, *, n_simulations: int, 
         raise ConfigError("no completed non-holdout race to backtest")
     start_of = dict(zip(ev["event_id"], ev["race_start"]))
     round_of = dict(zip(ev["event_id"], ev["round"].astype(int)))
-    cfg0, cfg1, cfg2, cfg3 = load_v0_config(), load_v1_config(), load_v2_config(), load_v3_config()
+    cfg0, cfg1, cfg2, cfg3, cfg4 = load_v0_config(), load_v1_config(), load_v2_config(), load_v3_config(), load_v4_config()
     sims = tuple(simulator_name(m) for m in models)
     predictors = sims + bl.BASELINES
     primary = sims[-1]
@@ -208,6 +211,7 @@ def run_backtest(snapshot: Snapshot, settings: Settings, *, n_simulations: int, 
 
     pass_cache = PassFactsCache(v2_inputs_for, lambda e: race_seed(master_seed, 1000 + round_of[e]),
                                 int(cfg3.a("calibration_simulations")), workers)
+    strategy_cache = StrategyFactsCache()
     caches = {name: bl.SigmaCache(master_seed, i) for i, name in enumerate(bl.BASELINES)}
     records: list[RaceRecord] = []
     for event_id in targets:
@@ -222,7 +226,12 @@ def run_backtest(snapshot: Snapshot, settings: Settings, *, n_simulations: int, 
                 built[m] = build_inputs(view, pre, settings, config=cfg0)
                 continue
             history = [facts_cache.get(view, e) for e in earlier]       # earlier races, through race k's view
-            if m in V3_VARIANTS:
+            if m in V4_VARIANTS:
+                incidents = [incident_cache.get(view, e) for e in earlier]
+                strategies = [strategy_cache.get(view, e) for e in earlier] if V4_VARIANTS[m][0] else []
+                built[m] = build_inputs_v4(view, pre, settings, history, incidents, strategies, config_v1=cfg1,
+                                           config_v2=cfg2, config=cfg4, variant=m)
+            elif m in V3_VARIANTS:
                 incidents = [incident_cache.get(view, e) for e in earlier]
                 stops = [stop_cache.get(view, e) for e in earlier]
                 passes = [pass_cache.get(view, e) for e in earlier] if V3_VARIANTS[m][0] else []
@@ -292,6 +301,7 @@ def run_backtest(snapshot: Snapshot, settings: Settings, *, n_simulations: int, 
         "v2": {"assumed": cfg2.assumed, "priors": cfg2.priors,
                "durations": {k: list(v) for k, v in cfg2.default_durations.items()}},
         "v3": {"assumed": cfg3.assumed, "priors": cfg3.priors, "delays": list(cfg3.default_delays)},
+        "v4": {"assumed": cfg4.assumed, "priors": cfg4.priors},
         "engine": ENGINE_VERSION, "seed": master_seed, "n_simulations": n_simulations, "events": targets,
         "bootstrap": bootstrap, "baseline_priors": [bl.PRIOR_SIGMA, bl.PRIOR_SIGMA_RACES, bl.PRIOR_RETIRE,
                                                     bl.PRIOR_RETIRE_STARTERS],

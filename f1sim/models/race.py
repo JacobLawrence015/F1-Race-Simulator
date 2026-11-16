@@ -411,6 +411,51 @@ class CarPlan:
 
 
 @dataclass(frozen=True, eq=False)
+class PolicyConfig:
+    """Contingency rules on top of each car's plan, the same for every car (MATHS.md 14; DECISIONS.md D-053).
+
+    Evaluated once per lap, before the pit entry, in this order:
+    1. **Planned stop:** the next planned stop is due (its lap has come).
+    2. **Safety Car:** under a Safety Car, a car with a planned stop left takes it now if its stint will be at
+       least `sc_min_stint_laps` laps old at the end of this lap.
+    3. **VSC:** under a VSC, a car takes its next planned stop now if it is at most `vsc_window_laps` away.
+    4. **Late stop:** under a Safety Car, a car with no planned stop left pits for compound `late_compound`
+       if at most `late_laps_left` laps remain and its tyres will be at least `late_min_age` laps old.
+    5. **Red flag:** with `red_flag_change`, every car running at the end of a red-flag lap fits the compound
+       of its next planned stop (using that stop up) or, with none left, a fresh set of its compound. There is
+       no lane or stationary time.
+
+    When a planned stop is taken early, the later planned stops move so that every stint is at least
+    `min_stint_laps` long, but never past the second-last lap. No contingency fires on the last lap.
+
+    Team orders: with `hold_position`, teammates never pass each other on track.
+
+    None of the rules is on by default. With `RaceConfig.policy` None the plans are followed exactly.
+    """
+
+    sc_min_stint_laps: int | None = None
+    vsc_window_laps: int | None = None
+    late_laps_left: int = 0
+    late_min_age: int = 0
+    late_compound: int = -1               # compound index; -1: the late-stop rule is off
+    red_flag_change: bool = False
+    min_stint_laps: int = 1
+    hold_position: bool = False
+
+    def __post_init__(self) -> None:
+        for name in ("sc_min_stint_laps", "vsc_window_laps"):
+            v = getattr(self, name)
+            if v is not None:
+                object.__setattr__(self, name, _whole(v, f"policy.{name}", minimum=0))
+        for name in ("late_laps_left", "late_min_age"):
+            object.__setattr__(self, name, _whole(getattr(self, name), f"policy.{name}", minimum=0))
+        object.__setattr__(self, "late_compound", _whole(self.late_compound, "policy.late_compound", minimum=-1))
+        object.__setattr__(self, "min_stint_laps", _whole(self.min_stint_laps, "policy.min_stint_laps", minimum=1))
+        object.__setattr__(self, "red_flag_change", bool(self.red_flag_change))
+        object.__setattr__(self, "hold_position", bool(self.hold_position))
+
+
+@dataclass(frozen=True, eq=False)
 class RaceConfig:
     """Everything one simulated race needs, as plain numbers (CONTRACTS.md 5.1)."""
 
@@ -429,6 +474,7 @@ class RaceConfig:
     plans: tuple[CarPlan, ...]
     energy: EnergyConfig | None = None   # None: energy not modelled (state of charge recorded as missing)
     incidents: IncidentConfig | None = None   # None: no retirements or neutralisations (Stage 1 behaviour)
+    policy: PolicyConfig | None = None        # None: plans are followed exactly (Stage 1 behaviour)
 
     def __post_init__(self) -> None:
         if not isinstance(self.event_id, str) or not self.event_id:
@@ -459,6 +505,8 @@ class RaceConfig:
             for kind, lap, _ in inc.forced:
                 if lap > self.n_laps:
                     raise ConfigError(f"incidents.forced: {kind} on lap {lap} of a {self.n_laps}-lap race")
+        if self.policy is not None and self.policy.late_compound >= k:
+            raise ConfigError(f"policy.late_compound {self.policy.late_compound} is not one of the {k} compounds")
         if self.tyres.deg_table_s is not None and self.tyres.deg_table_s.shape[:2] != (n, k):
             raise ConfigError(f"tyres.deg_table_s: expected shape ({n}, {k}, ages), got {self.tyres.deg_table_s.shape}")
         for name, (arr, shape) in shapes.items():

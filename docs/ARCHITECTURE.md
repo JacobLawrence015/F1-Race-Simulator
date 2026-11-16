@@ -127,6 +127,8 @@ legacy/  the pre-existing scripts, if you approve P-003
 
 **Built in Stage 5b** (D-052): `estimation/pits.py`, `estimation/overtaking.py`, `estimation/v3.py`, `config/model_v3.yaml`, and `map_simulations` in `experiments/runner.py`.
 
+**Built in Stage 5c** (D-053): `estimation/strategy.py`, `estimation/v4.py` and `config/model_v4.yaml`. The policy lives in `engine/race.py` (`_decide_stops`, `_replan`) rather than a separate `engine/policies` module, because it is a few rules evaluated inside the lap loop.
+
 Everything else in the layout above is still to come.
 
 This follows the brief's suggested layout with three changes: `estimation/pit`, `estimation/incidents` and `estimation/overtaking` are added because those parameters are estimated from data like the rest; the engine gains `traffic` and `integrity`; FastF1 becomes `fastf1_optional` (proposal P-001).

@@ -741,6 +741,51 @@ Three lists:
   - With p_max capped at 1, the scale settled at 1.2 to 1.6, more passes than with the user's priors. But one scale cannot serve Monaco and the high-passing circuits together.
   - The engine ties a pass to the pace advantage, while the 2026 data say the gap at the line matters most (R-25).
 
+
+### D-053 Stage 5c split; strategy policies and plans that differ between cars; model v4
+- **Date:** 2026-11-16 · **Status:** decided · `models/race.py` (`PolicyConfig`), `engine/race.py`, `engine/integrity.py` (check 7), `experiments/assemble.py`, `estimation/strategy.py`, `estimation/v4.py`, `config/model_v4.yaml`; MATHS.md 14
+- **The rest of Stage 5 is split** like the stages before:
+  - **5c:** strategy policies and plans that differ between cars.
+  - **5d:** weather and scenario profiles.
+
+  Weather can hardly be backtested: the data hold no pre-race forecast, and observed weather would leak.
+- **Engine: a policy, the same for every car,** evaluated once per lap before the pit entry. The rules, in order:
+  1. a planned stop that is due;
+  2. under a Safety Car, the next planned stop once the stint is at least `sc_min_stint_laps` old;
+  3. under a VSC, the next planned stop if it is due within `vsc_window_laps`;
+  4. under a late Safety Car, with no stop left and old tyres, a stop for `late_compound`;
+  5. at a red flag, a free change to the next planned set (using that stop up), or to a fresh set (B5.14.4). It has no lane or stationary time and records a `TYRE_CHANGE` event.
+  - After an early stop, later planned stops move so that each stint keeps the minimum length, never past the second-last lap. No rule fires on the last lap.
+  - **Team orders:** with `hold_position`, teammates never pass on track. A shared pit stop can still swap them.
+  - **With no policy, the engine follows the plans exactly,** as before. The demo's result hash is unchanged.
+- **Integrity check 7** allows a policy's stops at other laps, the late compound, and a red-flag reset; without a policy it is as strict as before.
+- **Plans that differ between cars.** Each car draws its plan per simulation from a menu (`strategy.menu`, `strategy.menu_weight`), on its own RIVAL_POLICY stream, so one car's draw never changes another's. The primary team's cars draw too; fixing them to a chosen strategy is Stage 6.
+- **Model v4** = model v2 plus:
+  - **Contingency rules,** with assumed values: Safety Car minimum stint 8 laps, VSC window 5 laps, late stop for softs with up to 15 laps left on tyres at least 10 laps old, red-flag change on.
+  - **The plan menu.**
+    - The base plan is the model's cheapest clean-air plan. Its stop laps are spread by the real spread of 2026 first green-flag stops around each race's median, as a fraction of race distance: a robust sd, with a prior of 0.08 at a weight of 20 stops.
+    - The alternative is the cheapest plan with the other number of stops. It carries the share of real full-distance cars whose number of green-flag stops differed from the race's most common count, with a prior of 0.2 at a weight of 20 cars.
+- **The first menu design was replaced before any result was seen.**
+  - It drew plans with P ∝ exp(−cost / T), with T the maximum-likelihood fit to the real plans' regret under the model's own clean-air costs.
+  - On the mechanism check (Mexico City, 15 earlier races, 52 real plans), the real plans sat 15–44 s from the model's best plan, Marina Bay excepted at 1.7 s. That is further than the average legal plan, so T ran to its upper bound of 2,000 s and the draw was nearly uniform.
+  - **The model's clean-air tyre costs do not rank plans the way teams do (R-26).**
+- **Declared variants (D-045), before any result:**
+  - **v4b:** v4 without the plan menu (every car on v2's common plan, with the contingency rules).
+  - **v4c:** v4 without the contingency rules (drawn plans followed exactly).
+- **Mechanism check, before the backtest** (Mexico City, 200 simulations):
+  - **Fitted values:** stop-lap spread 0.053 of race distance (155 real first stops); other stop count 0.32 (228 cars).
+  - **Simulated first stops** spread by a standard deviation of 9.3 laps; the real per-race values run from 0.8 to 16 laps.
+  - **Pitting in the first laps of a neutralisation:** 53% under a Safety Car (real 54%) and 10% under a VSC (real 14%). Nothing was tuned to these figures.
+- **Outcome** (backtest `20261116T122719Z-backtest-b3a8d631`; per-race differences, other minus v4):
+  - **v4 is not kept.** RPS does not fall: v2 minus v4 is −0.00009 (v4 better in 6 races, worse in 11). Position error is 0.01 worse [−0.04, 0.01].
+  - v4 is better on points log loss (+0.005 [0.002, 0.009]) but worse on win Brier, podium Brier and podium log loss.
+  - **v4b:** RPS −0.00008 against v4 (6 races to 11); it does not beat v2 either (+0.00001). **v4c:** +0.00005 (9 to 8).
+  - **Model v2 stays the current model.** The engine keeps the policy layer, which is off unless given. Stage 6's strategy work and the Ferrari strategy questions need it.
+- **What the null result shows:**
+  - Plan variety is centred on the model's best plan, which is one stop finishing on softs at every one of the 17 races (for example MEDIUM to SOFT on lap 28). Real teams mostly ran MEDIUM to HARD.
+  - Varying the stop lap around the wrong plan spreads the probabilities without making them better.
+  - The contingency rules reproduce the share of cars that pit under a Safety Car, but they cannot move the forecast while the plans themselves are off (R-26).
+
 ---
 
 ## Assumptions in force

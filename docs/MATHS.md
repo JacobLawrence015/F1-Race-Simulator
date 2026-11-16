@@ -401,6 +401,28 @@ Rules are evaluated in a fixed order: forced stops (damage, a stop still needed 
 
 **Team orders:** `none`; `hold_position` (teammates do not attack each other); `swap_if_faster` (if the car behind is faster by the threshold over a set number of laps, the positions are exchanged at a small time cost).
 
+**As built in Stage 5c (D-053; in model v4, which was not kept).**
+- **The engine's policy** (`PolicyConfig`) is the same for every car. Its rules, in order:
+  1. a planned stop that is due;
+  2. under a Safety Car, the next planned stop if the stint is at least 8 laps old at the end of the lap;
+  3. under a VSC, the next planned stop if it is due within 5 laps;
+  4. under a Safety Car with at most 15 laps left, no stop left and tyres at least 10 laps old, a stop for softs;
+  5. at a red flag, a free change to the next planned set, or a fresh one.
+
+  After an early stop, later stops keep the minimum stint, never past the second-last lap. These rules are assumed; they give 53% of cars pitting under a Safety Car and 10% under a VSC, against 54% and 14% in 2026.
+- **Not built:** covering an undercut, extending a stint to avoid traffic, `swap_if_faster`, and weather crossovers (5d).
+- **Plans that differ between cars.** Each car draws from a menu on its RIVAL_POLICY stream:
+
+  ```
+  base plan b = the cheapest clean-air plan;  alternative a = the cheapest with the other number of stops
+  P(plan with stop laps s) = (1 − q) × N(s; s_b, σ)   [b's compounds]   +   q × N(s; s_a, σ)   [a's compounds]
+  σ = spread × race laps,   spread = robust sd of (first green stop − race median) / race laps,   q = share of cars with another stop count
+  ```
+
+  Each stop lap is moved independently. Moves outside three sds or under the minimum stint are left out.
+- **Fitted values:** spread ≈ 0.05–0.06, q ≈ 0.32.
+- **The rejected first design** fitted a temperature T for P ∝ exp(−cost/T). Real plans sit 15–44 s from the model's best, further than the average legal plan, so T ran to its bound (D-053, R-26).
+
 ---
 
 ## 15. Monte Carlo

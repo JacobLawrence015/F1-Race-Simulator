@@ -130,6 +130,7 @@ class _Run:
     track: np.ndarray        # (L,) track status
     stopped_at: np.ndarray   # (n,) lap index the car did not complete (-1: ran to the end; 0 with dns: did not start)
     dns: np.ndarray          # (n,) bool
+    tyre_changes: list       # (lap index, car, compound before, compound after) at a red flag
 
 
 def _pass_probability(p_max: float, k: float, threshold: float, advantage: float) -> float:
@@ -167,6 +168,46 @@ def _stationary(config: RaceConfig, rnd: RandomInputs, lap: int, pitting: np.nda
     return stat
 
 
+def _decide_stops(config: RaceConfig, lap_no: int, status: int, alive: np.ndarray, remaining: list,
+                  stint_laps: np.ndarray, age: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Which cars pit at the end of this lap, onto which compound, and whether that uses up a planned stop
+    (models.race.PolicyConfig, rules 1 to 4). Without a policy, exactly the planned stops."""
+    n = config.cars.n
+    pol = config.policy
+    pitting = np.zeros(n, dtype=bool)
+    planned = np.zeros(n, dtype=bool)
+    new = np.full(n, -1, dtype=np.int64)
+    contingency = pol is not None and lap_no < config.n_laps
+    for i in np.flatnonzero(alive).tolist():
+        nxt = remaining[i][0] if remaining[i] else None
+        if nxt is not None and nxt[0] <= lap_no:
+            pitting[i], planned[i], new[i] = True, True, nxt[1]
+        elif not contingency:
+            continue
+        elif nxt is not None:
+            if status == SAFETY_CAR and pol.sc_min_stint_laps is not None and stint_laps[i] + 1 >= pol.sc_min_stint_laps:
+                pitting[i], planned[i], new[i] = True, True, nxt[1]
+            elif status == VSC and pol.vsc_window_laps is not None and nxt[0] - lap_no <= pol.vsc_window_laps:
+                pitting[i], planned[i], new[i] = True, True, nxt[1]
+        elif (status == SAFETY_CAR and pol.late_compound >= 0 and config.n_laps - lap_no <= pol.late_laps_left
+              and age[i] + 1 >= pol.late_min_age):
+            pitting[i], new[i] = True, pol.late_compound
+    return pitting, new, planned
+
+
+def _replan(stops: list, lap_no: int, config: RaceConfig) -> None:
+    """After a stop on `lap_no`, move later planned stops so that each stint is at least the policy's minimum,
+    never past the second-last lap."""
+    if config.policy is None:
+        return
+    prev, m, last = lap_no, config.policy.min_stint_laps, config.n_laps - 1
+    for k, (lap, comp) in enumerate(stops):
+        lap = min(max(lap, prev + m), last)
+        lap = max(lap, prev + 1)
+        stops[k] = (lap, comp)
+        prev = lap
+
+
 def _schedule(track: np.ndarray, code: int, start: int, length: int) -> None:
     """Mark laps start .. start + length - 1 with `code`, unless a stronger status is already there."""
     span = 1 if code == RED_FLAG else length
@@ -178,7 +219,11 @@ def _schedule(track: np.ndarray, code: int, start: int, length: int) -> None:
 def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) -> _Run:
     n, laps = config.cars.n, config.n_laps
     idx = np.arange(n)
-    stop_at = [dict(plan.stops) for plan in config.plans]
+    remaining = [list(plan.stops) for plan in config.plans]      # planned stops still to come: (lap, compound)
+    stint_laps = np.zeros(n, dtype=np.int64)                      # laps run on the current set in this race
+    pol = config.policy
+    hold = pol is not None and pol.hold_position
+    team = config.cars.team_index.tolist()
     compound = np.array([plan.start_compound for plan in config.plans], dtype=np.int64)
     age = np.array([plan.start_tyre_age_laps for plan in config.plans], dtype=np.float64)
     fuel = config.fuel.start_kg.astype(np.float64)
@@ -197,7 +242,7 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
         pit_in=np.zeros(shape, dtype=bool), components={c: np.full(shape, np.nan) for c in ATTRIBUTION_COMPONENTS},
         passes=[], flag_time=math.nan, soc=np.full(shape, np.nan), recharge=np.full(shape, np.nan),
         mode=np.zeros(shape), overtake=np.zeros(shape, dtype=bool), track=np.zeros(laps, dtype=np.int64),
-        stopped_at=np.full(n, -1, dtype=np.int64), dns=np.zeros(n, dtype=bool),
+        stopped_at=np.full(n, -1, dtype=np.int64), dns=np.zeros(n, dtype=bool), tyre_changes=[],
     )
     comp = out.components
     comp["reference"][:] = pace.reference_lap_s
@@ -248,7 +293,7 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
         status = int(track[lap])
         after_neutral = lap >= 1 and int(track[lap - 1]) in (SAFETY_CAR, RED_FLAG)
 
-        pitting = np.array([lap_no in stops for stops in stop_at], dtype=bool) & alive
+        pitting, new_compound, planned = _decide_stops(config, lap_no, status, alive, remaining, stint_laps, age)
         c_comp = tyres.offset_s[idx, compound]
         if tyres.deg_table_s is None:
             c_deg = tyres.deg_s_per_lap[idx, compound] * age
@@ -263,7 +308,7 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
         c_stat = _stationary(config, rnd, lap, pitting, t_prev)
 
         # Energy: the stint's mode, run as neutral when it would leave the state-of-charge window.
-        mode = np.array([m[stint[i]] if m else 0 for i, m in enumerate(planned_modes)], dtype=np.int64)
+        mode = np.array([m[min(stint[i], len(m) - 1)] if m else 0 for i, m in enumerate(planned_modes)], dtype=np.int64)
         if en is not None:
             delta = en.mode_delta_mj[idx, mode + 1]
             outside = (soc + delta < -1e-12) | (soc + delta > en.soc_window_mj + 1e-12)
@@ -304,6 +349,10 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
                     continue
                 j = chain[-1]
                 if free_l[i] >= cross_l[j] + gap:
+                    chain.append(i)
+                    continue
+                if hold and team[i] == team[j]:            # team orders: hold position behind a teammate
+                    cross_l[i] = cross_l[j] + gap
                     chain.append(i)
                     continue
                 p = _pass_probability(p_max, k, threshold, clean_l[j] - clean_l[i])
@@ -380,13 +429,25 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
         out.mode[:, lap] = mode
         out.overtake[:, lap] = overtake & alive
 
-        if pitting.any():
-            new = np.array([stop_at[i].get(lap_no, compound[i]) for i in range(n)], dtype=np.int64)
-            compound = np.where(pitting, new, compound)
+        for i in np.flatnonzero(planned).tolist():
+            remaining[i].pop(0)
+            _replan(remaining[i], lap_no, config)
+        compound = np.where(pitting, new_compound, compound)
         age = np.where(pitting, 0.0, age + 1.0)
+        stint_laps = np.where(pitting, 0, stint_laps + 1)
+        stint = stint + planned
+        if pol is not None and pol.red_flag_change and status == RED_FLAG:
+            # a free tyre change during the suspension (B5.14.4): the next planned set, or a fresh one
+            for i in np.flatnonzero(alive & ~pitting).tolist():
+                before = int(compound[i])
+                if remaining[i]:
+                    compound[i] = remaining[i].pop(0)[1]
+                    _replan(remaining[i], lap_no, config)
+                    stint[i] += 1
+                age[i], stint_laps[i] = 0.0, 0
+                out.tyre_changes.append((lap, i, before, int(compound[i])))
         fuel = fuel - config.fuel.burn_kg_per_lap
         soc = soc + delta
-        stint = stint + pitting
         t_prev = cross
         order = np.lexsort((idx, cross))
 
@@ -487,6 +548,10 @@ def _assemble(config: RaceConfig, run: _Run) -> RaceResult:
     for lap, i, j in run.passes:
         if completed[i, lap] and completed[j, lap]:
             events.append(RaceEvent(lap + 1, float(run.cross[i, lap]), "OVERTAKE", i, j, ""))
+    for lap, i, before, after in run.tyre_changes:
+        if completed[i, lap]:
+            events.append(RaceEvent(lap + 1, float(run.cross[i, lap]), "TYRE_CHANGE", i, None,
+                                    f"{compounds[before]}->{compounds[after]} under the red flag"))
     for i in np.flatnonzero(run.dns).tolist():
         events.append(RaceEvent(0, 0.0, "DNS", i, None, "did not start"))
     for i in np.flatnonzero((run.stopped_at >= 0) & ~run.dns).tolist():
@@ -543,7 +608,7 @@ def _assemble(config: RaceConfig, run: _Run) -> RaceResult:
     leader = int(running[np.argmin(run.cross[running, laps - 1])]) if running.size else 0
     events.append(RaceEvent(laps, flag, "FINISH", leader, None, "chequered flag"))
     order = {"START": 0, "DNS": 1, "SC_START": 2, "VSC_START": 2, "RED_FLAG": 2, "SC_END": 3, "VSC_END": 3,
-             "RETIREMENT": 4, "OVERTAKE": 5, "PIT_STOP": 6, "TYRE_RULE_BREACH": 7, "FINISH": 8}
+             "RETIREMENT": 4, "OVERTAKE": 5, "PIT_STOP": 6, "TYRE_CHANGE": 6, "TYRE_RULE_BREACH": 7, "FINISH": 8}
     events.sort(key=lambda e: (e.race_time_s, e.lap, order[e.kind], -1 if e.car_index is None else e.car_index))
 
     arrays = []

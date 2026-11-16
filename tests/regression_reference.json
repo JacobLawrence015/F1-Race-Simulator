@@ -28,7 +28,7 @@
   },
   "demo_dataset": "synthetic-demo-v1@9c0c72d6",
   "params_hash": "4fbc42fd509194d18a51700066675503c02fbb0a2cd2a07d25b4718c05d57d27",
-  "model_version": "stage5b-pits",
+  "model_version": "stage5c-policies",
   "master_seed": 20261111,
   "n_simulations": 20,
   "reference_platform": "win32|python 3.15.2|numpy 2.5.4"

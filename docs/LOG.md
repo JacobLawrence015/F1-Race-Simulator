@@ -798,3 +798,44 @@ You said "yes": Stage 5a was committed as `a9b9e76`.
 - scenario profiles.
 
 A gap-based pass model is a candidate for a later declared variant.
+
+### Stage 5c: strategy policies and plans that differ between cars; model v4 (at checkpoint; not kept)
+
+You said "yes, commit and continue": Stage 5b was committed as `4e13303`. **Stage 5 is now split into 5c and 5d** (weather and scenario profiles), D-053.
+
+**Built** (D-053):
+- **Engine policy layer.** Per lap: the planned stop, a cheap stop under a Safety Car, a VSC window, a late stop for softs, and a free red-flag tyre change. Later stops are re-planned after an early one. Hold-position team orders. A `TYRE_CHANGE` event.
+- Check 7 is extended for policy-driven stops. Without a policy the engine is unchanged (same result hash). `MODEL_VERSION` is `stage5c-policies`.
+- **Plan menus,** drawn per car per simulation on the RIVAL_POLICY stream, passed as parameters (no change to the stored format).
+- **Model v4** and the declared variants v4b and v4c.
+
+**The exploration** (17 non-holdout races):
+- Finishers ran 2–15 compound sequences per race. The first green-flag stop spread by a standard deviation of 1–16 laps.
+- Under a Safety Car a mean 54% of cars pitted within two laps; under a VSC, 14%.
+
+**Found and changed before any result:** the first plan-menu design drew plans with P ∝ exp(−cost/T).
+- On the mechanism check, the real plans sat 15–44 s from the model's best plan, further than the average legal plan, so T ran to its 2,000 s bound.
+- It was replaced by the stop-lap-spread design, declared before the backtest. The finding itself is R-26: the model's tyre costs do not rank plans the way teams do.
+
+**Mechanism check** (Mexico City, 200 simulations; nothing tuned to it):
+- spread 0.053 of race distance, other stop count 0.32;
+- simulated first stops spread by 9.3 laps;
+- pitting under a Safety Car 53% (real 54%), under a VSC 10% (real 14%).
+
+**Backtest** `20261116T122719Z-backtest-b3a8d631`, from `uv run f1sim validate backtest -n 1000 --seed 20261112 --models v2,v4b,v4c,v4 --markdown`:
+- v2 minus v4 RPS is −0.00009 (v4 better in 6 of 17 races).
+- **v4 is not kept, and v2 stays the current model.** v4 is better on points log loss (+0.005) but worse on win and podium.
+- The base plan is a one-stop finishing on softs at all 17 races, while teams mostly ran MEDIUM to HARD.
+- The run reproduced an earlier one (`20261116T122001Z-backtest-d5ed2fc2`) exactly.
+
+**Test evidence:** `uv run --locked pytest -q` gives **268 passed in 210 s**, none skipped or failed. `tests/test_policy.py` adds 13 tests.
+
+**Limitations:**
+- One policy for every car.
+- No undercut cover and no traffic-avoiding extension.
+- No `swap_if_faster` team order.
+- The plans are centred on a biased best plan (R-26).
+
+**Next step:** on your "continue", Stage 5d, weather and scenario profiles. These can hardly be backtested, because the data hold no pre-race forecast.
+
+Alternatively, first fix the tyre costs behind the plans (R-26) as a declared variant, because Stage 6's strategy optimisation depends on them.

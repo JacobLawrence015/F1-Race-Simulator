@@ -11,7 +11,7 @@ import numpy as np
 
 from f1sim.errors import IntegrityError
 from f1sim.models.race import (
-    ATTRIBUTION_COMPONENTS, DNS, DSQ, RETIRED, SAFETY_CAR, VSC, CheckOutcome, RaceConfig, RaceResult,
+    ATTRIBUTION_COMPONENTS, DNS, DSQ, RED_FLAG, RETIRED, SAFETY_CAR, VSC, CheckOutcome, RaceConfig, RaceResult,
 )
 
 
@@ -138,6 +138,7 @@ def _lap_time_sums(cfg: RaceConfig, res: RaceResult) -> CheckOutcome:
 def _tyre_age(cfg: RaceConfig, res: RaceResult) -> CheckOutcome:
     name = "7_tyre_age"
     lt = res.laps
+    pol, track = cfg.policy, res.track_status
     for i, plan in enumerate(cfg.plans):
         done = int(res.classification.laps_completed[i])
         if done == 0:
@@ -146,10 +147,18 @@ def _tyre_age(cfg: RaceConfig, res: RaceResult) -> CheckOutcome:
         if age[0] != plan.start_tyre_age_laps or comp[0] != plan.start_compound:
             return _fail(name, f"{res.car_ids[i]}: lap 1 tyre does not match the plan")
         fitted = dict(plan.stops)
+        # with a policy a stop may come at another lap, or be the late stop (D-053)
+        allowed = {c for _, c in plan.stops} | ({pol.late_compound} if pol is not None and pol.late_compound >= 0 else set())
         for lap in range(1, done):
+            red_change = (pol is not None and pol.red_flag_change and track is not None
+                          and int(track[lap - 1]) == RED_FLAG and not pit[lap - 1])
             if pit[lap - 1]:
-                if age[lap] != 0 or comp[lap] != fitted[lap]:
+                right = comp[lap] == fitted.get(lap) if pol is None else comp[lap] in allowed
+                if age[lap] != 0 or not right:
                     return _fail(name, f"{res.car_ids[i]}: tyre not reset correctly after the stop on lap {lap}")
+            elif red_change:
+                if age[lap] != 0 or (comp[lap] != comp[lap - 1] and comp[lap] not in allowed):
+                    return _fail(name, f"{res.car_ids[i]}: tyre not changed correctly under the red flag on lap {lap}")
             elif age[lap] != age[lap - 1] + 1 or comp[lap] != comp[lap - 1]:
                 return _fail(name, f"{res.car_ids[i]}: tyre age or compound changed without a stop on lap {lap + 1}")
     return _ok(name)

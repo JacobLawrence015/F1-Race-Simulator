@@ -96,6 +96,23 @@ Results:
     - The assembled `PitConfig`.
   - **The regression reference** was regenerated for the new engine label only; its result hash is unchanged.
 
+- Stage 5c: 268 passed in 210 s.
+  - **`tests/test_policy.py` (13 tests).**
+    - An empty policy follows the plans exactly.
+    - A Safety Car brings a stop forward; a car on a young stint waits.
+    - A later stop moves to keep the minimum stint.
+    - The VSC window.
+    - The late free stop for softs.
+    - A red-flag tyre change, which uses up the planned stop and costs no lane time.
+    - Hold-position team orders.
+    - 150 random races with policies, incidents and mixed plans pass every integrity check.
+    - Validation, and check 7 catching a tyre reset with no stop.
+    - The plan enumeration agrees with v1's search.
+    - Menu weights: the alternative's share, legal stints, and moves within three sds.
+    - Shrinkage of the variation estimates.
+    - The assembled menu and policy: reproducible draws, every plan drawn.
+  - **The regression reference** was regenerated for the new engine label only; its result hash is unchanged.
+
 Real-data tests read the local raw cache, are skipped with a printed reason where it is absent, and use only non-holdout rounds. The performance budget is 30 s, because run time on the laptop varies by up to about 2.5 times (LOG.md). The download tests use a fake transport and never touch the network (section 1). Markers: `integration`, `regression`, `performance`, `needs_pyarrow`, `windows`. Since P-002 (option C), tests run where the software lives, so section 2's split between the two places no longer applies.
 
 ## 1. Principles

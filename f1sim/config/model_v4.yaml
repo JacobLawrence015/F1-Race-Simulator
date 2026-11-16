@@ -1,0 +1,46 @@
+# Model v4 (Stage 5c; DECISIONS.md D-053): model v2 (model_v1.yaml and model_v2.yaml, unchanged) plus strategy
+# policies (contingency rules) and plans that differ between cars (f1sim/estimation/strategy.py).
+#
+# `assumed`: values used as they are (status assumed). The 2026 facts they were set against (LOG.md,
+#   session 4): under a Safety Car a mean 54% of running cars pitted within two laps (median 50%); under a
+#   VSC a mean 14% (median 5%).
+# `priors`: starting values that earlier races outweigh at the stated weight.
+model_version: v4
+assumed:
+  sc_min_stint_laps:
+    value: 8
+    units: laps
+    why: under a Safety Car a car with a planned stop left takes it once its stint is at least this old, the same minimum stint the plans use
+  vsc_window_laps:
+    value: 5
+    units: laps
+    why: under a VSC a car takes its next planned stop only if it is due within this many laps; the saving is smaller than under a Safety Car
+  late_laps_left:
+    value: 15
+    units: laps
+    why: a Safety Car this late gives a car with no stop left a cheap stop for fresh tyres
+  late_min_age:
+    value: 10
+    units: laps
+    why: the late stop is taken only on tyres at least this old
+  late_compound:
+    value: SOFT
+    units: role
+    why: the softest compound for the short run to the flag
+  red_flag_change:
+    value: true
+    units: flag
+    why: tyres may be changed during a suspension (B5.14.4)
+  min_weight:
+    value: 0.0005
+    units: probability
+    why: plans in the menu less likely than this are dropped and the rest renormalised
+priors:
+  stop_spread_frac:
+    value: 0.08
+    weight: 20         # first stops
+    why: spread (sd) of cars' first green-flag stop around the race median, as a fraction of race distance
+  other_stops_prob:
+    value: 0.2
+    weight: 20         # cars
+    why: share of full-distance cars making a number of green-flag stops other than the race's most common
