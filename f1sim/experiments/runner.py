@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import multiprocessing as mp
 from dataclasses import dataclass
+from typing import Callable
 
 from f1sim.engine.race import simulate_race
 from f1sim.errors import ConfigError
@@ -83,3 +84,36 @@ def run_simulations(spec: RunSpec, *, workers: int = 1, detail: bool = True) -> 
         with ctx.Pool(processes=workers, initializer=_init_worker, initargs=(spec, detail)) as pool:
             parts = [part for chunk in pool.imap(_worker, chunk_bounds(spec.n_simulations, workers)) for part in chunk]
     return concat_columns(parts)
+
+
+_WORKER_SPECS: tuple[RunSpec, ...] = ()
+_WORKER_FN: Callable[[RaceResult], float] | None = None
+
+
+def _init_map_worker(specs: tuple[RunSpec, ...], fn: Callable[[RaceResult], float]) -> None:
+    global _WORKER_SPECS, _WORKER_FN
+    _WORKER_SPECS, _WORKER_FN = specs, fn
+
+
+def _map_worker(job: tuple[int, int, int]) -> list[float]:
+    assert _WORKER_FN is not None
+    k, a, b = job
+    return [_WORKER_FN(simulate_one(_WORKER_SPECS[k], i)) for i in range(a, b)]
+
+
+def map_simulations(specs: list[RunSpec], fn: Callable[[RaceResult], float], *, workers: int = 1) -> list[list[float]]:
+    """`fn(result)` for every simulation of each spec, in simulation order, one list per spec. `fn` must be a
+    module-level function so that worker processes can import it. One pool serves every spec. Nothing is
+    stored; used for calibration (D-052)."""
+    if not isinstance(workers, int) or workers < 1:
+        raise ConfigError("workers must be a whole number >= 1")
+    if workers == 1:
+        return [[fn(simulate_one(spec, i)) for i in range(spec.n_simulations)] for spec in specs]
+    jobs = [(k, a, b) for k, spec in enumerate(specs) for a, b in chunk_bounds(spec.n_simulations, workers)]
+    ctx = mp.get_context("spawn")
+    with ctx.Pool(processes=workers, initializer=_init_map_worker, initargs=(tuple(specs), fn)) as pool:
+        parts = list(pool.imap(_map_worker, jobs))
+    out: list[list[float]] = [[] for _ in specs]
+    for (k, _, _), part in zip(jobs, parts):
+        out[k].extend(part)
+    return out

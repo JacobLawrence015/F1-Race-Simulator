@@ -178,14 +178,40 @@ class FuelConfig:
 
 @dataclass(frozen=True, eq=False)
 class PitConfig:
+    """Pit stops (MATHS.md 9; DECISIONS.md D-052).
+
+    A stop's stationary time is `stationary_s` x exp(`stationary_log_sd` x z), so `stationary_s` is the
+    median. With probability `delay_prob`, a delay drawn uniformly from `delay_s` is added. With
+    `queue_buffer_s` set, a team's second car in on the same lap waits until the first has left plus the
+    buffer (a double stack); the wait is part of the stop's stationary time. The defaults (0, 0, (), None)
+    give the fixed stationary time of Stage 1.
+    """
+
     lane_loss_s: float             # time lost driving through the pit lane instead of past it
-    stationary_s: np.ndarray       # (n,) fixed stationary time in Stage 1
+    stationary_s: np.ndarray       # (n,) median stationary time
+    stationary_log_sd: float = 0.0
+    delay_prob: float = 0.0
+    delay_s: tuple[float, ...] = ()
+    queue_buffer_s: float | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "lane_loss_s", _finite(self.lane_loss_s, "pit.lane_loss_s", minimum=0.0))
         arr = _array(self.stationary_s, np.float64, None, "pit.stationary_s")
         _nonneg(arr, "pit.stationary_s")
         object.__setattr__(self, "stationary_s", arr)
+        object.__setattr__(self, "stationary_log_sd", _finite(self.stationary_log_sd, "pit.stationary_log_sd", minimum=0.0))
+        object.__setattr__(self, "delay_prob", _finite(self.delay_prob, "pit.delay_prob", minimum=0.0, maximum=1.0))
+        delays = tuple(_finite(x, "pit.delay_s", minimum=0.0) for x in self.delay_s)
+        if self.delay_prob > 0 and not delays:
+            raise ConfigError("pit.delay_prob is above 0 but pit.delay_s lists no delays")
+        object.__setattr__(self, "delay_s", delays)
+        if self.queue_buffer_s is not None:
+            object.__setattr__(self, "queue_buffer_s", _finite(self.queue_buffer_s, "pit.queue_buffer_s", minimum=0.0))
+
+    @property
+    def random(self) -> bool:
+        """Does a stop's stationary time need random numbers?"""
+        return self.stationary_log_sd > 0 or self.delay_prob > 0
 
 
 @dataclass(frozen=True, eq=False)

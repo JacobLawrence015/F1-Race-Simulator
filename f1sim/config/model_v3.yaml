@@ -1,0 +1,52 @@
+# Model v3 (Stage 5b; DECISIONS.md D-052): model v2 (model_v1.yaml and model_v2.yaml, unchanged) plus
+# per-circuit pit-lane loss, a stationary-time distribution with rare delays, double-stack queueing and a
+# walk-forward overtaking scale (f1sim/estimation/pits.py, f1sim/estimation/overtaking.py).
+#
+# `assumed`: values used as they are (status assumed).
+# `priors`: starting values that earlier races outweigh at the stated weight. They were set after the
+#   Stage 5b exploration had printed 2026 pit and pass summaries (LOG.md, session 4); they are weak for that
+#   reason.
+model_version: v3
+assumed:
+  stationary_cut_s:
+    value: 4.0
+    units: s
+    why: a green-flag stop longer than this counts as delayed; the main body (median 2.8 s, log sd 0.16) almost never reaches it
+  team_weight_stops:
+    value: 10
+    units: stops
+    why: weight of the field median in each team's median stationary time
+  min_delays:
+    value: 5
+    units: delays
+    why: below this many earlier delays, delay sizes come from default_delays
+  queue_buffer_s:
+    value: 1.0
+    units: s
+    why: in a double stack the second car's service starts this long after the first car has left
+  pass_prior_weight_races:
+    value: 2
+    units: races
+    why: weight of scale 1 (the user's priors unchanged) in the overtaking calibration
+  calibration_simulations:
+    value: 100
+    units: simulations
+    why: per scale and earlier race; the same seeds at every scale, so the curve is smooth
+priors:
+  stationary_median_s:
+    value: 2.8
+    weight: 20         # stops
+    why: field median stationary time of a normal stop
+  stationary_log_sd:
+    value: 0.15
+    weight: 20         # stops
+    why: spread of normal stops around the team median, on the log scale
+  delay_prob:
+    value: 0.10
+    weight: 20         # stops
+    why: share of green-flag stops with a delay
+  bypass_offset_s:
+    value: 3.0
+    weight: 2          # races
+    why: lane time minus lap-based lane loss (what the car would have taken on track over the same stretch, less out-lap and in-lap costs)
+default_delays: [1.5, 4.0, 10.0]

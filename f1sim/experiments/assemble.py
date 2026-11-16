@@ -32,6 +32,10 @@ value can fall outside), `incident.lap1_hazard`, `incident.dns_prob`, `incident.
 and `incident.rate_per_race.<KIND>` for SC, VSC and RED, `incident.sc_laps`, `incident.vsc_laps`,
 `incident.sc_ratio`, `incident.vsc_ratio`, `incident.sc_catchup_ratio`, `incident.sc_queue_gap_s`,
 `incident.restart_gap_s` and `incident.pit_bypass_s`.
+
+Pit stops, Stage 5b (D-052), each optional: `pit.stationary_log_sd` (spread around the median
+`pit.stationary_s.<team>`), `pit.delay_prob` with `pit.delay_s` (a rare delay drawn from the list), and
+`pit.queue_buffer_s` (double stacks queue; absent: no queue).
 """
 from __future__ import annotations
 
@@ -128,6 +132,10 @@ def build_race_config(template: RaceTemplate, values: EngineValues, master_seed:
         pit=PitConfig(
             lane_loss_s=float(values["pit.lane_loss_s"]),
             stationary_s=[float(values[f"pit.stationary_s.{e.team_id}"]) for e in entries],
+            stationary_log_sd=float(values["pit.stationary_log_sd"]) if "pit.stationary_log_sd" in values else 0.0,
+            delay_prob=float(values["pit.delay_prob"]) if "pit.delay_prob" in values else 0.0,
+            delay_s=_floats(values["pit.delay_s"]) if "pit.delay_s" in values else (),
+            queue_buffer_s=float(values["pit.queue_buffer_s"]) if "pit.queue_buffer_s" in values else None,
         ),
         traffic=TrafficConfig(
             min_gap_s=float(values["traffic.min_gap_s"]),
@@ -144,6 +152,10 @@ def build_race_config(template: RaceTemplate, values: EngineValues, master_seed:
         energy=energy,
         incidents=incidents,
     )
+
+
+def _floats(raw) -> tuple[float, ...]:
+    return tuple(float(x) for x in (raw if isinstance(raw, tuple) else (raw,)))
 
 
 def incident_config(template: RaceTemplate, values: EngineValues) -> IncidentConfig:

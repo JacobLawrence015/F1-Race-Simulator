@@ -18,8 +18,8 @@ Version 1, 2026-11-10. The brief's Section 17 stays the base. This file records 
   - 4c (energy model in the engine, inert by default; experiment schema 2; driver traits; Ferrari profile): done and at its checkpoint, 2026-11-13. **Stage 4 is complete.**
 - Stage 4c was committed on your "commit, and continue" (commit `99f577e`).
 - Stage 5 is split (D-050):
-  - 5a (non-starts, retirements, Safety Car, VSC, red flag; model v2; experiment schema 3; the 2023–2025 OpenF1 race history, D-051): done and at its checkpoint, 2026-11-15. v2 is kept over v1.
-  - 5b: overtaking calibration (including Overtake at the detection gap), pit-lane loss per circuit, stationary-time distributions, double stacks.
+  - 5a (non-starts, retirements, Safety Car, VSC, red flag; model v2; experiment schema 3; the 2023–2025 OpenF1 race history, D-051): done; you said "yes" to committing it (commit `a9b9e76`). v2 is kept over v1.
+  - 5b (per-circuit pit-lane loss, stationary-time distributions, double stacks, overtaking calibration, the Overtake feasibility check; model v3, D-052): done and at its checkpoint, 2026-11-16. **v3 is not kept; v2 stays current.** The engine keeps the new pit features, which are off unless given.
   - 5c: strategy policies (including reacting to a Safety Car), weather, scenario profiles.
 
 ## 1. Decisions needed from you

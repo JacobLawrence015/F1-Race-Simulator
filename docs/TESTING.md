@@ -82,6 +82,20 @@ Results:
   - **The schema test** now covers schema 3: a schema 2 attribution table reads `neutralisation` as missing.
   - **The regression reference was regenerated** (D-050). The mean positions are identical, and 40 demo races match the committed 4c engine lap for lap.
 
+- Stage 5b: 255 passed in 369 s.
+  - **`tests/test_pits.py` (10 tests).**
+    - The default `PitConfig` is the fixed stationary time.
+    - The spread and the delay give the expected stationary times.
+    - A team's second car waits for the first plus the buffer; different teams never queue.
+    - Under a Safety Car, the second car of a double stack waits.
+    - Pass counting on hand-made orders: a swap, a neutral lap, a pit stop, two passes.
+    - Simulated passes equal the engine's OVERTAKE events.
+    - The overtaking scale recovers a planted 2.0, and a strong prior holds it near 1.
+    - The pit estimates recover planted medians, spread, delay rate and size, and lane loss.
+    - `map_simulations` gives the same results with 1 and 2 workers.
+    - The assembled `PitConfig`.
+  - **The regression reference** was regenerated for the new engine label only; its result hash is unchanged.
+
 Real-data tests read the local raw cache, are skipped with a printed reason where it is absent, and use only non-holdout rounds. The performance budget is 30 s, because run time on the laptop varies by up to about 2.5 times (LOG.md). The download tests use a fake transport and never touch the network (section 1). Markers: `integration`, `regression`, `performance`, `needs_pyarrow`, `windows`. Since P-002 (option C), tests run where the software lives, so section 2's split between the two places no longer applies.
 
 ## 1. Principles

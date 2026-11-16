@@ -125,6 +125,8 @@ legacy/  the pre-existing scripts, if you approve P-003
 
 **Built in Stage 5a** (D-050, D-051): `estimation/incidents.py`, `estimation/v2.py`, `config/model_v2.yaml` and `data/history.py`. Neutralisations live in `engine/race.py` rather than a separate `engine/neutralisation` module, because they change how each lap is run rather than adding a step.
 
+**Built in Stage 5b** (D-052): `estimation/pits.py`, `estimation/overtaking.py`, `estimation/v3.py`, `config/model_v3.yaml`, and `map_simulations` in `experiments/runner.py`.
+
 Everything else in the layout above is still to come.
 
 This follows the brief's suggested layout with three changes: `estimation/pit`, `estimation/incidents` and `estimation/overtaking` are added because those parameters are estimated from data like the rest; the engine gains `traffic` and `integrity`; FastF1 becomes `fastf1_optional` (proposal P-001).

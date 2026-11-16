@@ -704,6 +704,43 @@ Three lists:
 - **The `pit` files** are for Stage 5b pit-lane losses; pit-lane geometry carries over between seasons (MATHS.md 9).
 - **No leakage:** all of it predates the 2026 season.
 
+
+### D-052 Pit stops and overtaking calibration; model v3
+- **Date:** 2026-11-16 · **Status:** decided · `models/race.py` (`PitConfig`), `engine/race.py`, `experiments/assemble.py`, `experiments/runner.py` (`map_simulations`), `estimation/pits.py`, `estimation/overtaking.py`, `estimation/v3.py`, `config/model_v3.yaml`; MATHS.md 8 and 9
+- **Engine.**
+  - **Stationary time** of a stop is the team median x exp(sd x z), plus, with probability q, a delay drawn uniformly from a list. The draws come from the car's PIT_STOP stream, drawn only when the spread or the delay is above 0.
+  - **Double stacks.** With `queue_buffer_s` set, a team's second car in on the same lap waits until the first has left plus the buffer. Arrival order and spacing are taken from the gap at the line at the start of the lap. The wait is part of the stop's stationary time, so no new attribution column and no change to the stored format.
+  - **The defaults are the fixed stationary time of Stage 1.** The demo's results are unchanged (the regression hash is the same).
+- **Data facts behind it** (17 non-holdout races; set the weak priors):
+  - **Stationary times.** 402 green-flag stops have one. The body (4 s or under, 307 stops) has a median of 2.8 s and a log sd of 0.16. Team medians run 2.5–3.3 s.
+  - **Delays.** 95 stops are over 4 s and 50 over 6 s, up to 27 s; the lane times rise with them. Served penalties cannot be told apart: race control's penalty messages carry no driver.
+  - **Unplanned stops.** Stops on laps 1–3 are mostly repairs after lap-1 damage. The engine has no unplanned stops, so they are left out.
+  - **Lane times.** The 2023–2025 OpenF1 lane times (2,339 stops) match 2026 at most circuits within about 1 s.
+  - **Lap-based lane loss** is about 3 s below the lane time, on the median.
+  - **Teammates in on the same lap** under green: 37 times, mostly 6–50 s apart, so they rarely queued. Under a Safety Car: 29.
+- **Overtaking data** (U-09):
+  - The 2026 pass rate falls steeply with the gap at the line: 41% under 0.4 s, 16% at 0.4–0.6 s, 6% at 0.6–0.8 s, about 2% from 0.9 to 1.4 s.
+  - There is no jump at the 1 s detection gap: 1.5% just under it against 2.9% just over, and no clean step with pace advantage held level.
+  - **So the effect of Overtake cannot be separated from the effect of the gap with line timing.** `overtake.pass_bonus` stays 0, and the calibrated pass chance absorbs Overtake.
+  - The user's circuit priors rank the 2026 circuits' pass rates only loosely (Spearman 0.48).
+- **Model v3** = model v2 plus, walk-forward from the earlier non-holdout races:
+  - **Lane loss per circuit:** the circuit's median 2023–2025 lane time minus a bypass offset. The offset is the median over earlier 2026 races of (lane time − lap-based lane loss), with a prior of 3 s at a weight of 2 races. Madrid and Sepang have no history, so they use the earlier races' median lap-based loss. **The common plan is chosen with this lane loss.**
+  - **Stationary times:** team medians shrunk toward the field (10 stops of weight); a pooled log sd; a delay probability (beta prior); delay sizes from the earlier excesses. Green-flag stops after lap 3 only.
+  - **Double-stack queue,** with an assumed buffer of 1.0 s.
+  - **Overtaking scale.** p_max = min(1, s x the user's circuit prior). Each earlier race is simulated at seven scales (0.25 to 3) with model v2's inputs from its own race-start view, 100 simulations per scale on common seeds. s minimises the squared log difference between simulated and real pass counts, with a prior at s = 1 of weight 2 races. Passes are counted the same way in both: order swaps at the line between consecutive green laps, from lap 2, with neither car pitting.
+- **Declared variants (D-045), before any result:**
+  - **v3b:** v3 without the overtaking calibration.
+  - **v3c:** v3 without the stationary-time distribution and the queue.
+- **Before the backtest, the calibration check showed** that with the user's priors the engine makes too few passes: Albert Park 21 against 58 real, Suzuka 22 against 40, Monza 71 against 102; Monaco matched, at 14. Even with p_max capped at 1, Albert Park reaches only 42, because the pass chance also depends on pace advantage through the logistic.
+- **Outcome** (backtest `20261116T104856Z-backtest-2d0bf35d`; per-race differences, other minus v3):
+  - **v3 is not kept.** RPS does not fall: v2 minus v3 is −0.00006 (v3 better in 8 races, worse in 9), with position error +0.01 [−0.03, 0.05]. It is better on points log loss (+0.005 [0.002, 0.010]), but the rule is RPS.
+  - **v3b:** RPS +0.00003 against v3 (8 races to 8). **v3c:** −0.00001 (7 to 10). Neither beats v2.
+  - **Model v2 stays the current model.** The engine keeps the stationary-time distribution and the queue, which are off unless given, because Stage 5c's strategy policies need them.
+- **What the null result shows:**
+  - Order and probabilities barely depend on these parts while every car runs one fixed plan.
+  - With p_max capped at 1, the scale settled at 1.2 to 1.6, more passes than with the user's priors. But one scale cannot serve Monaco and the high-passing circuits together.
+  - The engine ties a pass to the pace advantage, while the 2026 data say the gap at the line matters most (R-25).
+
 ---
 
 ## Assumptions in force

@@ -252,6 +252,22 @@ so that the chance of at least one pass over a lap equals your `p_lap` exactly. 
 
 **Lapped cars.** A lapped car being passed loses a set time and the lapping car a smaller one, estimated from laps with blue flags.
 
+**As built in Stage 5b (D-052; model v3, not kept).**
+- **The engine** still makes one logistic attempt per lap when a car is held up. `overtake.pass_bonus` stays 0, because the Overtake effect could not be measured (below).
+- **The calibration.** p_max = min(1, s × the user's circuit prior). s is fitted walk-forward so that simulated passes in the earlier races match real ones:
+
+  ```
+  s = argmin Σ_j (log(sim_j(s) + 1) − log(obs_j + 1))² + 2 (log s)²
+  ```
+
+  - sim_j(s) is the mean over 100 common-seed simulations of race j, with model v2's inputs from j's own race-start view, at seven scales from 0.25 to 3. It is interpolated in log s.
+  - A pass is an order swap at the line between consecutive green laps, from lap 2, with neither car pitting. Real and simulated races are counted with the same function.
+- **2026 facts** (17 races):
+  - **By gap at the line:** the pass rate is 41% under 0.4 s, 16% at 0.4–0.6 s, 6% at 0.6–0.8 s, and about 2% from 0.9 to 1.4 s.
+  - **By pace advantage:** 8% when the car behind is slower, about 30% when it is more than 0.8 s a lap faster.
+  - **Overtake at the 1 s detection gap:** no jump. 1.5% just under the gap, 2.9% just over, and no clean step with pace advantage held level. With line timing, Overtake's effect cannot be separated from the effect of the gap (U-09).
+- **The engine's passes against real ones.** With the user's priors the engine makes too few passes: Albert Park 21 against 58, Suzuka 22 against 40, Monza 71 against 102. Monaco matched, at 14. The fitted s was 1.2–1.6. The engine ties passing to pace advantage, while the data say the gap at the line matters more; adding a gap term to `x` is the candidate (R-25).
+
 ---
 
 ## 9. Pit stops
@@ -269,6 +285,19 @@ time lost = lane_time − bypass_time + stationary + queue
 - Cold tyres on the out-lap are the tyre model's warm-up term, not part of pit loss. Traffic at pit exit is handled by the traffic model, because the car rejoins at its real cumulative time.
 
 Pit-lane geometry persists between seasons, so `lane_time` may use earlier years (justified in `DECISIONS.md`). Stationary times are 2026 only.
+
+**As built in Stage 5b (D-052; in model v3, which was not kept, so v2's fixed values remain current).**
+
+```
+stationary = median_team × exp(σ × z)  + [u < q] × delay,   delay drawn uniformly from earlier excesses
+wait (2nd car of a team in on the same lap) = max(0, start_1 + stationary_1 + buffer − start_2)
+lane loss(circuit) = median 2023–25 lane time(circuit) − b,   b = median over earlier 2026 races of (lane time − lap-based lane loss)
+lap-based lane loss = in-lap + out-lap − 2 × median clean green lap within five laps − stationary
+```
+
+- **Fitted values:** σ ≈ 0.15, q ≈ 0.18, b ≈ 3.6 s. Team medians run 2.5–3.3 s, shrunk toward the field with 10 stops of weight.
+- **What counts:** green-flag stops after lap 3 only. Stops on laps 1–3 are mostly repairs after lap-1 damage, which the engine does not model.
+- **Delays include served penalties,** which the data cannot separate from slow stops.
 
 **As built in Stage 5a (D-050).** The lane loss is still one assumed number (20 s) for every circuit. Under a Safety Car or VSC it falls by `(ratio − 1) × pit_bypass_s`, with `pit_bypass_s` = 25 s assumed. At ratio 1.39 a stop is about 9.7 s cheaper. Per-circuit lane and bypass times come in Stage 5b.
 

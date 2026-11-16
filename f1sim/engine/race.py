@@ -63,6 +63,8 @@ class RandomInputs:
     reliability_u: np.ndarray | None = None   # (n, L + 1) purpose RELIABILITY: [0] non-start, [l + 1] lap l
     trigger_u: np.ndarray | None = None       # (n, L, 2) purpose INCIDENT: neutralisation kind, duration
     independent: tuple[tuple[int, int, int], ...] = ()   # (code, first lap index, laps), purpose SAFETY_CAR
+    pit_z: np.ndarray | None = None           # (n, L) standard normal, purpose PIT_STOP: stationary-time spread
+    pit_u: np.ndarray | None = None           # (n, L, 2) uniform, purpose PIT_STOP: delay or not, which delay
 
 
 def _independent_periods(config: RaceConfig) -> tuple[tuple[int, int, int], ...]:
@@ -88,8 +90,17 @@ def draw_random_inputs(config: RaceConfig) -> RandomInputs:
         u[car] = generator(config.master_seed, config.simulation_index, Purpose.OVERTAKE, car).random(laps)
     z.setflags(write=False)
     u.setflags(write=False)
+    pit_z = pit_u = None
+    if config.pit.random:
+        pit_z, pit_u = np.empty((n, laps)), np.empty((n, laps, 2))
+        for car in range(n):
+            rng = generator(config.master_seed, config.simulation_index, Purpose.PIT_STOP, car)
+            pit_z[car] = rng.standard_normal(laps)
+            pit_u[car] = rng.random((laps, 2))
+        pit_z.setflags(write=False)
+        pit_u.setflags(write=False)
     if config.incidents is None:
-        return RandomInputs(z, u)
+        return RandomInputs(z, u, pit_z=pit_z, pit_u=pit_u)
     rel = np.empty((n, laps + 1))
     trig = np.empty((n, laps, 2))
     for car in range(n):
@@ -97,7 +108,7 @@ def draw_random_inputs(config: RaceConfig) -> RandomInputs:
         trig[car] = generator(config.master_seed, config.simulation_index, Purpose.INCIDENT, car).random((laps, 2))
     rel.setflags(write=False)
     trig.setflags(write=False)
-    return RandomInputs(z, u, rel, trig, _independent_periods(config))
+    return RandomInputs(z, u, rel, trig, _independent_periods(config), pit_z, pit_u)
 
 
 @dataclass
@@ -126,6 +137,34 @@ def _pass_probability(p_max: float, k: float, threshold: float, advantage: float
     if x > 700.0:  # exp would overflow; the probability is zero to machine precision
         return 0.0
     return p_max / (1.0 + math.exp(x))
+
+
+def _stationary(config: RaceConfig, rnd: RandomInputs, lap: int, pitting: np.ndarray, t_prev: np.ndarray) -> np.ndarray:
+    """Stationary time of each car stopping on this lap: its median, spread and rare delay, plus any wait
+    behind a teammate in the box (D-052). 0 for a car that does not stop."""
+    pit = config.pit
+    stat = np.where(pitting, pit.stationary_s, 0.0)
+    if pit.random:
+        spread = np.exp(pit.stationary_log_sd * rnd.pit_z[:, lap])
+        delay = np.zeros_like(stat)
+        if pit.delay_prob > 0:
+            hit = rnd.pit_u[:, lap, 0] < pit.delay_prob
+            which = np.minimum((rnd.pit_u[:, lap, 1] * len(pit.delay_s)).astype(np.int64), len(pit.delay_s) - 1)
+            delay = np.where(hit, np.asarray(pit.delay_s)[which], 0.0)
+        stat = np.where(pitting, pit.stationary_s * spread + delay, 0.0)
+    if pit.queue_buffer_s is not None and pitting.sum() > 1:
+        team = config.cars.team_index
+        for t in np.unique(team[pitting]).tolist():
+            cars = np.flatnonzero(pitting & (team == t))
+            if cars.size < 2:
+                continue
+            cars = cars[np.lexsort((cars, t_prev[cars]))]          # in the order they arrive
+            free_at = t_prev[cars[0]] + stat[cars[0]]               # when the box is free again, in lap-start time
+            for i in cars[1:].tolist():
+                wait = max(0.0, free_at + pit.queue_buffer_s - t_prev[i])
+                stat[i] += wait
+                free_at = t_prev[i] + stat[i]
+    return stat
 
 
 def _schedule(track: np.ndarray, code: int, start: int, length: int) -> None:
@@ -221,7 +260,7 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
             ratio = inc.vsc_ratio if status == VSC else inc.sc_ratio
             lane = max(0.0, lane - (ratio - 1.0) * inc.pit_bypass_s)       # cheaper stop: the field is slower
         c_lane = np.where(pitting, lane, 0.0)
-        c_stat = np.where(pitting, config.pit.stationary_s, 0.0)
+        c_stat = _stationary(config, rnd, lap, pitting, t_prev)
 
         # Energy: the stint's mode, run as neutral when it would leave the state-of-charge window.
         mode = np.array([m[stint[i]] if m else 0 for i, m in enumerate(planned_modes)], dtype=np.int64)

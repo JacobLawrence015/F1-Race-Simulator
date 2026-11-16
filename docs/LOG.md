@@ -753,3 +753,48 @@ You said "commit, and continue". Stage 4c was committed as `99f577e`. You then a
 - overtaking calibrated on 2026 passes, including Overtake at the detection gap (U-09).
 
 Each will be backtested against v2 under D-045.
+
+## Session 4, continued · 2026-11-16 · Stage 5b
+
+You said "yes": Stage 5a was committed as `a9b9e76`.
+
+### Stage 5b: pit stops and overtaking calibration; model v3 (at checkpoint; not kept)
+
+**Built** (D-052):
+- **Engine:**
+  - stationary time per stop, as a team median times a log-normal spread, plus a rare delay drawn from a list;
+  - double-stack queueing, where a team's second car waits for the first plus a buffer.
+
+  Both are off unless given; the demo's result hash is unchanged. `MODEL_VERSION` is `stage5b-pits`.
+- **`map_simulations`:** a per-simulation function over several specs in one worker pool, for calibration.
+- **Pass counting** (`estimation/overtaking.py`), the same for real and simulated races, and a walk-forward overtaking scale fitted by simulating each earlier race.
+- **Pit estimates** (`estimation/pits.py`): green-flag stops after lap 3, team medians, spread, delays, and lane loss per circuit from the 2023–2025 lane times.
+- **Model v3** and the declared variants v3b and v3c.
+
+**The exploration that set the weak priors** (17 non-holdout races):
+- **Stationary times:** body median 2.8 s, log sd 0.16, team medians 2.5–3.3 s. 24% of green-flag stops are over 4 s, up to 27 s; served penalties cannot be told apart.
+- **Lane times:** the 2023–2025 values match 2026 within about 1 s at most circuits, and lap-based lane loss is about 3 s below the lane time.
+- **Passes against the gap at the line:** 41% under 0.4 s, falling to about 2% beyond 0.9 s.
+- **U-09 answered:** there is no jump at the 1 s detection gap, so Overtake's effect cannot be measured with line timing.
+- **Your circuit priors** match 2026 pass rates loosely (Spearman 0.48). With them, the engine makes a third to two thirds of the real passes; Monaco matches.
+
+**Backtest** `20261116T104856Z-backtest-2d0bf35d`, from `uv run f1sim validate backtest -n 1000 --seed 20261112 --models v2,v3b,v3c,v3 --markdown`:
+- Every RPS difference is under 0.0001. v2 minus v3 is −0.00006, with v3 better in 8 races of 17.
+- **v3 is not kept, and v2 stays the current model.** v3 is better on points log loss (+0.005 [0.002, 0.010]), but the rule is RPS.
+- The run reproduced an earlier run of the same code exactly.
+
+**Test evidence:** `uv run --locked pytest -q` gives **255 passed in 369 s**, none skipped or failed. `tests/test_pits.py` adds 10 tests.
+
+**Limitations:**
+- Every car still runs one fixed plan, which is why pit detail changes so little.
+- The pass model has no gap term (R-25).
+- Delays include served penalties.
+- Unplanned stops (damage) are not modelled.
+- The bypass offset is one number for every circuit.
+
+**Next step:** on your "continue", Stage 5c:
+- strategy policies: plans that differ between cars, and reacting to a Safety Car;
+- weather;
+- scenario profiles.
+
+A gap-based pass model is a candidate for a later declared variant.
