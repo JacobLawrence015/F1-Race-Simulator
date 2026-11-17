@@ -787,7 +787,7 @@ Three lists:
   - The contingency rules reproduce the share of cars that pit under a Safety Car, but they cannot move the forecast while the plans themselves are off (R-26).
 
 ### D-054 Tyre costs from the plans teams chose (R-26); model v5
-- **Date:** 2026-11-16 · **Status:** decided; the choice between v5 and v5b is put to you at the checkpoint · `estimation/tyre_choice.py`, `estimation/v5.py`, `config/model_v5.yaml`, `validation/plans.py` (`f1sim validate plans`); MATHS.md 14
+- **Date:** 2026-11-16 · **Status:** decided; you chose v5b at the checkpoint (2026-11-17) · `estimation/tyre_choice.py`, `estimation/v5.py`, `config/model_v5.yaml`, `validation/plans.py` (`f1sim validate plans`); MATHS.md 14
 - **Why.** You said "yes commit, then fix the tyre costs". The lap-time fits pool soft stints mostly from gentle circuits and hard stints mostly from severe ones. By the end of the season they gave the soft the lowest wear of the three (0.033 s per lap against 0.063 for the hard), so the cheapest plan finished on softs at all 17 races (R-26).
 - **What is fitted.** The tyre costs, fitted walk-forward to the real plans of the earlier races by maximum a posteriori (MATHS.md 14). The cost of a plan has five parts:
   - compound offsets and linear wear, kept in compound order;
@@ -815,7 +815,8 @@ Three lists:
   - **v5 passes the rule:** v2 minus v5 RPS +0.000011 (v5 better in 11 races, worse in 5); position error 0.007 better.
   - **v5b passes too:** v2 minus v5b RPS +0.000009; the same position error as v5.
   - **v5c fails:** v2 minus v5c RPS −0.000204 (better in 7, worse in 10), and position error 0.012 worse.
-  - **Under the declared tie-break, v5 is kept: its RPS is lower than v5b's by 0.000001.** v5 and v5b give the same finishing positions in every race.
+  - **The declared tie-break would keep v5: its RPS is lower than v5b's by 0.000001.** v5 and v5b give the same finishing positions in every race.
+  - **You chose v5b** ("commit, then v5b", 2026-11-17), overriding the tie-break. It forecasts the same as v5 and keeps v2's lap-time accuracy. **Model v5b is the current model.** The fitted costs choose its plan; the engine keeps v2's lap-time tyre values.
   - **v5's engine tyre values predict lap times worse than v2's.** The debiased lap error is 0.887 s against 0.809 (−0.078 [−0.128, −0.029]), and the degradation-slope error is 0.054 against 0.031. v5b keeps v2's lap-time accuracy.
   - All the forecast differences are far inside their intervals. **The fix is for strategy, not the forecast:** the common plan is now MEDIUM to HARD at 15 of 17 races (MEDIUM to SOFT at the first two, which have no or one race of history).
 - **What it shows (R-26, R-27):**

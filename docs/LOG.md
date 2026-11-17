@@ -881,4 +881,9 @@ You said "yes commit, then fix the tyre costs": Stage 5c was committed as `c2e35
 - **Used soft sets are read as new** (U-08).
 - **The fit and its priors were designed on the same 17 races they are scored on.**
 
-**Next step:** your choice of v5 or v5b; then Stage 5d, weather and scenario profiles.
+**Checkpoint outcome:** you said "commit, then v5b".
+- Committed as `f661488`.
+- **v5b is the current model.** The declared tie-break would have kept v5, by an RPS margin of 0.000001. v5b forecasts the same and keeps v2's lap-time accuracy.
+- The records were updated to match: D-054, MODEL_PERFORMANCE, STAGE_PLAN and the v5 module docstring.
+
+**Next step:** Stage 5d, weather and scenario profiles.

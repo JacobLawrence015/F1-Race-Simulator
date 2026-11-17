@@ -9,7 +9,7 @@ Backtest results for each model version. Every modelling change from Stage 3 onw
 - v2 is better than v1 on RPS, entirely through retirements. It is the first model ahead of the qualifying-pace baseline on RPS, by 0.003 [0.001, 0.004]; its finishing order is no better.
 - **v3 (Stage 5b)** adds per-circuit pit loss, stationary-time spread and delays, double stacks and a calibrated pass rate. It was not kept: it does not lower RPS.
 - **v4 (Stage 5c)** adds strategy contingency rules and plans that differ between cars. It was not kept either.
-- **v5 (D-054)** fits the tyre costs to the plans teams chose (R-26). Its plans are now MEDIUM to HARD, as teams ran them. It passes the keep rule by an RPS margin of 0.000011, far inside its interval, so the forecast is effectively unchanged. Its engine tyre values predict lap times worse than v2's (R-27). **v5 is the current model** under the declared tie-break with v5b; the choice is yours at the checkpoint.
+- **v5 (D-054)** fits the tyre costs to the plans teams chose (R-26). Its plans are now MEDIUM to HARD, as teams ran them. It passes the keep rule by an RPS margin of 0.000011, far inside its interval, so the forecast is effectively unchanged. Its engine tyre values predict lap times worse than v2's (R-27). **v5b is the current model:** the same, except that the engine keeps v2's lap-time tyre values. You chose it at the checkpoint over v5, which wins the declared tie-break by an RPS margin of 0.000001.
 - v0 is a deliberately minimal starting point (D-038), not a forecasting model anyone should rely on.
 - Nothing in this project may yet be described as accurate.
 
@@ -391,7 +391,8 @@ Log loss for points: v2 0.540, v5b 0.540, v5c 0.535, v5 0.540, grid order 0.582,
 
 **Decision under the rule:**
 - **v5 and v5b both pass** (RPS falls against v2; position error falls by 0.007). v5c does not.
-- **v5 is kept under the declared tie-break,** with an RPS 0.000001 below v5b's. **Model v5 is the current model**, unless you choose v5b at the checkpoint.
+- **The declared tie-break would keep v5,** with an RPS 0.000001 below v5b's.
+- **You chose v5b** at the checkpoint (2026-11-17): it forecasts the same and keeps v2's lap-time accuracy. **Model v5b is the current model.**
 - **v5's lap times are worse than v2's and v5b's** (debiased lap error +0.078 s), because the engine then carries the plan-fitted wear (R-27).
 
 **What this shows:**
