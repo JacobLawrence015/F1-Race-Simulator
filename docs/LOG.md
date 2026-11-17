@@ -839,3 +839,46 @@ You said "yes, commit and continue": Stage 5b was committed as `4e13303`. **Stag
 **Next step:** on your "continue", Stage 5d, weather and scenario profiles. These can hardly be backtested, because the data hold no pre-race forecast.
 
 Alternatively, first fix the tyre costs behind the plans (R-26) as a declared variant, because Stage 6's strategy optimisation depends on them.
+
+### R-26: tyre costs from the plans teams chose; model v5 (at checkpoint)
+
+You said "yes commit, then fix the tyre costs": Stage 5c was committed as `c2e350d`.
+
+**The cause** (exploration of the 17 non-holdout races):
+- **The pooled lap-time fit gives the soft the lowest wear.** By Interlagos: HARD 0.063, MEDIUM 0.051, SOFT 0.033 s per lap.
+  - Soft laps come mostly from gentle circuits (Marina Bay, Mexico City, Baku), hard laps mostly from severe ones (Catalunya, Shanghai, Hungaroring).
+  - Within a race, the soft and hard slopes are about equal (median ratio of soft to hard 1.0, ranging from 0.15 to 1.9).
+- **The data on real plans were messy.**
+  - OpenF1's stint boundaries are wrong at some races: at Albert Park, Hamilton's stint ends on lap 27 while he stopped on lap 18.
+  - Red-flag suspensions appear as pit stops of about 1,800 s (Monza, Zandvoort).
+  - The lap-based lane loss of one race is noisy: at Albert Park its middle half runs from −2 to 18 s.
+
+**Built** (D-054):
+- `estimation/tyre_choice.py`: reads real plans, enumerates the plan set as arrays, and fits a choice model with a severity mixture (exact gradients, order constraints).
+- `estimation/v5.py` with variants v5b and v5c; `config/model_v5.yaml`.
+- `validation/plans.py` and `f1sim validate plans`.
+- The engine is unchanged.
+
+**Changed during the mechanism check, before any result:** the stop premium, the order constraints, and v3's pooling of the lane-time offset (D-054).
+
+**Mechanism check** (built at four races; Mexico City simulated):
+- **Values by Mexico City:** offsets MEDIUM −0.20 s and SOFT −0.56 s; wear 0.038, 0.062 and 0.103 s per lap; stop premium 33.5 s. The plan is MEDIUM for 29 laps, then HARD.
+- **v5c:** 1.23 stops per car, 34% with two or more.
+
+**Backtest** `20261116T203518Z-backtest-1b217485` (reproducing `20261116T171319Z-backtest-1b217485`), from `uv run f1sim validate backtest -n 1000 --seed 20261112 --models v2,v5b,v5c,v5 --markdown`:
+- **v5 passes:** v2 minus v5 RPS +0.000011 (11 races better, 5 worse); position error 0.007 better.
+- **v5b passes too** (+0.000009). **v5c fails** (−0.000204).
+- **v5 is kept under the declared tie-break,** being 0.000001 below v5b.
+- **v5's lap times are worse:** debiased lap error 0.887 s against 0.809.
+
+**Plan scores** (`uv run f1sim validate plans --markdown`): plan-choice −8.76, lap-time −10.08, uniform −9.80 per car; +1.32 [−0.03, +2.83] over 10 races.
+
+**Test evidence:** `uv run --locked pytest -q` gives **278 passed in 554 s**, none skipped or failed. `tests/test_tyre_choice.py` adds 10 tests.
+
+**Limitations:**
+- **Lap times and plans disagree about wear (R-27).** The engine carries the plan-fitted values in v5 and the lap-time ones in v5b.
+- **Two-stop races are under-predicted.** There is no circuit-specific wear before a race; pre-2026 tyre data may not be used (D-016).
+- **Used soft sets are read as new** (U-08).
+- **The fit and its priors were designed on the same 17 races they are scored on.**
+
+**Next step:** your choice of v5 or v5b; then Stage 5d, weather and scenario profiles.

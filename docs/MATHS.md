@@ -423,6 +423,42 @@ Rules are evaluated in a fixed order: forced stops (damage, a stop still needed 
 - **Fitted values:** spread ≈ 0.05–0.06, q ≈ 0.32.
 - **The rejected first design** fitted a temperature T for P ∝ exp(−cost/T). Real plans sit 15–44 s from the model's best, further than the average legal plan, so T ran to its bound (D-053, R-26).
 
+**Tyre costs from the plans teams chose (D-054; model v5).**
+- **Why.** The lap-time fits of section 3 pool soft stints mostly from gentle circuits and hard stints mostly from severe ones. The soft therefore comes out with the lowest wear of the three, and the cheapest plan finished on softs at every 2026 race (R-26). Teams know their tyres better than a fit to filtered lap times can, so their choices are used as evidence about the costs.
+- **Model.** For race j, with severity s_j shared by its cars:
+
+  ```
+  cost(plan | s_j) = μ_j × Σ_stints [ o_c × n + s_j × k_c × n(n − 1)/2 ]  +  Σ_stops loss_j(l)  +  π × stops  +  b_first
+  P(plan | s_j)    ∝ exp(−cost / T)        over the engine's plan set (≤ 2 stops, stints ≥ 8 laps, two compounds)
+  log s_j ~ N(0, σ²)
+  loss_j(l) = lane_j − b + stationary_j,  less (ratio − 1) × 25 s under a Safety Car or VSC,  0 at a red flag
+  ```
+
+  - o_c and k_c are each compound's offset against HARD and its linear wear per lap of age, as fractions of the lap time μ_j. They are kept in the order the compounds are designed in: o_SOFT ≤ o_MEDIUM ≤ 0 and 0 ≤ k_HARD ≤ k_MEDIUM ≤ k_SOFT.
+  - π is the value per stop of track position, beyond the pit loss. b_first is a preference for the compound a car starts on. Both shape the choice only; they are not lap-time costs.
+  - lane_j is the race's median pit-lane time. b is pooled as model v3 pools it (section 9).
+- **Fit.** Maximum a posteriori over the earlier races' real plans, with s_j integrated by Gauss–Hermite quadrature (9 nodes) and exact gradients.
+  - Priors: o and k normal around the lap-time fit's pooled values (sds 0.004 and 0.0005); π ~ N(0, 30 s); b_first ~ N(0, 10 s); σ log-normal with median 0.3 and log sd 1; T free.
+  - The stop loss, measured in seconds, fixes the scale: the trade between one more stop and fresher tyres is what reveals the wear.
+  - **π cannot be told apart from the general level of wear by plans alone,** because fewer stops can mean either low wear or costly stops. The prior on k anchors the level, and the plans then set the differences between compounds, the offsets and π. Without π the wear came out near zero (hard 0.005 s per lap).
+- **Which plans count.** Full-distance cars on dry tyres:
+  - stop laps from the pit-stop table, compound order from the stints;
+  - pit-lane entries of a minute or more are red-flag suspensions, and a free change if the stints say so;
+  - an early red flag restarts the plan;
+  - cars that stopped before lap 4 are left out, as are cars whose stints and stops disagree and plans outside the plan set;
+  - races where more than a quarter of the starters used wet tyres are left out.
+
+  Over the 17 scored races, 121 plans from 12 races count.
+- **Prediction at race k.** μ_k is the reference lap. The stop loss is the circuit's 2023–2025 pit-lane time minus b, plus the median stationary time, with no neutralisation. The common plan is the cheapest at s = 1 with π and b_first. Variant v5c draws each car's plan from the mixture over s.
+- **Values by Mexico City** (118 plans, 11 races):
+  - offsets: MEDIUM −0.20 s, SOFT −0.56 s;
+  - wear: HARD 0.038, MEDIUM 0.062, SOFT 0.103 s per lap;
+  - π = 33.5 s; b_first: MEDIUM −16 s, SOFT −9 s;
+  - T = 6.8 s; σ = 0.56.
+
+  The cheapest plan is MEDIUM for 29 laps, then HARD.
+- **Scored walk-forward** by `f1sim validate plans`: the log-likelihood per car of race k's real plans, against the lap-time costs (with only T fitted) and a uniform choice.
+
 ---
 
 ## 15. Monte Carlo

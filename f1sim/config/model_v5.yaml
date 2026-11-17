@@ -1,0 +1,43 @@
+# Model v5 (DECISIONS.md D-054; RISKS.md R-26): model v2 with tyre costs fitted to the plans teams chose
+# (f1sim/estimation/tyre_choice.py, f1sim/estimation/v5.py). model_v1.yaml and model_v2.yaml are unchanged.
+#
+# `priors`: normal priors of the plan-choice fit (MATHS.md 14). The tyre values' priors are centred on the
+#   lap-time fit's pooled values (model v1, linear curve) for each race; the sds below set how far the plans
+#   may move them. They and the stop premium were set after the R-26 exploration had fitted the 17 scored
+#   races (LOG.md, session 4); they are kept wide for that reason.
+# `assumed`: values used as they are.
+model_version: v5
+priors:
+  offset_sd_frac:
+    value: 0.004
+    why: sd of the MEDIUM and SOFT offsets against HARD around the lap-time fit's, as a fraction of lap time (about 0.35 s at 90 s)
+  wear_sd_frac:
+    value: 0.0005
+    why: sd of each compound's wear per lap of age around the lap-time fit's, as a fraction of lap time (about 0.045 s per lap at 90 s)
+  start_sd_s:
+    value: 10.0
+    why: sd of the preference for starting on MEDIUM or SOFT rather than HARD, centred on 0
+  stop_premium_sd_s:
+    value: 30.0
+    why: sd of the value per stop of track position (traffic after a stop, the cost of passing back), beyond the pit loss, centred on 0
+  severity_sd_log:
+    value: 0.3
+    log_sd: 1.0
+    why: median and log-scale sd of the prior on the spread of wear severity between races (log-normal)
+  lane_offset_s:
+    value: 3.0
+    weight: 2          # races
+    why: pit-lane time minus lap-based lane loss, pooled as model v3 pools it (model_v3.yaml bypass_offset_s)
+assumed:
+  temperature0_s:
+    value: 5.0
+    units: s
+    why: starting value of the choice temperature; it is fitted, with no prior
+  menu_mass:
+    value: 0.99
+    units: probability
+    why: variant v5c only; the most likely plans are kept until their probabilities reach this, then renormalised
+  menu_max_plans:
+    value: 3000
+    units: plans
+    why: variant v5c only; at most this many plans in the menu

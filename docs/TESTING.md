@@ -96,6 +96,18 @@ Results:
     - The assembled `PitConfig`.
   - **The regression reference** was regenerated for the new engine label only; its result hash is unchanged.
 
+- D-054 (tyre costs from the plans teams chose): 278 passed in 554 s. The machine was busier than in 5c; the new tests take 4 s.
+  - **`tests/test_tyre_choice.py` (10 tests).**
+    - The plan set is exactly the engine's (`strategy.enumerate_plans`), and its costs agree plan by plan.
+    - The start preference and the stop premium only shape the choice. With a tiny severity spread, the probabilities are the plain softmax.
+    - The analytic gradient matches finite differences for all ten parameters.
+    - The fit recovers planted offsets, wear, start preference, stop premium and temperature from plans drawn from the model.
+    - Fits are remembered by their inputs.
+    - The tyre values stay in compound order, and a partial theta is refused.
+    - The lane-time offset is pooled by v3's rule.
+    - **Reading real plans:** stop laps come from the pit table; cars are left out for an early stop, three stops, wet tyres, or stints and stops that disagree; non-finishers are skipped. Neutralised and red-flag laps have the right stop loss. An early red flag restarts the plan, and a wet race is left out.
+    - The v5 config loads, and a malformed one is refused.
+
 - Stage 5c: 268 passed in 210 s.
   - **`tests/test_policy.py` (13 tests).**
     - An empty policy follows the plans exactly.

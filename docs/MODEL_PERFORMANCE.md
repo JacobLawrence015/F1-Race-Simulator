@@ -4,11 +4,12 @@ Backtest results for each model version. Every modelling change from Stage 3 onw
 
 ## Status
 
-**Version 4, 2026-11-16.** Model v0 and three baselines were backtested on the 17 completed non-holdout 2026 races in Stage 3. Model v1 and two declared variants followed in Stage 4a, and model v2 (retirements and neutralisations) with two more in Stage 5a.
+**Version 5, 2026-11-16.** Model v0 and three baselines were backtested on the 17 completed non-holdout 2026 races in Stage 3. Model v1 and two declared variants followed in Stage 4a, and model v2 (retirements and neutralisations) with two more in Stage 5a.
 - v1 is better than v0 on probabilities, but still behind the plain qualifying-pace baseline on RPS.
 - v2 is better than v1 on RPS, entirely through retirements. It is the first model ahead of the qualifying-pace baseline on RPS, by 0.003 [0.001, 0.004]; its finishing order is no better.
 - **v3 (Stage 5b)** adds per-circuit pit loss, stationary-time spread and delays, double stacks and a calibrated pass rate. It was not kept: it does not lower RPS.
-- **v4 (Stage 5c)** adds strategy contingency rules and plans that differ between cars. It was not kept either. **v2 is still the current model.**
+- **v4 (Stage 5c)** adds strategy contingency rules and plans that differ between cars. It was not kept either.
+- **v5 (D-054)** fits the tyre costs to the plans teams chose (R-26). Its plans are now MEDIUM to HARD, as teams ran them. It passes the keep rule by an RPS margin of 0.000011, far inside its interval, so the forecast is effectively unchanged. Its engine tyre values predict lap times worse than v2's (R-27). **v5 is the current model** under the declared tie-break with v5b; the choice is yours at the checkpoint.
 - v0 is a deliberately minimal starting point (D-038), not a forecasting model anyone should rely on.
 - Nothing in this project may yet be described as accurate.
 
@@ -311,6 +312,91 @@ Log loss for points: v2 0.540, v4b 0.540, v4c 0.532, v4 0.535, grid order 0.582,
 **What this shows:**
 - **Three stages of race dynamics (5a's neutralisations, 5b, 5c) have not moved RPS.** Only retirements did (5a).
 - **What limits the forecast now** is the pace model, the tyre costs that choose the plans (R-26) and the pass model (R-25), not the race dynamics around them.
+
+## Model v5 (tyre costs from the plans teams chose, D-054) and the variants tried
+
+**Backtest `20261116T203518Z-backtest-1b217485`**, run 2026-11-16:
+- **Models.** v2 (unchanged), v5 and its declared variants v5b and v5c. The last model listed, v5, is the one the paired columns compare against.
+- **Code** is commit `c2e350d` plus the uncommitted D-054 work. The engine is unchanged (`stage5c-policies`); the snapshot, seed, simulations, bootstrap and races are the same as before.
+- **Command:**
+
+  ```powershell
+  uv run f1sim validate backtest -n 1000 --seed 20261112 --models v2,v5b,v5c,v5 --markdown
+  ```
+
+- **It reproduces.** A second run (`20261116T171319Z-backtest-1b217485` first, then this one) gave identical tables. v2's row is identical to the v2 section above.
+
+| Predictor | position error | Spearman | Kendall | Brier win | Brier podium | Brier points | Brier not classified | log loss win | RPS |
+|---|---|---|---|---|---|---|---|---|---|
+| simulator v2 | 2.32 [1.97, 2.68] | 0.781 [0.731, 0.835] | 0.647 [0.595, 0.699] | 0.026 [0.020, 0.033] | 0.066 [0.054, 0.078] | 0.168 [0.144, 0.195] | 0.143 [0.122, 0.164] | 0.091 [0.072, 0.112] | 0.129 [0.116, 0.143] |
+| simulator v5b | 2.31 [1.96, 2.68] | 0.782 [0.731, 0.835] | 0.647 [0.596, 0.701] | 0.026 [0.020, 0.033] | 0.066 [0.054, 0.078] | 0.168 [0.144, 0.195] | 0.143 [0.122, 0.164] | 0.091 [0.072, 0.113] | 0.129 [0.116, 0.143] |
+| simulator v5c | 2.33 [1.97, 2.70] | 0.778 [0.725, 0.833] | 0.644 [0.592, 0.697] | 0.027 [0.021, 0.033] | 0.067 [0.056, 0.078] | 0.168 [0.144, 0.193] | 0.143 [0.122, 0.164] | 0.093 [0.076, 0.112] | 0.129 [0.117, 0.143] |
+| **simulator v5** | 2.31 [1.96, 2.68] | 0.782 [0.731, 0.835] | 0.647 [0.596, 0.701] | 0.026 [0.020, 0.033] | 0.066 [0.054, 0.078] | 0.168 [0.144, 0.195] | 0.143 [0.122, 0.164] | 0.091 [0.072, 0.113] | 0.129 [0.116, 0.143] |
+| grid order | 2.57 [2.15, 3.02] | 0.731 [0.662, 0.801] | 0.595 [0.524, 0.666] | 0.029 [0.025, 0.034] | 0.071 [0.059, 0.083] | 0.185 [0.158, 0.210] | 0.154 [0.133, 0.175] | 0.113 [0.083, 0.162] | 0.139 [0.127, 0.152] |
+| qualifying pace | 2.34 [1.99, 2.71] | 0.782 [0.732, 0.835] | 0.640 [0.587, 0.695] | 0.029 [0.025, 0.033] | 0.069 [0.058, 0.080] | 0.167 [0.143, 0.193] | 0.154 [0.133, 0.175] | 0.094 [0.084, 0.106] | 0.132 [0.119, 0.145] |
+| long-run pace | 4.96 [4.56, 5.40] | 0.196 [0.062, 0.313] | 0.149 [0.050, 0.237] | 0.044 [0.041, 0.048] | 0.119 [0.107, 0.134] | 0.275 [0.241, 0.319] | 0.154 [0.133, 0.175] | 0.220 [0.168, 0.282] | 0.192 [0.174, 0.214] |
+
+Paired differences, other minus simulator v5, by race. (P) means v5 is better and (O) the other is better, where the interval excludes zero.
+
+| Other minus simulator v5 | position error | Spearman | Kendall | Brier win | Brier podium | Brier points | Brier not classified | log loss win | RPS |
+|---|---|---|---|---|---|---|---|---|---|
+| simulator v2 | +0.01 [0.00, 0.02] | -0.000 [-0.001, 0.000] | -0.001 [-0.002, 0.000] | +0.000 [-0.000, 0.000] | +0.000 [-0.000, 0.000] | +0.000 [-0.000, 0.000] | +0.000 [0.000, 0.000] | -0.000 [-0.001, 0.000] | +0.000 [-0.000, 0.000] |
+| simulator v5b | +0.00 [0.00, 0.00] | +0.000 [0.000, 0.000] | +0.000 [0.000, 0.000] | +0.000 [0.000, 0.000] | +0.000 [0.000, 0.000] | +0.000 [-0.000, 0.000] | +0.000 [0.000, 0.000] | +0.000 [0.000, 0.000] | +0.000 [-0.000, 0.000] |
+| simulator v5c | +0.02 [0.00, 0.05] | -0.004 [-0.010, -0.000] (P) | -0.004 [-0.008, 0.000] | +0.001 [-0.000, 0.002] | +0.001 [-0.000, 0.002] | -0.001 [-0.002, 0.000] | +0.000 [0.000, 0.000] | +0.002 [-0.001, 0.005] | +0.000 [-0.000, 0.001] |
+| grid order | +0.26 [0.10, 0.46] (P) | -0.050 [-0.095, -0.016] (P) | -0.052 [-0.087, -0.022] (P) | +0.003 [-0.002, 0.007] | +0.005 [0.001, 0.009] (P) | +0.017 [0.002, 0.035] (P) | +0.011 [0.006, 0.016] (P) | +0.022 [-0.002, 0.058] | +0.010 [0.005, 0.017] (P) |
+| qualifying pace | +0.03 [-0.03, 0.10] | +0.000 [-0.004, 0.006] | -0.008 [-0.014, 0.000] | +0.003 [-0.001, 0.007] | +0.003 [-0.001, 0.006] | -0.001 [-0.006, 0.004] | +0.011 [0.007, 0.016] (P) | +0.004 [-0.010, 0.016] | +0.003 [0.001, 0.004] (P) |
+| long-run pace | +2.65 [2.18, 3.17] (P) | -0.586 [-0.716, -0.466] (P) | -0.498 [-0.594, -0.409] (P) | +0.018 [0.011, 0.026] (P) | +0.053 [0.036, 0.074] (P) | +0.107 [0.076, 0.148] (P) | +0.011 [0.006, 0.016] (P) | +0.130 [0.071, 0.198] (P) | +0.063 [0.050, 0.079] (P) |
+
+Exact RPS means, other minus v5: v2 +0.000011 (v5 better in 11 races, worse in 5, equal in 1), v5b +0.000001 (8 better, 6 worse, 3 equal), v5c +0.000214 (11 better, 6 worse). Against v2: v5b −0.000009 and v5c +0.000204.
+
+Log loss for points: v2 0.540, v5b 0.540, v5c 0.535, v5 0.540, grid order 0.582, qualifying pace 0.520.
+
+**Component metrics** (seconds; v5 and v5c carry the fitted tyre values, v2 and v5b the lap-time ones):
+
+| Component (s) | simulator v2 | simulator v5b | simulator v5c | simulator v5 | v2 minus v5 | v5b minus v5 | v5c minus v5 |
+|---|---|---|---|---|---|---|---|
+| lap error | 2.752 [1.367, 4.962] | 2.752 [1.367, 4.962] | 3.061 [1.656, 5.377] | 3.061 [1.656, 5.377] | -0.309 [-0.455, -0.161] (O) | -0.309 [-0.455, -0.161] (O) | +0.000 [0.000, 0.000] |
+| lap RMSE | 2.979 [1.633, 5.195] | 2.979 [1.633, 5.195] | 3.316 [1.936, 5.618] | 3.316 [1.936, 5.618] | -0.337 [-0.491, -0.187] (O) | -0.337 [-0.491, -0.187] (O) | +0.000 [0.000, 0.000] |
+| lap bias | 0.385 [-1.373, 2.994] | 0.385 [-1.373, 2.994] | 0.591 [-1.335, 3.339] | 0.591 [-1.335, 3.339] | -0.205 [-0.487, 0.057] | -0.205 [-0.487, 0.057] | +0.000 [0.000, 0.000] |
+| lap error, debiased | 0.809 [0.662, 1.018] | 0.809 [0.662, 1.018] | 0.887 [0.723, 1.094] | 0.887 [0.723, 1.094] | -0.078 [-0.128, -0.029] (O) | -0.078 [-0.128, -0.029] (O) | +0.000 [0.000, 0.000] |
+| stint pace error | 0.609 [0.453, 0.825] | 0.609 [0.453, 0.825] | 0.644 [0.483, 0.855] | 0.644 [0.483, 0.855] | -0.035 [-0.072, 0.007] | -0.035 [-0.072, 0.007] | +0.000 [0.000, 0.000] |
+| team pace error | 0.429 [0.327, 0.561] | 0.429 [0.327, 0.561] | 0.429 [0.327, 0.561] | 0.429 [0.327, 0.561] | +0.000 [0.000, 0.000] | +0.000 [0.000, 0.000] | +0.000 [0.000, 0.000] |
+| degradation slope error | 0.031 [0.021, 0.043] | 0.031 [0.021, 0.043] | 0.054 [0.041, 0.068] | 0.054 [0.041, 0.068] | -0.022 [-0.036, -0.010] (O) | -0.022 [-0.036, -0.010] (O) | +0.000 [0.000, 0.000] |
+
+**Walk-forward values** (from the backtest notes):
+- **The common plan** is MEDIUM to HARD at 15 of 17 races, with the stop on laps 8–30. It is MEDIUM to SOFT at Albert Park (no history) and Shanghai (one race).
+- **Stop premium:** 9 s (one race of history), rising to 24–39 s from Canada on; 30.5 s by Interlagos.
+- **Wear by Interlagos:** HARD 0.047, MEDIUM 0.072, SOFT 0.121 s per lap.
+- **Offsets by Interlagos:** MEDIUM −0.18 s, SOFT −0.62 s. Between Silverstone and Marina Bay both offsets sat at the order constraint's bound of 0.
+- **Temperature:** 3.5–7.3 s. **Severity sd:** 0.2–1.1.
+
+**Plan scores** (`uv run f1sim validate plans --markdown`; seen while designing D-054, so not confirmatory). They give the log-likelihood per car of race k's real plans, from the races before it:
+
+| Race | Real plans | Log-likelihood per car: lap-time costs | plan-choice costs | uniform | Cheapest plan: lap-time costs | plan-choice costs | Real most common | Stops: plan-choice / real |
+|---|---|---|---|---|---|---|---|---|
+| albert_park | 10 | -13.13 | -12.80 | -9.64 | MEDIUM@26,SOFT | MEDIUM@26,SOFT | MEDIUM-HARD (8 of 10) | 1.97 / 1.20 |
+| shanghai | 14 | -9.61 | -5.49 | -9.53 | MEDIUM@30,SOFT | MEDIUM@46,SOFT | MEDIUM-HARD (10 of 14) | 1.04 / 1.07 |
+| suzuka | 18 | -9.32 | -3.99 | -9.34 | MEDIUM@23,SOFT | MEDIUM@8,HARD | MEDIUM-HARD (17 of 18) | 1.06 / 1.00 |
+| miami | 16 | -9.46 | -4.80 | -9.58 | HARD@25,SOFT | MEDIUM@12,HARD | MEDIUM-HARD (14 of 16) | 1.06 / 1.06 |
+| catalunya | 7 | -10.49 | -9.68 | -10.04 | MEDIUM@16,SOFT | MEDIUM@25,HARD | MEDIUM-HARD-HARD (6 of 7) | 1.11 / 2.00 |
+| red_bull_ring | 12 | -10.27 | -9.95 | -10.26 | MEDIUM@25,SOFT | MEDIUM@23,HARD | MEDIUM-HARD-HARD (5 of 12) | 1.20 / 2.00 |
+| silverstone | 1 | -9.29 | -10.80 | -9.27 | MEDIUM@19,SOFT | MEDIUM@22,HARD | MEDIUM-HARD-MEDIUM (1 of 1) | 1.19 / 2.00 |
+| hungaroring | 10 | -10.20 | -10.58 | -10.22 | MEDIUM@27,SOFT | MEDIUM@29,HARD | MEDIUM-HARD-HARD (3 of 10) | 1.32 / 1.80 |
+| marina_bay | 16 | -9.32 | -8.24 | -9.85 | MEDIUM@25,SOFT | MEDIUM@27,HARD | SOFT-MEDIUM (7 of 16) | 1.39 / 1.19 |
+| rodriguez | 3 | -9.70 | -11.28 | -10.26 | MEDIUM@28,SOFT | MEDIUM@29,HARD | MEDIUM-SOFT-SOFT (2 of 3) | 1.44 / 2.00 |
+
+- **Mean per car over 10 races:** plan-choice costs −8.76 [−10.39, −6.95], lap-time costs −10.08 [−10.82, −9.54], uniform −9.80. Plan-choice minus lap-time: +1.32 [−0.03, +2.83].
+- Monza and Zandvoort restarted after an early red flag and are not scored. Baku, Sepang and Interlagos have no plans that count.
+- **Two-stop races are under-predicted:** 1.1–1.4 expected stops where teams made 2.
+
+**Decision under the rule:**
+- **v5 and v5b both pass** (RPS falls against v2; position error falls by 0.007). v5c does not.
+- **v5 is kept under the declared tie-break,** with an RPS 0.000001 below v5b's. **Model v5 is the current model**, unless you choose v5b at the checkpoint.
+- **v5's lap times are worse than v2's and v5b's** (debiased lap error +0.078 s), because the engine then carries the plan-fitted wear (R-27).
+
+**What this shows:**
+- **The fix is for strategy, not the forecast.** Plans are now MEDIUM to HARD, as teams ran them; the forecast is unchanged within its intervals.
+- **Lap times and plans disagree about tyre wear** (R-27). Plans say the soft wears about 2.5 times as fast as the hard, and that a stop costs about 33 s of track position beyond its pit loss. Lap times within a race show the soft wearing about as fast as the hard.
 
 ## Not yet run
 

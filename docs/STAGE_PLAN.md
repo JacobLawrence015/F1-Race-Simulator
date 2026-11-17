@@ -20,7 +20,8 @@ Version 1, 2026-11-10. The brief's Section 17 stays the base. This file records 
 - Stage 5 is split (D-050):
   - 5a (non-starts, retirements, Safety Car, VSC, red flag; model v2; experiment schema 3; the 2023–2025 OpenF1 race history, D-051): done; you said "yes" to committing it (commit `a9b9e76`). v2 is kept over v1.
   - 5b (per-circuit pit-lane loss, stationary-time distributions, double stacks, overtaking calibration, the Overtake feasibility check; model v3, D-052): done; you said "commit and continue" (commit `4e13303`). **v3 is not kept; v2 stays current.** The engine keeps the new pit features, which are off unless given.
-  - 5c (strategy policies, plans that differ between cars, team orders; model v4, D-053): done and at its checkpoint, 2026-11-16. **v4 is not kept; v2 stays current.** The engine keeps the policy layer, which is off unless given.
+  - 5c (strategy policies, plans that differ between cars, team orders; model v4, D-053): done; you said "yes commit, then fix the tyre costs" (commit `c2e350d`). **v4 is not kept.** The engine keeps the policy layer, which is off unless given.
+  - R-26 fix (tyre costs fitted to the plans teams chose; model v5; `f1sim validate plans`, D-054): done and at its checkpoint, 2026-11-16. **v5 is kept under the declared rule** (by an RPS margin far inside its interval); v5b passes too. Its plans are now MEDIUM to HARD. Lap times and plans disagree about wear (R-27); whether to keep v5 or v5b is yours.
   - 5d: weather and scenario profiles.
 
 ## 1. Decisions needed from you

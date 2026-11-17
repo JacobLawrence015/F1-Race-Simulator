@@ -786,6 +786,43 @@ Three lists:
   - Varying the stop lap around the wrong plan spreads the probabilities without making them better.
   - The contingency rules reproduce the share of cars that pit under a Safety Car, but they cannot move the forecast while the plans themselves are off (R-26).
 
+### D-054 Tyre costs from the plans teams chose (R-26); model v5
+- **Date:** 2026-11-16 · **Status:** decided; the choice between v5 and v5b is put to you at the checkpoint · `estimation/tyre_choice.py`, `estimation/v5.py`, `config/model_v5.yaml`, `validation/plans.py` (`f1sim validate plans`); MATHS.md 14
+- **Why.** You said "yes commit, then fix the tyre costs". The lap-time fits pool soft stints mostly from gentle circuits and hard stints mostly from severe ones. By the end of the season they gave the soft the lowest wear of the three (0.033 s per lap against 0.063 for the hard), so the cheapest plan finished on softs at all 17 races (R-26).
+- **What is fitted.** The tyre costs, fitted walk-forward to the real plans of the earlier races by maximum a posteriori (MATHS.md 14). The cost of a plan has five parts:
+  - compound offsets and linear wear, kept in compound order;
+  - a value per stop of track position (the stop premium);
+  - a preference for the starting compound;
+  - a choice temperature;
+  - wear severity that varies between races, so that one set of costs gives both one-stop and two-stop races.
+
+  The tyre values' priors are centred on the lap-time fit's. The stop loss uses the race's pit-lane time; a neutralised stop is cheaper, as the engine has it. A red flag is a free change.
+- **Which plans count:** stop laps from the pit table, compound order from the stints, because OpenF1's stint boundaries are wrong at some races. Red-flag suspensions are recognised (pit-lane entries of 1,800 s), and an early red flag restarts the plan. Over the 17 scored races, 121 plans from 12 races count.
+- **Model v5** = model v2, with three changes:
+  - the lane loss is the circuit's 2023–2025 pit-lane time minus the pooled offset;
+  - the common plan is the cheapest under the fitted costs;
+  - in the engine, the fitted tyre values replace v2's.
+- **Declared variants (D-045), before any result:**
+  - **v5b:** the engine keeps v2's lap-time tyre values; the fitted costs only choose the plan.
+  - **v5c:** v5 with each car drawing its plan from the fitted choice model, and model v4's contingency rules.
+  - **Keep rule:** each variant against v2 under D-045; if more than one passes, the one with the lowest RPS.
+- **Changed during the mechanism check, before any backtest result:**
+  - **The stop premium was added.** Without it the wear came out near zero (hard 0.005 s per lap). Teams rarely add a stop, and with a stop costing only its pit loss, only near-zero wear explains that.
+  - **The order constraints were added.** With few races, the fit gave the hard a negative wear (Suzuka), and the medium and soft offsets slower than the hard (Hungaroring).
+  - **The lane-time offset is pooled as model v3 pools it.** Over two races, the median of all stops was 8.8 s.
+- **Already seen while designing (so not confirmatory):** the walk-forward plan scores. Real plans have a log-likelihood per car of −8.76 under the fitted costs, against −10.08 under the lap-time costs and −9.80 for a uniform choice. That is +1.32 [−0.03, +2.83] per race over 10 races.
+- **Outcome** (backtest `20261116T203518Z-backtest-1b217485`, reproducing `20261116T171319Z-backtest-1b217485`; other minus v5):
+  - **v5 passes the rule:** v2 minus v5 RPS +0.000011 (v5 better in 11 races, worse in 5); position error 0.007 better.
+  - **v5b passes too:** v2 minus v5b RPS +0.000009; the same position error as v5.
+  - **v5c fails:** v2 minus v5c RPS −0.000204 (better in 7, worse in 10), and position error 0.012 worse.
+  - **Under the declared tie-break, v5 is kept: its RPS is lower than v5b's by 0.000001.** v5 and v5b give the same finishing positions in every race.
+  - **v5's engine tyre values predict lap times worse than v2's.** The debiased lap error is 0.887 s against 0.809 (−0.078 [−0.128, −0.029]), and the degradation-slope error is 0.054 against 0.031. v5b keeps v2's lap-time accuracy.
+  - All the forecast differences are far inside their intervals. **The fix is for strategy, not the forecast:** the common plan is now MEDIUM to HARD at 15 of 17 races (MEDIUM to SOFT at the first two, which have no or one race of history).
+- **What it shows (R-26, R-27):**
+  - **The plans are fixed; the tyre physics are not settled.** Within a race, lap times show the soft wearing about as fast as the hard, while the plans say it wears about 2.5 times as fast.
+  - Teams also act as if each stop costs about 33 s beyond the pit loss, through track position.
+  - The two sources disagree. Which one the engine should carry matters for Stage 6, where strategies are scored in the engine.
+
 ---
 
 ## Assumptions in force

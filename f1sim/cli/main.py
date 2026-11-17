@@ -229,6 +229,24 @@ def cmd_validate_backtest(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_validate_plans(args: argparse.Namespace) -> int:
+    from f1sim.config.layers import load_defaults
+    from f1sim.data.snapshot import latest_snapshot
+    from f1sim.paths import default_data_dir
+    from f1sim.validation.plans import plan_scores, render_plan_scores
+
+    settings, _ = load_defaults()
+    data_dir = Path(args.data_dir) if args.data_dir else default_data_dir()
+    snapshot = latest_snapshot(data_dir, args.season)
+    events = [e.strip() for e in args.events.split(",")] if args.events else None
+    print(f"snapshot {snapshot.snapshot_id} · walk-forward plan scores (holdout excluded)")
+    scores = plan_scores(snapshot, settings, events=events, bootstrap=args.bootstrap, seed=args.seed,
+                         confidence=settings.confidence_level, progress=print)
+    print()
+    print(render_plan_scores(scores, markdown=args.markdown))
+    return 0
+
+
 def _planned(name: str):
     what, stage = PLANNED[name]
 
@@ -317,6 +335,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-store", action="store_true", help="do not save the backtest under <data>/backtests")
     p.add_argument("--data-dir")
     p.set_defaults(func=cmd_validate_backtest)
+    p = vsub.add_parser("plans", help="walk-forward scores of the plans each set of tyre costs predicts (D-054)")
+    p.add_argument("--season", type=int, default=2026)
+    p.add_argument("--events", metavar="ID,ID", help="only these events (default: every completed non-holdout race)")
+    p.add_argument("--bootstrap", type=int, default=2000, help="bootstrap replicates over races")
+    p.add_argument("--seed", type=int, default=0, help="bootstrap seed")
+    p.add_argument("--markdown", action="store_true", help="print the per-race table as markdown")
+    p.add_argument("--data-dir")
+    p.set_defaults(func=cmd_validate_plans)
 
     for name, (what, stage) in PLANNED.items():
         if " " in name:
