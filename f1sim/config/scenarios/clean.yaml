@@ -1,0 +1,13 @@
+# Scenario `clean` (DECISIONS.md D-055): no retirements, non-starts, neutralisations or weather.
+# Each listed value is multiplied by 0; parameters a model does not have are left alone.
+name: clean
+description: no retirements, non-starts, Safety Cars, VSCs, red flags or rain, and a dry start
+evidence: none needed; a race with every risk switched off, for comparing strategies on pace alone
+scale:
+  incident.hazard_per_lap.: 0.0
+  incident.lap1_hazard: 0.0
+  incident.dns_prob: 0.0
+  incident.rate_per_race.: 0.0
+  weather.rain_prob: 0.0
+  weather.start_wetness: 0.0
+set: {}

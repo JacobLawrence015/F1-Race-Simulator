@@ -32,7 +32,7 @@ ATTRIBUTION_COMPONENTS = (
     "reference",         # reference lap time of the circuit
     "car",               # car (team) pace offset
     "driver",            # driver pace offset
-    "tyre_compound",     # compound offset
+    "tyre_compound",     # compound offset, plus the wet-track penalty of its tyre family (Stage 5d)
     "tyre_degradation",  # linear degradation x tyre age
     "fuel",              # time per kg x fuel mass at the start of the lap
     "energy",            # energy mode: attack gains time, save costs time, neutral 0 (Stage 4c)
@@ -455,6 +455,100 @@ class PolicyConfig:
         object.__setattr__(self, "hold_position", bool(self.hold_position))
 
 
+SLICK, INTERMEDIATE, WET = 0, 1, 2      # tyre families
+FAMILY_NAMES = ("SLICK", "INTERMEDIATE", "WET")
+
+
+@dataclass(frozen=True, eq=False)
+class WeatherConfig:
+    """Rain, track wetness and the three tyre families (MATHS.md 13; DECISIONS.md D-055).
+
+    **Rain** is a two-state chain over laps. Lap l is a rain lap with probability `rain_prob[l]` overall, and
+    rain persists: P(rain | rain before) = p + rho (1 - p), P(rain | dry before) = p (1 - rho), rho =
+    `persistence`. `forced_rain` schedules rain for scenarios and tests, as (first lap 1-based, laps).
+
+    **Wetness** w in [0, 1], at the start of each lap. It starts at one of `start_wetness` (drawn per race,
+    equal chances), rises by the race's wet rate on a rain lap (one of `wet_rates`, drawn per race: drizzle to
+    a downpour) and falls by `dry_rate` on a dry lap.
+
+    **Pace.** A lap on family f costs `penalty_base_s[f] + penalty_slope_s[f] x w` extra. It is part of the
+    `tyre_compound` component. The crossovers are where two families' lines meet.
+
+    **Tyre choice.** Each car has a margin: `switch_margin_s` + `switch_margin_sd_s` x |z|, z drawn per car.
+    - At the start, a car whose planned compound's family is worse than the best family at the start wetness
+      by more than its margin starts on the best family instead.
+    - At the end of a lap (not the last), a car whose family will be worse than the best at the next lap's
+      wetness by more than its margin pits for the best family. A planned stop taken while that is so fits
+      the best family too.
+    - While a car is on intermediates or wets, its planned stops wait. On its way back to slicks it fits the
+      compound of its next planned stop (using that stop up) or, with none left, its plan's last compound.
+    - At a red flag, a car on the wrong family changes for free (B5.14.4).
+
+    The compound fitted for intermediates and wets is `family_compound[f]`. **Low Grip Conditions** hold at
+    wetness `lgc_wetness` and above: Overtake is off. Retirement hazards are x (1 + (`hazard_factor` - 1) x w).
+    """
+
+    rain_prob: np.ndarray                   # (L,)
+    persistence: float
+    wet_rates: tuple[float, ...]
+    dry_rate: float
+    start_wetness: tuple[float, ...]
+    family: tuple[int, ...]                 # per compound: SLICK, INTERMEDIATE or WET
+    family_compound: tuple[int, int, int]   # compound fitted for each family; the slick entry is unused (-1)
+    penalty_base_s: tuple[float, float, float]
+    penalty_slope_s: tuple[float, float, float]
+    switch_margin_s: float
+    switch_margin_sd_s: float
+    lgc_wetness: float
+    hazard_factor: float = 1.0
+    forced_rain: tuple[tuple[int, int], ...] = ()
+
+    def __post_init__(self) -> None:
+        rain = _array(self.rain_prob, np.float64, None, "weather.rain_prob")
+        if rain.ndim != 1 or np.any(rain < 0) or np.any(rain > 1):
+            raise ConfigError("weather.rain_prob must be one probability in [0, 1] per lap")
+        object.__setattr__(self, "rain_prob", rain)
+        object.__setattr__(self, "persistence", _finite(self.persistence, "weather.persistence", minimum=0.0, maximum=0.999))
+        for name in ("wet_rates", "start_wetness"):
+            vals = tuple(_finite(x, f"weather.{name}", minimum=0.0, maximum=1.0) for x in getattr(self, name))
+            if not vals:
+                raise ConfigError(f"weather.{name} needs at least one value")
+            object.__setattr__(self, name, vals)
+        object.__setattr__(self, "dry_rate", _finite(self.dry_rate, "weather.dry_rate", minimum=0.0, maximum=1.0))
+        fam = tuple(_whole(f, "weather.family", minimum=0) for f in self.family)
+        if any(f > WET for f in fam) or SLICK not in fam:
+            raise ConfigError("weather.family must give each compound 0 (slick), 1 (intermediate) or 2 (wet), with a slick")
+        object.__setattr__(self, "family", fam)
+        fc = tuple(int(x) for x in self.family_compound)
+        if len(fc) != 3:
+            raise ConfigError("weather.family_compound needs one entry per family")
+        for f in (INTERMEDIATE, WET):
+            if fc[f] < 0 or fc[f] >= len(fam) or fam[fc[f]] != f:
+                raise ConfigError(f"weather.family_compound: no {FAMILY_NAMES[f].lower()} compound at index {fc[f]}")
+        object.__setattr__(self, "family_compound", fc)
+        for name in ("penalty_base_s", "penalty_slope_s"):
+            vals = tuple(_finite(x, f"weather.{name}", minimum=0.0) for x in getattr(self, name))
+            if len(vals) != 3:
+                raise ConfigError(f"weather.{name} needs one value per family")
+            object.__setattr__(self, name, vals)
+        for name in ("switch_margin_s", "switch_margin_sd_s"):
+            object.__setattr__(self, name, _finite(getattr(self, name), f"weather.{name}", minimum=0.0))
+        object.__setattr__(self, "lgc_wetness", _finite(self.lgc_wetness, "weather.lgc_wetness", minimum=0.0, maximum=1.0))
+        object.__setattr__(self, "hazard_factor", _finite(self.hazard_factor, "weather.hazard_factor", minimum=0.0))
+        forced = []
+        for lap, laps in self.forced_rain:
+            forced.append((_whole(lap, "weather.forced_rain lap", minimum=1), _whole(laps, "weather.forced_rain laps", minimum=1)))
+        object.__setattr__(self, "forced_rain", tuple(forced))
+
+    def penalty(self, family: np.ndarray, wetness: float) -> np.ndarray:
+        """Extra lap time of each family index in `family` at this wetness."""
+        base, slope = np.asarray(self.penalty_base_s), np.asarray(self.penalty_slope_s)
+        return base[family] + slope[family] * wetness
+
+    def best_family(self, wetness: float) -> int:
+        return int(np.argmin(self.penalty(np.arange(3), wetness)))
+
+
 @dataclass(frozen=True, eq=False)
 class RaceConfig:
     """Everything one simulated race needs, as plain numbers (CONTRACTS.md 5.1)."""
@@ -475,6 +569,7 @@ class RaceConfig:
     energy: EnergyConfig | None = None   # None: energy not modelled (state of charge recorded as missing)
     incidents: IncidentConfig | None = None   # None: no retirements or neutralisations (Stage 1 behaviour)
     policy: PolicyConfig | None = None        # None: plans are followed exactly (Stage 1 behaviour)
+    weather: WeatherConfig | None = None      # None: a dry race, slicks only (the behaviour before Stage 5d)
 
     def __post_init__(self) -> None:
         if not isinstance(self.event_id, str) or not self.event_id:
@@ -505,6 +600,18 @@ class RaceConfig:
             for kind, lap, _ in inc.forced:
                 if lap > self.n_laps:
                     raise ConfigError(f"incidents.forced: {kind} on lap {lap} of a {self.n_laps}-lap race")
+        if self.weather is not None:
+            w = self.weather
+            if len(w.family) != k:
+                raise ConfigError(f"weather.family gives {len(w.family)} compound(s), the race has {k}")
+            if w.rain_prob.shape != (self.n_laps,):
+                raise ConfigError(f"weather.rain_prob: expected one value per lap ({self.n_laps})")
+            if any(w.family[c] != SLICK for c in range(k) if self.tyres.is_dry[c]) or \
+                    any(w.family[c] == SLICK for c in range(k) if not self.tyres.is_dry[c]):
+                raise ConfigError("weather.family must call exactly the dry compounds slicks")
+            for lap, _ in w.forced_rain:
+                if lap > self.n_laps:
+                    raise ConfigError(f"weather.forced_rain: rain on lap {lap} of a {self.n_laps}-lap race")
         if self.policy is not None and self.policy.late_compound >= k:
             raise ConfigError(f"policy.late_compound {self.policy.late_compound} is not one of the {k} compounds")
         if self.tyres.deg_table_s is not None and self.tyres.deg_table_s.shape[:2] != (n, k):
@@ -593,6 +700,8 @@ class RaceResult:
     events: tuple[RaceEvent, ...]
     integrity: tuple[CheckOutcome, ...] = ()
     track_status: np.ndarray | None = None  # (L,) GREEN, SAFETY_CAR, VSC or RED_FLAG per lap (None before Stage 5a)
+    wetness: np.ndarray | None = None       # (L,) track wetness at the start of each lap (None without weather)
+    rain: np.ndarray | None = None          # (L,) bool: a rain lap (None without weather)
 
     @property
     def integrity_failures(self) -> tuple[CheckOutcome, ...]:
@@ -631,4 +740,7 @@ def result_hash(result: RaceResult) -> str:
         h.update(_canonical_float_bytes(result.attribution[name]))
     if result.track_status is not None:
         h.update(np.ascontiguousarray(result.track_status, dtype="<i8").tobytes())
+    if result.wetness is not None:                 # Stage 5d: only with weather, so earlier hashes are unchanged
+        h.update(_canonical_float_bytes(result.wetness))
+        h.update(np.ascontiguousarray(result.rain, dtype="<i8").tobytes())
     return h.hexdigest()

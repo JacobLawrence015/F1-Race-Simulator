@@ -389,6 +389,58 @@ non-start    = (non-starts + 0.02 × 22) / (entries + 22)
 
 Every number here starts as `assumed`. The 2026 wet and mixed races are the only calibration data, and there are few. The report states this whenever rain probability is above zero.
 
+**As built in Stage 5d (D-055; `models.race.WeatherConfig`, `estimation/weather.py`, model v6):**
+- **Rain** is a two-state chain over laps:
+
+  ```
+  P(rain on lap l | rain on lap l − 1) = p_l + ρ (1 − p_l)        P(rain on lap l | dry on lap l − 1) = p_l (1 − ρ)
+  ```
+
+  So p_l is the overall share of rain laps, and ρ their persistence: at a small p, a spell lasts about 1/(1 − ρ) laps. `forced_rain` schedules rain for scenarios and tests.
+- **Wetness** w ∈ [0, 1] at the start of each lap. It starts at a drawn value, and then on each lap:
+  - it rises by the race's wet rate on a rain lap (one rate drawn per race, from drizzle to a downpour);
+  - it falls by the dry rate on a dry lap.
+- **Pace.** A lap on family f costs `b_f + k_f × w` extra (slick, intermediate, wet). It is part of the `tyre_compound` component, so the stored format is unchanged. The crossovers are where two lines meet.
+- **Tyre choice.** Car i has a margin m_i = m + s × |z_i|, with z_i drawn per car. With the best family at the next lap's wetness f*, the rules are:
+  - at the end of a lap, a car pits for f* when `penalty(its family) − penalty(f*) > m_i`;
+  - it starts on f* if its planned compound fails the same test at the start wetness;
+  - while it is on intermediates or wets, its planned stops wait. Back on slicks, it fits its next planned compound, or its plan's last;
+  - at a red flag it changes to f* for free.
+- **Low Grip Conditions** hold when w ≥ the threshold: Overtake is off. **Retirement hazards** are × (1 + (h − 1) × w).
+- **The tyre rule** (B6.3.6) no longer binds a car that used intermediates or wets.
+- **What a backtest may know** (P-007): race control's notices before the start.
+  - **The start.** The last grip notice: Low Grip means a wet start, its wetness drawn per simulation from (0.35, 0.5, 0.65, 0.8).
+  - **The rain risk R,** "RISK OF RAIN FOR THE F1 RACE IS X%". The per-lap p solves
+
+    ```
+    (1 − p) (1 − p (1 − ρ))^(L − 1) = 1 − min(0.99, s × R)
+    ```
+
+    so that P(rain at some point) = s × R.
+  - **The scale s** is fitted walk-forward. In each earlier race, "tyre-changing rain" means Low Grip declared after lap 1, or at least three cars going to intermediates or wets after lap 3. The model's probability of that, for a candidate s, is the share of 4,000 simulated rain paths (chain only, dry start) in which wetness reaches the Low Grip threshold from lap 3. s is the MAP over a grid, with log s ~ N(0, 0.7²).
+- **Assumed values** (`config/model_v6.yaml`), as fractions of the lap:
+
+  | Family | penalty on a dry track | per unit of wetness |
+  |---|---|---|
+  | slick | 0 | 0.30 |
+  | intermediate | 0.09 | 0.15 |
+  | wet | 0.15 | 0.08 |
+
+  - The crossovers fall at wetness 0.6 (about 18% off the dry pace, as at Interlagos) and 0.86.
+  - ρ = 0.85; wet rates 0.03, 0.08, 0.15 and 0.25 per lap; dry rate 0.035 per lap.
+  - Margins: 1.0 s plus 1.5 s × |z|. Low Grip from 0.3. Hazard factor 2.
+- **2026 so far:** 16 of 17 scored races carry a rain risk. Tyre-changing rain came at 1 of them (Interlagos), while the risks sum to about 3.3. s falls to about 0.53 by Interlagos.
+
+**Scenario profiles** (brief 10.4; `experiments/scenarios.py`, `config/scenarios/`):
+- A scenario multiplies or sets parameters, as labelled overrides.
+- **clean:** every hazard, rate and rain probability × 0.
+- **normal:** nothing changed.
+- **high_risk:** a race at about the 90th percentile.
+  - Retirement hazards × 1.65: 2026 retirements per race, mean 4.24, 90th percentile 7.
+  - Independent neutralisation rates × 2.05: 2023–2026 periods per race, mean 1.46, 90th percentile 3.
+  - Rain probability × 2: the FIA risk at face value.
+- **custom:** your own YAML file.
+
 ---
 
 ## 14. Strategy policies

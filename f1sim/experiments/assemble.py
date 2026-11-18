@@ -45,6 +45,14 @@ Strategy, Stage 5c (D-053), each optional:
   - `policy.sc_min_stint_laps`, `policy.vsc_window_laps`;
   - `policy.late_laps_left`, `policy.late_min_age`, `policy.late_compound` (a role, for example SOFT);
   - `policy.red_flag_change`, `policy.team_orders` (`none` or `hold_position`).
+
+Weather, Stage 5d (D-055): when `weather.rain_prob` is present, the engine models rain, wetness and the tyre
+families (`models.race.WeatherConfig`). The template must then have INTERMEDIATE and WET compounds; the
+other compounds are slicks. Parameters: `weather.rain_prob` (one value, or one per lap),
+`weather.persistence`, `weather.wet_rates`, `weather.dry_rate`, `weather.start_wetness`,
+`weather.penalty_base_s.<FAMILY>` and `weather.penalty_slope_s.<FAMILY>` for SLICK, INTERMEDIATE and WET,
+`weather.switch_margin_s`, `weather.switch_margin_sd_s`, `weather.lgc_wetness`, `weather.hazard_factor`, and
+optionally `weather.forced_rain` ((first lap, laps), ...).
 """
 from __future__ import annotations
 
@@ -54,8 +62,8 @@ from f1sim.errors import ConfigError
 from f1sim.models.params import EngineValues
 from f1sim.models.tyre_curves import curve_value
 from f1sim.models.race import (
-    CarPlan, CarsConfig, EnergyConfig, FuelConfig, IncidentConfig, PaceConfig, PitConfig, PolicyConfig, RaceConfig,
-    RulesConfig, TrafficConfig, TyreConfig,
+    FAMILY_NAMES, INTERMEDIATE, SLICK, WET, CarPlan, CarsConfig, EnergyConfig, FuelConfig, IncidentConfig, PaceConfig,
+    PitConfig, PolicyConfig, RaceConfig, RulesConfig, TrafficConfig, TyreConfig, WeatherConfig,
 )
 from f1sim.models.seeding import Purpose, generator
 from f1sim.models.template import RaceTemplate
@@ -117,6 +125,7 @@ def build_race_config(template: RaceTemplate, values: EngineValues, master_seed:
 
     incidents = incident_config(template, values) if "incident.lap1_hazard" in values else None
     policy = policy_config(values, comp_index) if "policy.min_stint_laps" in values else None
+    weather = weather_config(template, values) if "weather.rain_prob" in values else None
 
     return RaceConfig(
         event_id=template.event_id,
@@ -165,6 +174,7 @@ def build_race_config(template: RaceTemplate, values: EngineValues, master_seed:
         energy=energy,
         incidents=incidents,
         policy=policy,
+        weather=weather,
     )
 
 
@@ -243,4 +253,44 @@ def incident_config(template: RaceTemplate, values: EngineValues) -> IncidentCon
         sc_queue_gap_s=float(values["incident.sc_queue_gap_s"]),
         restart_gap_s=float(values["incident.restart_gap_s"]),
         pit_bypass_s=float(values["incident.pit_bypass_s"]),
+    )
+
+
+def compound_family(name: str, is_dry: bool) -> int:
+    if is_dry:
+        return SLICK
+    if name == "INTERMEDIATE":
+        return INTERMEDIATE
+    if name == "WET":
+        return WET
+    raise ConfigError(f"compound {name!r} is not dry, and is neither INTERMEDIATE nor WET")
+
+
+def weather_config(template: RaceTemplate, values: EngineValues) -> WeatherConfig:
+    comps = template.compounds
+    family = tuple(compound_family(c, d) for c, d in zip(comps, template.compound_is_dry))
+    missing = [n for n in ("INTERMEDIATE", "WET") if n not in comps]
+    if missing:
+        raise ConfigError(f"weather needs the compounds {', '.join(missing)} in the race template")
+    rain = _floats(values["weather.rain_prob"])
+    if len(rain) == 1:
+        rain = rain * template.n_laps
+    forced = values["weather.forced_rain"] if "weather.forced_rain" in values else ()
+    if forced and not isinstance(forced[0], tuple):
+        forced = (forced,)
+    return WeatherConfig(
+        rain_prob=rain,
+        persistence=float(values["weather.persistence"]),
+        wet_rates=_floats(values["weather.wet_rates"]),
+        dry_rate=float(values["weather.dry_rate"]),
+        start_wetness=_floats(values["weather.start_wetness"]),
+        family=family,
+        family_compound=(-1, comps.index("INTERMEDIATE"), comps.index("WET")),
+        penalty_base_s=tuple(float(values[f"weather.penalty_base_s.{f}"]) for f in FAMILY_NAMES),
+        penalty_slope_s=tuple(float(values[f"weather.penalty_slope_s.{f}"]) for f in FAMILY_NAMES),
+        switch_margin_s=float(values["weather.switch_margin_s"]),
+        switch_margin_sd_s=float(values["weather.switch_margin_sd_s"]),
+        lgc_wetness=float(values["weather.lgc_wetness"]),
+        hazard_factor=float(values["weather.hazard_factor"]) if "weather.hazard_factor" in values else 1.0,
+        forced_rain=tuple((int(a), int(b)) for a, b in forced),
     )

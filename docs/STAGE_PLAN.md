@@ -21,8 +21,8 @@ Version 1, 2026-11-10. The brief's Section 17 stays the base. This file records 
   - 5a (non-starts, retirements, Safety Car, VSC, red flag; model v2; experiment schema 3; the 2023–2025 OpenF1 race history, D-051): done; you said "yes" to committing it (commit `a9b9e76`). v2 is kept over v1.
   - 5b (per-circuit pit-lane loss, stationary-time distributions, double stacks, overtaking calibration, the Overtake feasibility check; model v3, D-052): done; you said "commit and continue" (commit `4e13303`). **v3 is not kept; v2 stays current.** The engine keeps the new pit features, which are off unless given.
   - 5c (strategy policies, plans that differ between cars, team orders; model v4, D-053): done; you said "yes commit, then fix the tyre costs" (commit `c2e350d`). **v4 is not kept.** The engine keeps the policy layer, which is off unless given.
-  - R-26 fix (tyre costs fitted to the plans teams chose; model v5; `f1sim validate plans`, D-054): done; you said "commit, then v5b" (commit `f661488`). v5 and v5b both pass the rule, by an RPS margin far inside its interval. **v5b is the current model:** you chose it over v5, which wins the tie-break by 0.000001, because it keeps v2's lap-time accuracy. Its plans are now MEDIUM to HARD. Lap times and plans disagree about wear (R-27).
-  - 5d: weather and scenario profiles.
+  - R-26 fix (tyre costs fitted to the plans teams chose; model v5; `f1sim validate plans`, D-054): done; you said "commit, then v5b" (commits `f661488` and `b0bb77f`). v5 and v5b both pass the rule, by an RPS margin far inside its interval. **v5b is the current model:** you chose it over v5, which wins the tie-break by 0.000001, because it keeps v2's lap-time accuracy. Its plans are now MEDIUM to HARD. Lap times and plans disagree about wear (R-27).
+  - 5d (weather in the engine; weather from the pre-start notices, model v6; scenario profiles; D-055): done and at its checkpoint, 2026-11-17. **v6 is not kept; v5b stays current.** The engine keeps the weather, which is off unless given. **Stage 5 is complete.**
 
 ## 1. Decisions needed from you
 

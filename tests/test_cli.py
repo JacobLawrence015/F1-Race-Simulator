@@ -57,3 +57,14 @@ def test_errors_and_planned_commands(argv, code, text, capsys):
 def test_auto_workers():
     assert auto_workers(10) == 1
     assert 1 <= auto_workers(1000) <= 4
+
+
+def test_scenario_option(tmp_path, capsys):
+    import json
+
+    assert main(["simulate", "--demo", "-n", "2", "--seed", "3", "--scenario", "high-risk", "--data-dir", str(tmp_path)]) == 0
+    out = capsys.readouterr()
+    assert "Scenario     high_risk:" in out.out and "changes nothing here" in out.err     # the demo has no incidents
+    manifest = next(tmp_path.glob("experiments/*/manifest.json"))
+    assert json.loads(manifest.read_text(encoding="utf-8"))["scenario"].startswith("high_risk:")
+    assert main(["simulate", "--demo", "-n", "1", "--scenario", "nonsense", "--no-store"]) != 0

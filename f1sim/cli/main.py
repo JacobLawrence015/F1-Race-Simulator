@@ -60,7 +60,21 @@ def _load_inputs(args: argparse.Namespace):
     names = [p.name for p in overrides]
     if len(names) != len(set(names)):
         raise ConfigError("the same parameter is set twice with --set")
-    return settings, demo, demo.layers.with_overrides(overrides)
+    layers = demo.layers.with_overrides(overrides)
+    return settings, demo, _with_scenario(args, layers)
+
+
+def _with_scenario(args: argparse.Namespace, layers):
+    """Apply `--scenario` (D-055); remember its label for the experiment manifest."""
+    from f1sim.experiments.scenarios import apply_scenario, load_scenario
+
+    scenario = load_scenario(getattr(args, "scenario", None) or "normal")
+    layers, changed = apply_scenario(layers, scenario)
+    args.scenario_label = scenario.label + (f"; {len(changed)} parameter(s) changed" if scenario.name != "normal" else "")
+    if scenario.name != "normal" and not changed:
+        print(f"note: scenario {scenario.name} changes nothing here: these inputs have none of its parameters",
+              file=sys.stderr)
+    return layers
 
 
 def cmd_simulate(args: argparse.Namespace) -> int:
@@ -79,6 +93,7 @@ def cmd_simulate(args: argparse.Namespace) -> int:
         demo.template, layers, n_simulations=n, master_seed=seed, workers=workers, name=args.name,
         store_root=store_root, sample_parameter_uncertainty=not args.point_estimates,
         regulation_versions=demo.regulations.issues_in_force, regulation_issues_read=demo.regulations.issues_read,
+        scenario=args.scenario_label,
     )
     print(render_summary(result, demo.template, settings.confidence_level))
     if args.strict_integrity and result.manifest["integrity"]["races_with_failures"]:
@@ -266,6 +281,8 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--demo", action="store_true", help="use the labelled synthetic demo dataset")
         p.add_argument("--set", action="append", metavar="NAME=VALUE", help="override a parameter (repeatable)")
         p.add_argument("--primary-drivers", metavar="A,B", help="driver ids to report in detail (default from config)")
+        p.add_argument("--scenario", default="normal",
+                       help="clean, normal, high-risk, or a scenario YAML file (default normal; D-055)")
 
     p = sub.add_parser("simulate", help="run a Monte Carlo experiment")
     inputs(p)

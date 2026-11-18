@@ -96,6 +96,24 @@ Results:
     - The assembled `PitConfig`.
   - **The regression reference** was regenerated for the new engine label only; its result hash is unchanged.
 
+- Stage 5d: 297 passed in 223 s.
+  - **`tests/test_weather.py` (8 tests).**
+    - A dry forecast changes nothing: the same lap times and events as without weather.
+    - **Rain** brings intermediates at the crossover, spread by each car's margin; the rain and Low Grip events are raised.
+    - The penalty is in `tyre_compound`.
+    - A car on intermediates is not disqualified under the tyre rule.
+    - **A wet start dries:** every car starts on intermediates, returns to slicks below the crossover on its planned compound, and the planned stop waits.
+    - **A red flag in the rain** is a free change to intermediates.
+    - **The rain chain** has the set rate and persistence.
+    - **The wet hazard factor** raises retirements by the expected ratio.
+    - Validation, and the assembled weather needs the wet compounds.
+  - **`tests/test_scenarios.py` (10 tests).**
+    - **Scenarios:** the built-ins load; high_risk scales values and their sds and caps probabilities; clean switches risks off; your overrides win; custom files load, and malformed ones are refused.
+    - **Weather inputs:** the per-lap rain probability inverts the race risk; the event probability rises with the risk; the rain scale follows what happened; the pre-start notices give the risk and the grip; the weather facts find tyre-changing rain.
+    - The v6 config loads.
+  - **`tests/test_cli.py`:** `--scenario` labels the experiment and warns when it changes nothing.
+  - **The regression reference** was regenerated for the new engine label only; its result hash is unchanged.
+
 - D-054 (tyre costs from the plans teams chose): 278 passed in 554 s. The machine was busier than in 5c; the new tests take 4 s.
   - **`tests/test_tyre_choice.py` (10 tests).**
     - The plan set is exactly the engine's (`strategy.enumerate_plans`), and its costs agree plan by plan.

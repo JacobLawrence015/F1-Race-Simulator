@@ -32,9 +32,13 @@ IncidentConfig). The extra time on neutralised laps, and the gap gained at a red
 Safety Car or red flag and on the lap after one. With `incidents` None the engine is exactly the Stage 4c
 engine.
 
+Weather (Stage 5d, `config.weather`, D-055): rain, track wetness and the three tyre families, with each
+car switching family at the crossover by its own margin (models.race.WeatherConfig). The wet-track
+penalty is part of the `tyre_compound` component. With `weather` None the engine is exactly the Stage 5c
+engine.
+
 Not modelled yet (later stages): sectors and segments beyond a fixed split of the lap, warm-up, track
-evolution, collisions in battles, red-flag tyre changes, time limits, weather, pit-stop variation,
-strategy policies and team orders.
+evolution, collisions in battles and time limits.
 """
 from __future__ import annotations
 
@@ -45,7 +49,7 @@ import numpy as np
 
 from f1sim.engine.integrity import check_integrity
 from f1sim.models.race import (
-    ATTRIBUTION_COMPONENTS, DNS, DSQ, FINISHED, GREEN, LAPPED, NOT_CLASSIFIED, RED_FLAG, RETIRED, SAFETY_CAR,
+    ATTRIBUTION_COMPONENTS, DNS, DSQ, FINISHED, GREEN, LAPPED, NOT_CLASSIFIED, RED_FLAG, RETIRED, SAFETY_CAR, SLICK,
     TRACK_STATUS_NAMES, VSC, Classification, LapTable, RaceConfig, RaceEvent, RaceResult,
 )
 from f1sim.models.seeding import RACE_LEVEL, Purpose, generator
@@ -65,6 +69,9 @@ class RandomInputs:
     independent: tuple[tuple[int, int, int], ...] = ()   # (code, first lap index, laps), purpose SAFETY_CAR
     pit_z: np.ndarray | None = None           # (n, L) standard normal, purpose PIT_STOP: stationary-time spread
     pit_u: np.ndarray | None = None           # (n, L, 2) uniform, purpose PIT_STOP: delay or not, which delay
+    weather_u: np.ndarray | None = None       # (L,) uniform, purpose WEATHER, race level: rain or not per lap
+    weather_pick: np.ndarray | None = None    # (2,) uniform, same stream: the wet rate and the start wetness
+    margin_z: np.ndarray | None = None        # (n,) |standard normal|, purpose WEATHER per car: switching margin
 
 
 def _independent_periods(config: RaceConfig) -> tuple[tuple[int, int, int], ...]:
@@ -99,8 +106,16 @@ def draw_random_inputs(config: RaceConfig) -> RandomInputs:
             pit_u[car] = rng.random((laps, 2))
         pit_z.setflags(write=False)
         pit_u.setflags(write=False)
+    wx = {}
+    if config.weather is not None:
+        rng = generator(config.master_seed, config.simulation_index, Purpose.WEATHER, RACE_LEVEL)
+        wx = {"weather_u": rng.random(laps), "weather_pick": rng.random(2),
+              "margin_z": np.abs(np.array([generator(config.master_seed, config.simulation_index, Purpose.WEATHER,
+                                                     car).standard_normal() for car in range(n)]))}
+        for arr in wx.values():
+            arr.setflags(write=False)
     if config.incidents is None:
-        return RandomInputs(z, u, pit_z=pit_z, pit_u=pit_u)
+        return RandomInputs(z, u, pit_z=pit_z, pit_u=pit_u, **wx)
     rel = np.empty((n, laps + 1))
     trig = np.empty((n, laps, 2))
     for car in range(n):
@@ -108,7 +123,31 @@ def draw_random_inputs(config: RaceConfig) -> RandomInputs:
         trig[car] = generator(config.master_seed, config.simulation_index, Purpose.INCIDENT, car).random((laps, 2))
     rel.setflags(write=False)
     trig.setflags(write=False)
-    return RandomInputs(z, u, rel, trig, _independent_periods(config), pit_z, pit_u)
+    return RandomInputs(z, u, rel, trig, _independent_periods(config), pit_z, pit_u, **wx)
+
+
+def _pick(values: tuple, u: float):
+    return values[min(int(u * len(values)), len(values) - 1)]
+
+
+def weather_path(config: RaceConfig, rnd: RandomInputs) -> tuple[np.ndarray, np.ndarray]:
+    """(rain on each lap (L,), wetness at the start of each lap and after the last (L + 1,)). Exogenous: it does
+    not depend on the race, so it is drawn before the laps are run."""
+    w, laps = config.weather, config.n_laps
+    forced = {l for lap1, n in w.forced_rain for l in range(lap1 - 1, min(laps, lap1 - 1 + n))}
+    rain = np.zeros(laps, dtype=bool)
+    prev = False
+    for l in range(laps):
+        p = float(w.rain_prob[l])
+        q = p if l == 0 else (p + w.persistence * (1.0 - p) if prev else p * (1.0 - w.persistence))
+        rain[l] = bool(rnd.weather_u[l] < q) or l in forced
+        prev = bool(rain[l])
+    rate = float(_pick(w.wet_rates, float(rnd.weather_pick[0])))
+    wet = np.empty(laps + 1)
+    wet[0] = float(_pick(w.start_wetness, float(rnd.weather_pick[1])))
+    for l in range(laps):
+        wet[l + 1] = min(1.0, max(0.0, wet[l] + rate if rain[l] else wet[l] - w.dry_rate))
+    return rain, wet
 
 
 @dataclass
@@ -131,6 +170,8 @@ class _Run:
     stopped_at: np.ndarray   # (n,) lap index the car did not complete (-1: ran to the end; 0 with dns: did not start)
     dns: np.ndarray          # (n,) bool
     tyre_changes: list       # (lap index, car, compound before, compound after) at a red flag
+    rain: np.ndarray | None = None      # (L,) with weather
+    wetness: np.ndarray | None = None   # (L + 1,) with weather
 
 
 def _pass_probability(p_max: float, k: float, threshold: float, advantage: float) -> float:
@@ -195,6 +236,33 @@ def _decide_stops(config: RaceConfig, lap_no: int, status: int, alive: np.ndarra
     return pitting, new, planned
 
 
+def _weather_stops(config: RaceConfig, lap_no: int, alive: np.ndarray, remaining: list, compound: np.ndarray,
+                   margin: np.ndarray, wet_next: float, pitting: np.ndarray, new: np.ndarray, planned: np.ndarray,
+                   last_compound: list) -> None:
+    """Change the stop decisions for the weather (models.race.WeatherConfig), in place."""
+    w = config.weather
+    fam = np.asarray(w.family)
+    pen = w.penalty(np.arange(3), wet_next)
+    best = int(np.argmin(pen))
+    for i in np.flatnonzero(alive).tolist():
+        f = int(fam[compound[i]])
+        if f != SLICK and pitting[i]:              # planned stops wait while on intermediates or wets
+            pitting[i], planned[i], new[i] = False, False, -1
+        if lap_no >= config.n_laps:
+            continue
+        if pen[f] - pen[best] > margin[i]:
+            pitting[i] = True
+            if best == SLICK:
+                if remaining[i]:
+                    new[i], planned[i] = remaining[i][0][1], True
+                else:
+                    new[i], planned[i] = last_compound[i], False
+            else:
+                new[i], planned[i] = w.family_compound[best], False
+        elif pitting[i] and f == SLICK and pen[int(fam[new[i]])] - pen[best] > margin[i]:
+            new[i], planned[i] = w.family_compound[best], False     # a planned stop fits the right family
+
+
 def _replan(stops: list, lap_no: int, config: RaceConfig) -> None:
     """After a stop on `lap_no`, move later planned stops so that each stint is at least the policy's minimum,
     never past the second-last lap."""
@@ -229,6 +297,18 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
     fuel = config.fuel.start_kg.astype(np.float64)
     t_prev = config.cars.start_offset_s.astype(np.float64)
     order = np.lexsort((idx, config.cars.grid_position))
+    wx = config.weather
+    rain = wet = None
+    if wx is not None:
+        rain, wet = weather_path(config, rnd)
+        fam = np.asarray(wx.family)
+        margin = wx.switch_margin_s + wx.switch_margin_sd_s * rnd.margin_z
+        last_compound = [plan.stops[-1][1] if plan.stops else plan.start_compound for plan in config.plans]
+        pen0 = wx.penalty(np.arange(3), float(wet[0]))
+        best0 = int(np.argmin(pen0))
+        for i in range(n):
+            if best0 != SLICK and pen0[int(fam[compound[i]])] - pen0[best0] > margin[i]:
+                compound[i], age[i] = wx.family_compound[best0], 0.0      # starts on the right family
 
     pace, tyres, traffic = config.pace, config.tyres, config.traffic
     gap = traffic.min_gap_s
@@ -242,7 +322,8 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
         pit_in=np.zeros(shape, dtype=bool), components={c: np.full(shape, np.nan) for c in ATTRIBUTION_COMPONENTS},
         passes=[], flag_time=math.nan, soc=np.full(shape, np.nan), recharge=np.full(shape, np.nan),
         mode=np.zeros(shape), overtake=np.zeros(shape, dtype=bool), track=np.zeros(laps, dtype=np.int64),
-        stopped_at=np.full(n, -1, dtype=np.int64), dns=np.zeros(n, dtype=bool), tyre_changes=[],
+        stopped_at=np.full(n, -1, dtype=np.int64), dns=np.zeros(n, dtype=bool), tyre_changes=[], rain=rain,
+        wetness=wet,
     )
     comp = out.components
     comp["reference"][:] = pace.reference_lap_s
@@ -275,6 +356,8 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
         # Retirements: a retiring car does not complete this lap. It may bring out a neutralisation next lap.
         if inc is not None:
             hazard = inc.lap1_hazard if lap == 0 else inc.hazard_per_lap
+            if wx is not None and wx.hazard_factor != 1.0:
+                hazard = np.clip(hazard * (1.0 + (wx.hazard_factor - 1.0) * float(wet[lap])), 0.0, 1.0)
             fails = alive & (rnd.reliability_u[:, lap + 1] < hazard)
             if flag_time is not None:
                 fails &= t_prev < flag_time            # a car that has taken the flag no longer races
@@ -295,6 +378,12 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
 
         pitting, new_compound, planned = _decide_stops(config, lap_no, status, alive, remaining, stint_laps, age)
         c_comp = tyres.offset_s[idx, compound]
+        low_grip = False
+        if wx is not None:
+            _weather_stops(config, lap_no, alive, remaining, compound, margin, float(wet[lap + 1]), pitting,
+                           new_compound, planned, last_compound)
+            c_comp = c_comp + wx.penalty(fam[compound], float(wet[lap]))
+            low_grip = float(wet[lap]) >= wx.lgc_wetness
         if tyres.deg_table_s is None:
             c_deg = tyres.deg_s_per_lap[idx, compound] * age
         else:
@@ -324,7 +413,7 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
         # Overtake: less than the detection gap behind the car ahead at the line (from lap 2 on), and not
         # under a Safety Car or red flag or on the lap after one.
         overtake = np.zeros(n, dtype=bool)
-        if en is not None and lap >= 1 and status not in (SAFETY_CAR, RED_FLAG) and not after_neutral:
+        if en is not None and lap >= 1 and status not in (SAFETY_CAR, RED_FLAG) and not after_neutral and not low_grip:
             running = order[alive[order]]
             ahead, behind = running[:-1], running[1:]
             overtake[behind] = (t_prev[behind] - t_prev[ahead]) < en.detection_gap_s
@@ -436,14 +525,23 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
         age = np.where(pitting, 0.0, age + 1.0)
         stint_laps = np.where(pitting, 0, stint_laps + 1)
         stint = stint + planned
-        if pol is not None and pol.red_flag_change and status == RED_FLAG:
-            # a free tyre change during the suspension (B5.14.4): the next planned set, or a fresh one
+        if status == RED_FLAG and (wx is not None or (pol is not None and pol.red_flag_change)):
+            # a free tyre change during the suspension (B5.14.4). With weather, a car on the wrong family changes
+            # to the right one; with the policy rule, the others fit the next planned set, or a fresh one.
+            best = wx.best_family(float(wet[lap + 1])) if wx is not None else SLICK
             for i in np.flatnonzero(alive & ~pitting).tolist():
                 before = int(compound[i])
-                if remaining[i]:
+                wrong = wx is not None and int(fam[before]) != best
+                if not wrong and not (pol is not None and pol.red_flag_change):
+                    continue
+                if wrong and best != SLICK:
+                    compound[i] = wx.family_compound[best]
+                elif remaining[i]:
                     compound[i] = remaining[i].pop(0)[1]
                     _replan(remaining[i], lap_no, config)
                     stint[i] += 1
+                elif wrong:
+                    compound[i] = last_compound[i]
                 age[i], stint_laps[i] = 0.0, 0
                 out.tyre_changes.append((lap, i, before, int(compound[i])))
         fuel = fuel - config.fuel.burn_kg_per_lap
@@ -584,8 +682,10 @@ def _assemble(config: RaceConfig, run: _Run) -> RaceResult:
         if stopped_cars[i]:
             status[i] = RETIRED
             continue
-        used = {int(c) for c in run.compound[i, completed[i]].tolist() if dry[int(c)]}
-        if len(used) < config.rules.dry_specs_required:
+        ran = {int(c) for c in run.compound[i, completed[i]].tolist()}
+        used = {c for c in ran if dry[c]}
+        wet_tyres = any(not dry[c] for c in ran)               # B6.3.6: the rule does not bind such a car
+        if not wet_tyres and len(used) < config.rules.dry_specs_required:
             status[i] = DSQ
             events.append(RaceEvent(int(laps_done[i]), float(total[i]), "TYRE_RULE_BREACH", i, None,
                                     f"used {len(used)} dry specification(s), {config.rules.dry_specs_required} required"))
@@ -607,7 +707,21 @@ def _assemble(config: RaceConfig, run: _Run) -> RaceResult:
     running = np.flatnonzero(~stopped_cars)
     leader = int(running[np.argmin(run.cross[running, laps - 1])]) if running.size else 0
     events.append(RaceEvent(laps, flag, "FINISH", leader, None, "chequered flag"))
-    order = {"START": 0, "DNS": 1, "SC_START": 2, "VSC_START": 2, "RED_FLAG": 2, "SC_END": 3, "VSC_END": 3,
+    if run.rain is not None:
+        lgc = config.weather.lgc_wetness
+        for lap in range(laps):
+            live = run.start[(run.stopped_at < 0) | (lap < run.stopped_at), lap]
+            t = float(np.nanmin(live)) if np.isfinite(live).any() else 0.0
+            was_rain, was_low = (bool(run.rain[lap - 1]), run.wetness[lap - 1] >= lgc) if lap else (False, False)
+            if bool(run.rain[lap]) != was_rain:
+                events.append(RaceEvent(lap + 1, t, "RAIN_START" if run.rain[lap] else "RAIN_END", None, None,
+                                        f"wetness {run.wetness[lap]:.2f}"))
+            low = run.wetness[lap] >= lgc
+            if low != was_low:
+                events.append(RaceEvent(lap + 1, t, "LOW_GRIP_ON" if low else "LOW_GRIP_OFF", None, None,
+                                        f"wetness {run.wetness[lap]:.2f}"))
+    order = {"START": 0, "DNS": 1, "SC_START": 2, "VSC_START": 2, "RED_FLAG": 2, "RAIN_START": 2, "RAIN_END": 2,
+             "LOW_GRIP_ON": 2, "LOW_GRIP_OFF": 2, "SC_END": 3, "VSC_END": 3,
              "RETIREMENT": 4, "OVERTAKE": 5, "PIT_STOP": 6, "TYRE_CHANGE": 6, "TYRE_RULE_BREACH": 7, "FINISH": 8}
     events.sort(key=lambda e: (e.race_time_s, e.lap, order[e.kind], -1 if e.car_index is None else e.car_index))
 
@@ -626,4 +740,12 @@ def _assemble(config: RaceConfig, run: _Run) -> RaceResult:
         car_ids=config.cars.car_ids, compounds=compounds, n_laps=laps, classification=classification,
         laps=table, attribution=attribution, events=tuple(events),
         track_status=track if config.incidents is not None else None,
+        wetness=_frozen(run.wetness[:laps]) if run.wetness is not None else None,
+        rain=_frozen(run.rain) if run.rain is not None else None,
     )
+
+
+def _frozen(arr: np.ndarray) -> np.ndarray:
+    out = np.array(arr, copy=True)
+    out.setflags(write=False)
+    return out

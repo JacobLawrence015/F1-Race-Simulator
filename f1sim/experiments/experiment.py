@@ -27,8 +27,8 @@ from f1sim.models.race import RaceResult
 from f1sim.models.template import RaceTemplate
 from f1sim.paths import code_version
 
-MODEL_VERSION = "stage5c-policies"   # engine: Stage 1 skeleton + degradation tables (4a) + energy (4c) + incidents (5a) + pit distribution and double stacks (5b) + strategy policies (5c)
-SCENARIO = "none: incidents, failures, Safety Car and weather are not modelled before Stage 5"
+MODEL_VERSION = "stage5d-weather"   # engine: Stage 1 skeleton + degradation tables (4a) + energy (4c) + incidents (5a) + pit distribution and double stacks (5b) + strategy policies (5c) + weather (5d)
+SCENARIO = "normal: the model as estimated, with no change"   # the default label (experiments.scenarios)
 
 
 @dataclass
@@ -58,7 +58,9 @@ def _platform() -> dict[str, str]:
 def run_experiment(template: RaceTemplate, layers: LayeredParameters, *, n_simulations: int, master_seed: int,
                    workers: int = 1, name: str = "experiment", store_root: Path | None = None,
                    sample_parameter_uncertainty: bool = True, regulation_versions: dict | None = None,
-                   regulation_issues_read: dict | None = None, detail: bool = True) -> ExperimentResult:
+                   regulation_issues_read: dict | None = None, detail: bool = True,
+                   scenario: str = SCENARIO) -> ExperimentResult:
+    """`scenario` labels the run; the scenario's parameter changes are already in `layers` (experiments.scenarios)."""
     created = datetime.now(timezone.utc).replace(microsecond=0)
     t0 = time.perf_counter()
     params = layers.resolve()
@@ -101,7 +103,7 @@ def run_experiment(template: RaceTemplate, layers: LayeredParameters, *, n_simul
         "n_simulations": n_simulations,
         "workers": workers,
         "sample_parameter_uncertainty": sample_parameter_uncertainty,
-        "scenario": SCENARIO,
+        "scenario": scenario,
         "grid_kind": template.grid_kind,
         "primary": {"team_id": template.primary_team_id, "driver_ids": list(template.primary_driver_ids),
                     "car_ids": [template.car_ids[i] for i in template.primary_car_indices()]},

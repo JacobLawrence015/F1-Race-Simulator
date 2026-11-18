@@ -1,0 +1,64 @@
+# Model v6 (DECISIONS.md D-055): model v5b plus weather from the notices published before the start
+# (f1sim/estimation/weather.py, f1sim/estimation/v6.py). model_v1, v2 and v5 configs are unchanged.
+#
+# Every weather value is assumed (MATHS.md 13). They were set after the Stage 5d exploration of the wet 2026
+# races had printed their lap times by tyre family (LOG.md, session 4):
+# - Interlagos started wet: intermediates ran about 17-19% slower than the dry pace; at the switch slicks were
+#   about 18% slower, falling to about 2% over 15 laps; the field switched across laps 10-17.
+# - Sepang started damp under Low Grip Conditions: 9 cars on intermediates, about 6-10% off the dry pace, the
+#   cars on slicks about 10-11%.
+# Penalties are fractions of the race's typical lap; the engine gets them in seconds.
+model_version: v6
+assumed:
+  persistence:
+    value: 0.85
+    units: correlation
+    why: rain on one lap makes rain on the next likely; at a low per-lap rate a spell then lasts about 7 laps (Interlagos, laps 60 to the flag)
+  wet_rates:
+    value: [0.03, 0.08, 0.15, 0.25]
+    units: wetness per rain lap
+    why: one drawn per race, drizzle to a downpour; drizzle at 0.03 is below the drying rate and never makes the track wet (Zandvoort)
+  dry_rate:
+    value: 0.035
+    units: wetness per dry lap
+    why: slicks from about 18% to about 2% off the dry pace in 15 laps at Interlagos
+  start_wetness_low_grip:
+    value: [0.35, 0.5, 0.65, 0.8]
+    units: wetness
+    why: one drawn per race when the last grip notice before the start declared Low Grip Conditions; damp (Sepang, most on slicks) to wet (Interlagos, all on intermediates)
+  penalty_base_frac:
+    value: {SLICK: 0.0, INTERMEDIATE: 0.09, WET: 0.15}
+    units: fraction of the lap
+    why: the extra lap time of each family on a dry track
+  penalty_slope_frac:
+    value: {SLICK: 0.30, INTERMEDIATE: 0.15, WET: 0.08}
+    units: fraction of the lap per unit of wetness
+    why: slicks and intermediates cross at wetness 0.6 (about 18% off the dry pace, as at Interlagos); intermediates and wets at about 0.86
+  wet_deg_frac:
+    value: 0.00025
+    units: fraction of the lap per lap of age
+    why: wear of intermediates and wets (about 0.02 s per lap); their overheating on a drying track is in the penalty
+  switch_margin_s:
+    value: 1.0
+    units: s per lap
+    why: how much better the other family must be before a car pits for it
+  switch_margin_sd_s:
+    value: 1.5
+    units: s per lap
+    why: the spread between cars (|normal|); on a track drying at 0.035 per lap the gain grows about 0.4 s per lap, so the field switches over about 7 laps, as at Interlagos
+  lgc_wetness:
+    value: 0.3
+    units: wetness
+    why: Low Grip Conditions, with Overtake off, at and above this
+  hazard_factor:
+    value: 2.0
+    units: ratio
+    why: retirement hazards at full wetness, against dry; not estimated (two wet 2026 races)
+  rain_scale_prior_log_sd:
+    value: 0.7
+    units: log
+    why: the prior on the scale of the FIA rain risk is log-normal around 1 with this sd
+  rain_draws:
+    value: 4000
+    units: paths
+    why: simulated rain paths per earlier race when fitting the scale

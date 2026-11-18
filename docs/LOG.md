@@ -887,3 +887,45 @@ You said "yes commit, then fix the tyre costs": Stage 5c was committed as `c2e35
 - The records were updated to match: D-054, MODEL_PERFORMANCE, STAGE_PLAN and the v5 module docstring.
 
 **Next step:** Stage 5d, weather and scenario profiles.
+
+### Stage 5d: weather, the pre-start notices, scenario profiles; model v6 (at checkpoint; not kept)
+
+You said "yes commit, then continue": the v5b record update was committed as `b0bb77f`.
+
+**The exploration** (17 non-holdout races):
+- **Notices before the start.**
+  - The FIA rain risk is posted at 16 races: 0% at 8, 5–50% at 6, 90% at Sepang, 80% at Interlagos.
+  - Low Grip Conditions were declared before the start at Sepang and Interlagos, and at Zandvoort, where they were withdrawn before the start.
+- **What happened.**
+  - **Interlagos** started wet: everyone was on intermediates, about 17–19% off the dry pace. The field switched to slicks across laps 10–17; slicks fell from +18% to +2% over 15 laps. Rain came back from lap 60.
+  - **Sepang** was damp: 9 cars started on intermediates.
+  - **Canada:** 7 started on intermediates, with no notice.
+  - OpenF1's rain flag barely registers any of it.
+- **Tyre-changing rain during a race:** 1 race in 17 (Interlagos), against risks summing to about 3.3.
+
+**Built** (D-055):
+- **The engine's weather,** off unless given: rain chain, wetness, tyre families, crossovers by car margin, Low Grip, wet hazard, and a free change at a red flag.
+- **The tyre-rule fix** for wet-tyre users (B6.3.6).
+- **The engine label** is `MODEL_VERSION` `stage5d-weather`; the regression hash is unchanged.
+- **Code:** `estimation/weather.py`, model v6 with variants v6b and v6c, and scenario profiles with `--scenario`.
+
+**Mechanism check** (Sepang, Interlagos, Miami; 200 simulations each):
+- **Rain at face value:** at Sepang (90%), 182 of 200 simulations had rain.
+- **Low Grip starts:** about a quarter of simulations put the field on intermediates.
+- **No integrity failures** in 600 races.
+
+**Backtest** `20261117T130440Z-backtest-94ec9b51` (reproducing `20261117T125704Z-backtest-94ec9b51`), from `uv run f1sim validate backtest -n 1000 --seed 20261112 --models v5b,v6b,v6c,v6 --markdown`:
+- **v6 minus v5b RPS** is +0.000167 (v6 better in 2 races, worse in 6). **v6b:** +0.000040. **v6c:** +0.000293.
+- **None is kept; v5b stays the current model.**
+- **By race:** Interlagos is better under all three; Sepang is worse (a damp start taken for a wet one).
+
+**Test evidence:** `uv run --locked pytest -q` gives **297 passed in 223 s**, none skipped or failed. 19 tests are new: `tests/test_weather.py` (8), `tests/test_scenarios.py` (10) and one CLI test.
+
+**Limitations:**
+- **The weather values are assumed;** only the rain scale is fitted.
+- **The start condition** cannot tell damp from wet.
+- **No weather-dependent pass rate or Safety Car rate,** beyond the retirement hazard.
+- **Wetness is not stored in experiments.**
+- **Scenarios only apply on the command line to the demo,** which has no incident or weather parameters. They apply to real-event models from Stage 6 on, when real events can be simulated from the command line.
+
+**Next step:** on your "continue", Stage 6, strategy: manual strategies, the optimiser with staged evaluation, common-random-number comparisons, objectives and the Pareto front. The engine-versus-plan tyre-cost question (R-27) comes first in it.

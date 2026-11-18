@@ -1,0 +1,6 @@
+# Scenario `normal` (DECISIONS.md D-055): the model as estimated. Nothing is changed.
+name: normal
+description: the model as estimated, with no change
+evidence: none needed; this is the reference every other scenario is compared with
+scale: {}
+set: {}

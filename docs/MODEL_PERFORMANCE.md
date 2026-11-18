@@ -4,12 +4,13 @@ Backtest results for each model version. Every modelling change from Stage 3 onw
 
 ## Status
 
-**Version 5, 2026-11-16.** Model v0 and three baselines were backtested on the 17 completed non-holdout 2026 races in Stage 3. Model v1 and two declared variants followed in Stage 4a, and model v2 (retirements and neutralisations) with two more in Stage 5a.
+**Version 6, 2026-11-17.** Model v0 and three baselines were backtested on the 17 completed non-holdout 2026 races in Stage 3. Model v1 and two declared variants followed in Stage 4a, and model v2 (retirements and neutralisations) with two more in Stage 5a.
 - v1 is better than v0 on probabilities, but still behind the plain qualifying-pace baseline on RPS.
 - v2 is better than v1 on RPS, entirely through retirements. It is the first model ahead of the qualifying-pace baseline on RPS, by 0.003 [0.001, 0.004]; its finishing order is no better.
 - **v3 (Stage 5b)** adds per-circuit pit loss, stationary-time spread and delays, double stacks and a calibrated pass rate. It was not kept: it does not lower RPS.
 - **v4 (Stage 5c)** adds strategy contingency rules and plans that differ between cars. It was not kept either.
 - **v5 (D-054)** fits the tyre costs to the plans teams chose (R-26). Its plans are now MEDIUM to HARD, as teams ran them. It passes the keep rule by an RPS margin of 0.000011, far inside its interval, so the forecast is effectively unchanged. Its engine tyre values predict lap times worse than v2's (R-27). **v5b is the current model:** the same, except that the engine keeps v2's lap-time tyre values. You chose it at the checkpoint over v5, which wins the declared tie-break by an RPS margin of 0.000001.
+- **v6 (Stage 5d)** adds weather from the notices race control publishes before the start: the FIA rain risk and Low Grip Conditions. It was not kept: RPS rises by 0.000167. Interlagos, the one race with rain, gets better; Sepang, a damp start the model took for a wet one, gets worse. **v5b is still the current model.**
 - v0 is a deliberately minimal starting point (D-038), not a forecasting model anyone should rely on.
 - Nothing in this project may yet be described as accurate.
 
@@ -398,6 +399,73 @@ Log loss for points: v2 0.540, v5b 0.540, v5c 0.535, v5 0.540, grid order 0.582,
 **What this shows:**
 - **The fix is for strategy, not the forecast.** Plans are now MEDIUM to HARD, as teams ran them; the forecast is unchanged within its intervals.
 - **Lap times and plans disagree about tyre wear** (R-27). Plans say the soft wears about 2.5 times as fast as the hard, and that a stop costs about 33 s of track position beyond its pit loss. Lap times within a race show the soft wearing about as fast as the hard.
+
+## Model v6 (Stage 5d, weather from the pre-start notices, D-055) and the variants tried
+
+**Backtest `20261117T130440Z-backtest-94ec9b51`**, run 2026-11-17:
+- **Models.** v5b (the current model, unchanged), v6 and its declared variants v6b and v6c. The last model listed, v6, is the one the paired columns compare against.
+- **Code** is commit `b0bb77f` plus the uncommitted Stage 5d work, on engine `stage5d-weather`. The snapshot, seed, simulations, bootstrap and races are the same as before.
+- **Command:**
+
+  ```powershell
+  uv run f1sim validate backtest -n 1000 --seed 20261112 --models v5b,v6b,v6c,v6 --markdown
+  ```
+
+- **It reproduces.** A second run gave identical tables (`20261117T125704Z-backtest-94ec9b51` first, then this one).
+- **v5b's row is identical** to the v5 section above. The engine without weather gives the same races under the new label.
+
+| Predictor | position error | Spearman | Kendall | Brier win | Brier podium | Brier points | Brier not classified | log loss win | RPS |
+|---|---|---|---|---|---|---|---|---|---|
+| simulator v5b | 2.31 [1.96, 2.68] | 0.782 [0.731, 0.835] | 0.647 [0.596, 0.701] | 0.026 [0.020, 0.033] | 0.066 [0.054, 0.078] | 0.168 [0.144, 0.195] | 0.143 [0.122, 0.164] | 0.091 [0.072, 0.113] | 0.129 [0.116, 0.143] |
+| simulator v6b | 2.31 [1.96, 2.68] | 0.782 [0.731, 0.835] | 0.647 [0.596, 0.701] | 0.026 [0.020, 0.033] | 0.066 [0.055, 0.078] | 0.168 [0.144, 0.195] | 0.143 [0.122, 0.164] | 0.091 [0.072, 0.112] | 0.129 [0.116, 0.143] |
+| simulator v6c | 2.31 [1.95, 2.68] | 0.782 [0.731, 0.836] | 0.647 [0.596, 0.702] | 0.026 [0.020, 0.032] | 0.066 [0.055, 0.078] | 0.168 [0.143, 0.194] | 0.144 [0.124, 0.164] | 0.091 [0.072, 0.112] | 0.129 [0.116, 0.143] |
+| **simulator v6** | 2.31 [1.95, 2.68] | 0.782 [0.731, 0.836] | 0.648 [0.596, 0.702] | 0.026 [0.020, 0.033] | 0.066 [0.055, 0.078] | 0.168 [0.144, 0.194] | 0.144 [0.123, 0.164] | 0.091 [0.072, 0.112] | 0.129 [0.116, 0.143] |
+| grid order | 2.57 [2.15, 3.02] | 0.731 [0.662, 0.801] | 0.595 [0.524, 0.666] | 0.029 [0.025, 0.034] | 0.071 [0.059, 0.083] | 0.185 [0.158, 0.210] | 0.154 [0.133, 0.175] | 0.113 [0.083, 0.162] | 0.139 [0.127, 0.152] |
+| qualifying pace | 2.34 [1.99, 2.71] | 0.782 [0.732, 0.835] | 0.640 [0.587, 0.695] | 0.029 [0.025, 0.033] | 0.069 [0.058, 0.080] | 0.167 [0.143, 0.193] | 0.154 [0.133, 0.175] | 0.094 [0.084, 0.106] | 0.132 [0.119, 0.145] |
+| long-run pace | 4.96 [4.56, 5.40] | 0.196 [0.062, 0.313] | 0.149 [0.050, 0.237] | 0.044 [0.041, 0.048] | 0.119 [0.107, 0.134] | 0.275 [0.241, 0.319] | 0.154 [0.133, 0.175] | 0.220 [0.168, 0.282] | 0.192 [0.174, 0.214] |
+
+Paired differences, other minus simulator v6, by race. (P) means v6 is better and (O) the other is better, where the interval excludes zero.
+
+| Other minus simulator v6 | position error | Spearman | Kendall | Brier win | Brier podium | Brier points | Brier not classified | log loss win | RPS |
+|---|---|---|---|---|---|---|---|---|---|
+| simulator v5b | +0.01 [0.00, 0.02] | -0.001 [-0.002, 0.000] | -0.001 [-0.002, 0.000] | -0.000 [-0.000, 0.000] | +0.000 [-0.000, 0.001] | +0.000 [-0.000, 0.001] | -0.001 [-0.002, -0.000] (O) | -0.000 [-0.001, 0.001] | -0.000 [-0.001, 0.000] |
+| simulator v6b | +0.01 [0.00, 0.02] | -0.001 [-0.002, 0.000] | -0.001 [-0.002, 0.000] | -0.000 [-0.000, 0.000] | +0.000 [-0.000, 0.000] | +0.000 [-0.000, 0.001] | -0.000 [-0.001, -0.000] (O) | -0.000 [-0.001, 0.000] | -0.000 [-0.000, 0.000] |
+| simulator v6c | +0.01 [0.00, 0.02] | -0.000 [-0.001, 0.000] | -0.001 [-0.002, 0.000] | +0.000 [-0.000, 0.000] | +0.000 [-0.000, 0.000] | -0.000 [-0.001, 0.000] | +0.001 [-0.000, 0.002] | +0.000 [-0.000, 0.001] | +0.000 [-0.000, 0.000] |
+| grid order | +0.27 [0.11, 0.46] (P) | -0.051 [-0.095, -0.017] (P) | -0.053 [-0.088, -0.024] (P) | +0.003 [-0.002, 0.007] | +0.005 [0.001, 0.009] (P) | +0.017 [0.002, 0.036] (P) | +0.010 [0.005, 0.015] (P) | +0.022 [-0.002, 0.057] | +0.010 [0.004, 0.017] (P) |
+| qualifying pace | +0.04 [-0.03, 0.11] | -0.000 [-0.005, 0.005] | -0.008 [-0.016, -0.000] (P) | +0.003 [-0.001, 0.007] | +0.003 [-0.001, 0.006] | -0.001 [-0.006, 0.004] | +0.010 [0.005, 0.015] (P) | +0.004 [-0.010, 0.016] | +0.003 [0.001, 0.004] (P) |
+| long-run pace | +2.66 [2.18, 3.18] (P) | -0.586 [-0.717, -0.467] (P) | -0.499 [-0.595, -0.410] (P) | +0.018 [0.011, 0.026] (P) | +0.053 [0.036, 0.074] (P) | +0.107 [0.077, 0.148] (P) | +0.010 [0.005, 0.015] (P) | +0.129 [0.071, 0.198] (P) | +0.063 [0.049, 0.079] (P) |
+
+Exact RPS means, other minus v6: v5b −0.000167 (v6 better in 2 races, worse in 6, the same in 9), v6b −0.000127, v6c +0.000126. Against v5b: v6b +0.000040 (1 better, 1 worse, 15 the same), v6c +0.000293.
+
+RPS minus v5b, by race, in units of 0.0001 (races with neither a rain risk nor a Low Grip notice are identical):
+
+| Race | Rain risk | Low Grip before the start | v6 | v6b | v6c |
+|---|---|---|---|---|---|
+| Miami | 40% | no | +7.6 | 0 | +7.3 |
+| Canada | 50% | no | −3.7 | 0 | −5.1 |
+| Red Bull Ring | 10% | no | +2.3 | 0 | +3.0 |
+| Hungaroring | 20% | no | +4.2 | 0 | +4.8 |
+| Zandvoort | 30% | withdrawn | +3.0 | 0 | +1.7 |
+| Sepang | 90% | yes | +26.6 | +13.4 | +51.0 |
+| Marina Bay | 5% | no | +0.6 | 0 | +0.5 |
+| Interlagos | 80% | yes | −12.0 | −6.6 | −13.3 |
+
+Log loss for points: v5b 0.540, v6b 0.540, v6c 0.538, v6 0.538.
+
+**Component metrics** are identical for all four models: v6 changes no dry pace parameter, and the component metrics score dry representative laps.
+
+**Walk-forward values** (from the backtest notes):
+- **The rain scale** is 1.0 until Miami, 0.85 at Canada, then 0.74, 0.69 and 0.67, and 0.53 from Marina Bay. No earlier race had tyre-changing rain, while the risks summed to 2.45 by Interlagos.
+- **Per-lap rain** is 0.05 at Miami (40%), 0.10 at Sepang (90%) and 0.05 at Interlagos (80%).
+- **Wet starts:** Sepang and Interlagos.
+
+**Decision under the rule:**
+- **v6 is not kept;** RPS rises against v5b. Neither variant beats v5b.
+- **Model v5b stays the current model.** The engine keeps the weather, which is off unless given, for scenarios and Stage 6.
+
+**What this shows:**
+- **The rain risk spreads the forecast without sharpening it.** In 2026 rain came at only one race in 17.
+- **A Low Grip notice before the start does not tell a damp track (Sepang) from a wet one (Interlagos).**
 
 ## Not yet run
 

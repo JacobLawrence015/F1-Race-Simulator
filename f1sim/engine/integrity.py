@@ -144,19 +144,23 @@ def _tyre_age(cfg: RaceConfig, res: RaceResult) -> CheckOutcome:
         if done == 0:
             continue
         age, comp, pit = lt.tyre_age_laps[i, :done], lt.compound[i, :done], lt.pit_in[i, :done]
-        if age[0] != plan.start_tyre_age_laps or comp[0] != plan.start_compound:
+        wx = cfg.weather
+        weather_start = (wx is not None and age[0] == 0 and wx.family[int(comp[0])] != wx.family[plan.start_compound])
+        if (age[0] != plan.start_tyre_age_laps or comp[0] != plan.start_compound) and not weather_start:
             return _fail(name, f"{res.car_ids[i]}: lap 1 tyre does not match the plan")
         fitted = dict(plan.stops)
-        # with a policy a stop may come at another lap, or be the late stop (D-053)
+        # with a policy a stop may come at another lap, or be the late stop (D-053); with weather, any compound (D-055)
         allowed = {c for _, c in plan.stops} | ({pol.late_compound} if pol is not None and pol.late_compound >= 0 else set())
+        if wx is not None:
+            allowed |= set(range(len(cfg.tyres.compounds)))
         for lap in range(1, done):
-            red_change = (pol is not None and pol.red_flag_change and track is not None
+            red_change = ((wx is not None or (pol is not None and pol.red_flag_change)) and track is not None
                           and int(track[lap - 1]) == RED_FLAG and not pit[lap - 1])
             if pit[lap - 1]:
-                right = comp[lap] == fitted.get(lap) if pol is None else comp[lap] in allowed
+                right = comp[lap] == fitted.get(lap) if pol is None and wx is None else comp[lap] in allowed
                 if age[lap] != 0 or not right:
                     return _fail(name, f"{res.car_ids[i]}: tyre not reset correctly after the stop on lap {lap}")
-            elif red_change:
+            elif red_change and (age[lap] == 0 or comp[lap] != comp[lap - 1]):
                 if age[lap] != 0 or (comp[lap] != comp[lap - 1] and comp[lap] not in allowed):
                     return _fail(name, f"{res.car_ids[i]}: tyre not changed correctly under the red flag on lap {lap}")
             elif age[lap] != age[lap - 1] + 1 or comp[lap] != comp[lap - 1]:
@@ -202,8 +206,10 @@ def _tyre_rule(cfg: RaceConfig, res: RaceResult) -> CheckOutcome:
         if _stopped(res, i):
             continue                      # the two-specification rule (TYR-05) binds cars that run to the flag
         done = int(c.laps_completed[i])
-        used = {int(x) for x in lt.compound[i, :done] if cfg.tyres.is_dry[int(x)]}
-        satisfied = len(used) >= cfg.rules.dry_specs_required
+        ran = {int(x) for x in lt.compound[i, :done]}
+        used = {x for x in ran if cfg.tyres.is_dry[x]}
+        wet_tyres = any(not cfg.tyres.is_dry[x] for x in ran)    # B6.3.6: the rule does not bind such a car
+        satisfied = wet_tyres or len(used) >= cfg.rules.dry_specs_required
         if c.classified[i] and not satisfied:
             return _fail(name, f"{res.car_ids[i]} is classified but used {len(used)} dry specification(s)")
         if not satisfied and (i not in breach or c.finish_status[i] != DSQ):

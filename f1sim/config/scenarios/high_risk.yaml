@@ -1,0 +1,18 @@
+# Scenario `high_risk` (DECISIONS.md D-055): a race at about the 90th percentile of risk.
+# Each listed value is multiplied by its factor (probabilities are capped at 1); parameters a model does not
+# have are left alone. The factors were measured on 2026-11-17 (LOG.md, Stage 5d):
+# - retirements per race, 17 scored 2026 races: mean 4.24, 90th percentile 7  -> x 1.65;
+# - Safety Car, VSC and red-flag periods per race, 70 races of 2023-2025 and 17 of 2026: mean 1.46,
+#   90th percentile 3 -> x 2.05 on the rates that do not come from a retirement (those already rise with the
+#   retirements);
+# - rain: tyre-changing rain came at 1 of the 17 races while the FIA's pre-start risks summed to about 3.3, so
+#   model v6 scales the risk down by about half; here it is taken at face value (x 2).
+name: high_risk
+description: retirements, neutralisations and rain at about the 90th percentile of a race
+evidence: 2026 retirements per race (mean 4.24, 90th percentile 7); 2023-2026 neutralisation periods per race (mean 1.46, 90th percentile 3); the FIA rain risk at face value
+scale:
+  incident.hazard_per_lap.: 1.65
+  incident.lap1_hazard: 1.65
+  incident.rate_per_race.: 2.05
+  weather.rain_prob: 2.0
+set: {}

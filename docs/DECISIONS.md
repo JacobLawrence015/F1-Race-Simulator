@@ -824,6 +824,46 @@ Three lists:
   - Teams also act as if each stop costs about 33 s beyond the pit loss, through track position.
   - The two sources disagree. Which one the engine should carry matters for Stage 6, where strategies are scored in the engine.
 
+### D-055 Stage 5d: weather, the pre-start notices, scenario profiles; model v6
+- **Date:** 2026-11-17 · **Status:** decided · `models/race.py` (`WeatherConfig`), `engine/race.py`, `engine/integrity.py` (checks 7 and 9), `experiments/assemble.py`, `estimation/weather.py`, `estimation/v6.py`, `config/model_v6.yaml`, `experiments/scenarios.py`, `config/scenarios/`; MATHS.md 13
+- You said "yes commit, then continue": the v5b record update was committed as `b0bb77f`.
+- **Weather in the engine** (MATHS.md 13):
+  - a rain chain with persistence, and track wetness that rises in rain and falls as the track dries;
+  - three tyre families, each with a linear wet-track penalty; the crossovers are where they meet;
+  - each car switches family by its own margin; planned stops wait while it is on intermediates or wets;
+  - Low Grip Conditions switch Overtake off; retirements are more likely in the wet;
+  - a red flag is a free change to the right family.
+
+  With `weather` None the engine is unchanged; the regression hash is unchanged. `MODEL_VERSION` is `stage5d-weather`.
+- **A rules fix found on the way:** the two-dry-specification rule (B6.3.6) no longer binds a car that used intermediates or wets. Before, such a car would have been disqualified. No earlier race had wet tyres, so no earlier result changes.
+- **The stored format is unchanged.** The wet-track penalty is part of the `tyre_compound` component. Rain and Low Grip are events (`RAIN_START`, `RAIN_END`, `LOW_GRIP_ON`, `LOW_GRIP_OFF`), and wetness is in the in-memory result only. A separate `weather` attribution column would be a schema change, which needs your approval; it is offered at the checkpoint.
+- **Weather can be partly backtested after all.** D-053 expected otherwise, but race control's notices before the start, which P-007 lets a backtest read, carry two things:
+  - **the FIA's rain risk** ("RISK OF RAIN FOR THE F1 RACE IS X%"), at 16 of the 17 scored races;
+  - **Low Grip Conditions** declared before the start (Sepang, Interlagos, and Zandvoort, withdrawn before the start).
+- **Model v6** = model v5b, the current model, plus weather from those notices:
+  - a wet start after a Low Grip notice;
+  - rain during the race from the risk × a scale fitted walk-forward to how often earlier races had tyre-changing rain;
+  - assumed penalties, wetness dynamics and margins, set after the exploration of the wet races.
+- **Declared variants (D-045), before any result:**
+  - **v6b:** no rain during the race (only the start condition).
+  - **v6c:** the risk at face value (scale 1).
+  - **Keep rule:** each against v5b; if more than one passes, the one with the lowest RPS.
+- **Scenario profiles** (brief 10.4): clean, normal, high_risk and your own files, applied as labelled overrides with `--scenario`. high_risk rests on the 90th-percentile race:
+  - retirement hazards × 1.65 (2026 retirements per race: mean 4.24, 90th percentile 7);
+  - independent neutralisation rates × 2.05 (2023–2026 periods per race: mean 1.46, 90th percentile 3);
+  - rain × 2 (the FIA risk at face value).
+- **Outcome** (backtest `20261117T130440Z-backtest-94ec9b51`, reproducing `20261117T125704Z-backtest-94ec9b51`; minus v5b):
+  - **v6 is not kept.** Its RPS is 0.000167 worse than v5b's (better in 2 races, worse in 6, the same in 9). Position error is 0.007 better (Red Bull Ring).
+  - **v6b:** RPS +0.000040 (1 race better, 1 worse). **v6c:** +0.000293. Neither is kept, and **model v5b stays the current model.**
+  - **Interlagos,** the one race with rain during it, is better under all three (v6 −0.0012).
+  - **Sepang** is worse under all three (v6 +0.0027, v6c +0.0051). The Low Grip notice led the model to a wet start, but the track was only damp: 9 cars started on intermediates, and most of the field ran on slicks.
+  - **Miami (40%), Hungaroring (20%), Zandvoort (30%) and the Red Bull Ring (10%)** had a rain risk and no rain; v6 is slightly worse at each.
+  - **By Interlagos the scale is 0.53.** No earlier race had tyre-changing rain, while the risks summed to 2.45.
+- **What it shows:**
+  - **A rain risk spreads the forecast without sharpening it.** It pays only at the rare races where rain comes. With one such race among 17, the backtest cannot reward it.
+  - **A Low Grip notice before the start does not tell a damp track from a wet one** (R-18).
+  - The engine keeps the weather, which is off unless given. Stage 6's strategy questions in the rain need it, and so do the scenarios.
+
 ---
 
 ## Assumptions in force
