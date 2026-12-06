@@ -1,6 +1,6 @@
 # Legacy version
 
-My first F1 race simulator, written before the rebuild in November 2026. It is kept here to show where the project started. The new simulator does not use this code.
+My first F1 race simulator, written before the rebuild in November 2026. It is kept here to show where the project started. The new simulator does not use this code. The initial code and logic was written by me. The code has then been cleaned up by Claude Opus.
 
 ## How it works
 
