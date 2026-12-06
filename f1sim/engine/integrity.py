@@ -138,11 +138,12 @@ def _lap_time_sums(cfg: RaceConfig, res: RaceResult) -> CheckOutcome:
 def _tyre_age(cfg: RaceConfig, res: RaceResult) -> CheckOutcome:
     name = "7_tyre_age"
     lt = res.laps
-    pol, track = cfg.policy, res.track_status
+    track = res.track_status
     for i, plan in enumerate(cfg.plans):
         done = int(res.classification.laps_completed[i])
         if done == 0:
             continue
+        pol = cfg.policy_of(i)                      # the car's own policy (Stage 6a), else the race's
         age, comp, pit = lt.tyre_age_laps[i, :done], lt.compound[i, :done], lt.pit_in[i, :done]
         wx = cfg.weather
         weather_start = (wx is not None and age[0] == 0 and wx.family[int(comp[0])] != wx.family[plan.start_compound])

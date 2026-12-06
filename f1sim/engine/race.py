@@ -214,12 +214,12 @@ def _decide_stops(config: RaceConfig, lap_no: int, status: int, alive: np.ndarra
     """Which cars pit at the end of this lap, onto which compound, and whether that uses up a planned stop
     (models.race.PolicyConfig, rules 1 to 4). Without a policy, exactly the planned stops."""
     n = config.cars.n
-    pol = config.policy
     pitting = np.zeros(n, dtype=bool)
     planned = np.zeros(n, dtype=bool)
     new = np.full(n, -1, dtype=np.int64)
-    contingency = pol is not None and lap_no < config.n_laps
     for i in np.flatnonzero(alive).tolist():
+        pol = config.policy_of(i)
+        contingency = pol is not None and lap_no < config.n_laps
         nxt = remaining[i][0] if remaining[i] else None
         if nxt is not None and nxt[0] <= lap_no:
             pitting[i], planned[i], new[i] = True, True, nxt[1]
@@ -263,17 +263,23 @@ def _weather_stops(config: RaceConfig, lap_no: int, alive: np.ndarray, remaining
             new[i], planned[i] = w.family_compound[best], False     # a planned stop fits the right family
 
 
-def _replan(stops: list, lap_no: int, config: RaceConfig) -> None:
-    """After a stop on `lap_no`, move later planned stops so that each stint is at least the policy's minimum,
-    never past the second-last lap."""
-    if config.policy is None:
+def _replan(stops: list, lap_no: int, config: RaceConfig, car: int) -> None:
+    """After a stop on `lap_no`, move later planned stops so that each stint is at least the car's policy's
+    minimum, never past the second-last lap."""
+    pol = config.policy_of(car)
+    if pol is None:
         return
-    prev, m, last = lap_no, config.policy.min_stint_laps, config.n_laps - 1
+    prev, m, last = lap_no, pol.min_stint_laps, config.n_laps - 1
     for k, (lap, comp) in enumerate(stops):
         lap = min(max(lap, prev + m), last)
         lap = max(lap, prev + 1)
         stops[k] = (lap, comp)
         prev = lap
+
+
+def _red_change(config: RaceConfig, car: int) -> bool:
+    pol = config.policy_of(car)
+    return pol is not None and pol.red_flag_change
 
 
 def _schedule(track: np.ndarray, code: int, start: int, length: int) -> None:
@@ -289,8 +295,7 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
     idx = np.arange(n)
     remaining = [list(plan.stops) for plan in config.plans]      # planned stops still to come: (lap, compound)
     stint_laps = np.zeros(n, dtype=np.int64)                      # laps run on the current set in this race
-    pol = config.policy
-    hold = pol is not None and pol.hold_position
+    hold = config.policy is not None and config.policy.hold_position     # team orders: race-wide
     team = config.cars.team_index.tolist()
     compound = np.array([plan.start_compound for plan in config.plans], dtype=np.int64)
     age = np.array([plan.start_tyre_age_laps for plan in config.plans], dtype=np.float64)
@@ -520,25 +525,25 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
 
         for i in np.flatnonzero(planned).tolist():
             remaining[i].pop(0)
-            _replan(remaining[i], lap_no, config)
+            _replan(remaining[i], lap_no, config, i)
         compound = np.where(pitting, new_compound, compound)
         age = np.where(pitting, 0.0, age + 1.0)
         stint_laps = np.where(pitting, 0, stint_laps + 1)
         stint = stint + planned
-        if status == RED_FLAG and (wx is not None or (pol is not None and pol.red_flag_change)):
+        if status == RED_FLAG and (wx is not None or any(_red_change(config, i) for i in range(n))):
             # a free tyre change during the suspension (B5.14.4). With weather, a car on the wrong family changes
             # to the right one; with the policy rule, the others fit the next planned set, or a fresh one.
             best = wx.best_family(float(wet[lap + 1])) if wx is not None else SLICK
             for i in np.flatnonzero(alive & ~pitting).tolist():
                 before = int(compound[i])
                 wrong = wx is not None and int(fam[before]) != best
-                if not wrong and not (pol is not None and pol.red_flag_change):
+                if not wrong and not _red_change(config, i):
                     continue
                 if wrong and best != SLICK:
                     compound[i] = wx.family_compound[best]
                 elif remaining[i]:
                     compound[i] = remaining[i].pop(0)[1]
-                    _replan(remaining[i], lap_no, config)
+                    _replan(remaining[i], lap_no, config, i)
                     stint[i] += 1
                 elif wrong:
                     compound[i] = last_compound[i]

@@ -96,6 +96,18 @@ Results:
     - The assembled `PitConfig`.
   - **The regression reference** was regenerated for the new engine label only; its result hash is unchanged.
 
+- Stage 6a: 305 passed in 187 s.
+  - **`tests/test_strategy.py` (9 tests).**
+    - Stints in both forms, and bad ones refused.
+    - Validation catches: a wrong event, stops out of range, TYR-05, energy modes, an unknown compound, contingency without `min_stint_laps`, an unknown late compound, an unknown car, an unknown field.
+    - Imported tyre sets are counted.
+    - **Applying a strategy** fixes the car's plan, its energy modes and its own policy, and names the file in each parameter's source. A fixed car keeps its plan when the others draw from a menu.
+    - **A car's own policy** applies to that car only.
+    - **Common random numbers:** the same plan twice gives identical numbers and a paired difference of exactly 0; a different plan gives a variance reduction above 1; 1 and 2 workers agree; the report renders.
+    - `strategy create` and `show` from the command line.
+  - **The backtest refactor** (`estimation.models`): three races rerun at seed 20261112 gave the stored per-race results; `tests/test_validation.py` (leakage) passes.
+  - **`f1sim compare` at Mexico City** gives the same report with 2 workers as with 4.
+
 - Stage 5d: 297 passed in 223 s.
   - **`tests/test_weather.py` (8 tests).**
     - A dry forecast changes nothing: the same lap times and events as without weather.

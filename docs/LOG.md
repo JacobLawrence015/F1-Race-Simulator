@@ -929,3 +929,38 @@ You said "yes commit, then continue": the v5b record update was committed as `b0
 - **Scenarios only apply on the command line to the demo,** which has no incident or weather parameters. They apply to real-event models from Stage 6 on, when real events can be simulated from the command line.
 
 **Next step:** on your "continue", Stage 6, strategy: manual strategies, the optimiser with staged evaluation, common-random-number comparisons, objectives and the Pareto front. The engine-versus-plan tyre-cost question (R-27) comes first in it.
+
+### Stage 6a: manual strategies and their comparison on common random numbers (at checkpoint)
+
+You said "commit and continue": Stage 5d was committed as `e9df827`. **Stage 6 is split into 6a and 6b** (D-056).
+
+**Built** (D-056):
+- **`estimation.models.ModelBuilder`:** the backtest's model dispatch, now shared. Any model for a completed, non-holdout race, from its race-start view. Three races rerun at seed 20261112 gave the stored per-race results.
+- **Manual strategy files** (YAML) with validation, and `f1sim strategy create/show/validate`. Examples are in `templates/strategies/`.
+- **Per-car policies in the engine** (`RaceConfig.car_policies`). With none, the engine is unchanged (regression hash unchanged).
+- **The strategy's parameters:** `policy.car.<car_id>.*`, `strategy.energy_modes.<car_id>` and `strategy.fixed.<car_id>`, passed as parameters (no stored-format change).
+- **`f1sim compare`:** objectives per car and team, paired differences with intervals, the measured variance reduction, and where the time goes.
+
+**Example** (Mexico City, `uv run f1sim compare templates/strategies/one_stop_early.yaml templates/strategies/two_stop.yaml templates/strategies/soft_finish.yaml --event 2026-19-rodriguez -n 1000 --seed 20261118`; `docs/reports/2026-19-rodriguez-strategy-comparison.md`):
+- **Against the model's plan** (MEDIUM to lap 29, then HARD), in team points:
+  - one-stop-early −4.48 [−4.85, −4.12];
+  - two-stop −0.17 [−0.63, +0.28];
+  - soft-finish +3.04 [+2.55, +3.52].
+- **Variance reduction:** 4.7–8.0×.
+- **Run time:** inputs 37 s, then 4,000 races in 11 s with 4 workers. The same report with 2 workers.
+- **The engine rewards finishing on softs** under the current model's tyre values (R-27, now confirmed in the engine).
+
+**Test evidence:** `uv run --locked pytest -q` gives **305 passed in 187 s**, none skipped or failed. `tests/test_strategy.py` adds 9 tests.
+
+**Limitations:**
+- **Pace mode and fuel management** are not modelled.
+- **Team orders stay race-wide.**
+- **Contingency rules** are the 5c set; there is no undercut cover and no traffic-avoiding extension.
+- **Building a race** takes about 40 s, because it recomputes every earlier race's facts.
+- **Comparisons are not stored;** the report is printed or written to a file. Storage comes with the optimiser in 6b.
+
+**Next step:** on your "continue", Stage 6b:
+- the optimiser: enumeration, coarse timing, screening on common seeds, successive halving, refinement, independent then joint mode;
+- the Pareto front;
+- summary-only storage for screening runs, a new record kind I will describe for your approval;
+- the manual-versus-optimised report under both sets of tyre costs (R-27).

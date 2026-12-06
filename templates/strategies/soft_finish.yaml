@@ -1,0 +1,11 @@
+# Example manual strategy (Stage 6a; DECISIONS.md D-056): finish on softs, the plan the lap-time tyre costs
+# favour (R-26, R-27); a test of what the engine's tyre values reward.
+name: soft-finish
+description: both cars MEDIUM to lap 42, then SOFT
+event: 2026-19-rodriguez
+cars:
+  leclerc:
+    stints: MEDIUM@42,SOFT
+    pace_mode: push
+  hamilton:
+    stints: MEDIUM@42,SOFT

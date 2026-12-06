@@ -570,6 +570,7 @@ class RaceConfig:
     incidents: IncidentConfig | None = None   # None: no retirements or neutralisations (Stage 1 behaviour)
     policy: PolicyConfig | None = None        # None: plans are followed exactly (Stage 1 behaviour)
     weather: WeatherConfig | None = None      # None: a dry race, slicks only (the behaviour before Stage 5d)
+    car_policies: tuple[PolicyConfig | None, ...] | None = None   # per car; an entry replaces `policy` (Stage 6a)
 
     def __post_init__(self) -> None:
         if not isinstance(self.event_id, str) or not self.event_id:
@@ -614,6 +615,16 @@ class RaceConfig:
                     raise ConfigError(f"weather.forced_rain: rain on lap {lap} of a {self.n_laps}-lap race")
         if self.policy is not None and self.policy.late_compound >= k:
             raise ConfigError(f"policy.late_compound {self.policy.late_compound} is not one of the {k} compounds")
+        if self.car_policies is not None:
+            cps = tuple(self.car_policies)
+            if len(cps) != n:
+                raise ConfigError(f"car_policies must give one entry (a PolicyConfig or None) per car ({n})")
+            for car_id, cp in zip(self.cars.car_ids, cps):
+                if cp is not None and not isinstance(cp, PolicyConfig):
+                    raise ConfigError(f"car_policies: {car_id} needs a PolicyConfig or None")
+                if cp is not None and cp.late_compound >= k:
+                    raise ConfigError(f"{car_id}: late_compound {cp.late_compound} is not one of the {k} compounds")
+            object.__setattr__(self, "car_policies", cps)
         if self.tyres.deg_table_s is not None and self.tyres.deg_table_s.shape[:2] != (n, k):
             raise ConfigError(f"tyres.deg_table_s: expected shape ({n}, {k}, ages), got {self.tyres.deg_table_s.shape}")
         for name, (arr, shape) in shapes.items():
@@ -634,6 +645,13 @@ class RaceConfig:
         if np.any(fuel_left < 0):
             short = [self.cars.car_ids[i] for i in np.flatnonzero(fuel_left < 0)]
             raise ConfigError(f"fuel would run out before the finish for: {', '.join(short)}")
+
+
+    def policy_of(self, car: int) -> PolicyConfig | None:
+        """The policy car `car` runs: its own (Stage 6a), else the race's."""
+        if self.car_policies is not None and self.car_policies[car] is not None:
+            return self.car_policies[car]
+        return self.policy
 
 
 @dataclass(frozen=True, eq=False)

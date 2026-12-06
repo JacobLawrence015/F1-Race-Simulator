@@ -22,7 +22,10 @@ Version 1, 2026-11-10. The brief's Section 17 stays the base. This file records 
   - 5b (per-circuit pit-lane loss, stationary-time distributions, double stacks, overtaking calibration, the Overtake feasibility check; model v3, D-052): done; you said "commit and continue" (commit `4e13303`). **v3 is not kept; v2 stays current.** The engine keeps the new pit features, which are off unless given.
   - 5c (strategy policies, plans that differ between cars, team orders; model v4, D-053): done; you said "yes commit, then fix the tyre costs" (commit `c2e350d`). **v4 is not kept.** The engine keeps the policy layer, which is off unless given.
   - R-26 fix (tyre costs fitted to the plans teams chose; model v5; `f1sim validate plans`, D-054): done; you said "commit, then v5b" (commits `f661488` and `b0bb77f`). v5 and v5b both pass the rule, by an RPS margin far inside its interval. **v5b is the current model:** you chose it over v5, which wins the tie-break by 0.000001, because it keeps v2's lap-time accuracy. Its plans are now MEDIUM to HARD. Lap times and plans disagree about wear (R-27).
-  - 5d (weather in the engine; weather from the pre-start notices, model v6; scenario profiles; D-055): done and at its checkpoint, 2026-11-17. **v6 is not kept; v5b stays current.** The engine keeps the weather, which is off unless given. **Stage 5 is complete.**
+  - 5d (weather in the engine; weather from the pre-start notices, model v6; scenario profiles; D-055): done; you said "commit and continue" (commit `e9df827`). **v6 is not kept; v5b stays current.** **Stage 5 is complete.**
+- Stage 6 is split (D-056):
+  - 6a (real races as inputs; manual strategies and `f1sim strategy`; per-car policies; the comparison on common random numbers, `f1sim compare`): done and at its checkpoint, 2026-11-18.
+  - 6b: the optimiser, the Pareto front, screening-run storage, and the manual-versus-optimised report, with the R-27 check under both sets of tyre costs.
 
 ## 1. Decisions needed from you
 

@@ -1,0 +1,15 @@
+# Example manual strategy (Stage 6a; DECISIONS.md D-056): both Ferrari cars on a two-stop.
+name: two-stop
+description: both cars MEDIUM to lap 20, HARD to lap 46, then MEDIUM
+event: 2026-19-rodriguez
+cars:
+  leclerc:
+    stints:
+      - {compound: MEDIUM, laps: 20}
+      - {compound: HARD, laps: 26}
+      - {compound: MEDIUM}
+  hamilton:
+    stints:
+      - {compound: MEDIUM, laps: 20}
+      - {compound: HARD, laps: 26}
+      - {compound: MEDIUM}

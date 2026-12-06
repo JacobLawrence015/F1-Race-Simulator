@@ -864,6 +864,39 @@ Three lists:
   - **A Low Grip notice before the start does not tell a damp track from a wet one** (R-18).
   - The engine keeps the weather, which is off unless given. Stage 6's strategy questions in the rain need it, and so do the scenarios.
 
+### D-056 Stage 6 split; manual strategies and their comparison on common random numbers (Stage 6a)
+- **Date:** 2026-11-18 · **Status:** decided · `strategy/files.py`, `strategy/evaluate.py`, `strategy/report.py`, `cli/strategy_commands.py`, `estimation/models.py`; `models/race.py` (`RaceConfig.car_policies`), `engine/race.py`, `engine/integrity.py`, `experiments/assemble.py`; MATHS.md 16
+- You said "commit and continue": Stage 5d was committed as `e9df827`.
+- **Stage 6 is split** like Stage 5:
+  - **6a:** real races as inputs, manual strategies, and their comparison on common random numbers.
+  - **6b:** the optimiser (staged evaluation, successive halving, refinement, joint mode), the Pareto front, screening-run storage, and the manual-versus-optimised report, with the R-27 check under both sets of tyre costs.
+- **Real races as inputs.** The model dispatch of the backtest moved into `estimation.models.ModelBuilder`, and the backtest now uses it.
+  - It builds any model for a completed, non-holdout race from that race's race-start view, exactly as the backtest does.
+  - Three races rerun at the same seed gave the stored per-race results.
+  - Holdout races are refused (`LeakageError`), as in the backtest. `CURRENT_MODEL` is `v5b`.
+- **Manual strategies** are a YAML file (brief 11.1):
+  - **Per car:** stints, as `MEDIUM@28,HARD` or a list; a start tyre age; energy modes per stint; contingency rules.
+  - **Pace mode and fuel management** are accepted and flagged as not modelled.
+  - **Validation** against the race and regulations: cars, compounds, stop laps, TYR-05 (exempt with wet tyres), energy modes, contingency fields, and tyre sets when you have imported them. An invalid strategy raises `StrategyValidationError` (exit 8).
+  - **Commands:** `f1sim strategy create/show/validate`.
+- **How a strategy reaches the engine,** with no change to the stored format:
+  - **The plan** goes into the template.
+  - **Contingency rules and energy modes** become override parameters, each naming the strategy file and its SHA-256: `policy.car.<car_id>.*` (the engine's new per-car policies, `RaceConfig.car_policies`) and `strategy.energy_modes.<car_id>`.
+  - **`strategy.fixed.<car_id>`** keeps the plan even when the other cars draw from a plan menu. This is what 5c noted Stage 6 must do for the Ferrari cars.
+  - **With no per-car policy** the engine is unchanged; the regression hash is unchanged.
+- **The comparison** (`f1sim compare`): every strategy runs on the same master seed, so on the same random numbers. It reports four things, as specified in the brief's section 11.3:
+  - **each objective** for each Ferrari car and the team;
+  - **the paired difference** from the reference (the model's own plan by default), simulation by simulation, with an interval and whether it excludes 0;
+  - **the variance reduction** that common random numbers achieve, measured: (var A + var B) / var(A − B) on team points;
+  - **why:** time in the pit lane, on tyres, in traffic and under neutralisations; stops; and the points difference in races with and without a neutralisation.
+- **Example** (Mexico City, 1,000 simulations, seed 20261118; `docs/reports/2026-19-rodriguez-strategy-comparison.md`):
+  - **one-stop-early** (MEDIUM to lap 22): −4.48 team points [−4.85, −4.12].
+  - **two-stop:** −0.17 [−0.63, +0.28], not distinguishable.
+  - **soft-finish** (MEDIUM to lap 42, then SOFT): **+3.04 [+2.55, +3.52]**.
+  - **Variance reduction:** 4.7–8.0×.
+  - **Reproducibility:** the same report with 2 workers as with 4.
+- **What the example shows (R-27):** under the current model's tyre values, finishing on softs is the best of the four. This is the plan the lap-time fits favour and teams avoid. The optimiser in 6b would therefore recommend it, so 6b scores strategies under both sets of tyre costs before anything is recommended.
+
 ---
 
 ## Assumptions in force

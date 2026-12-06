@@ -540,6 +540,13 @@ Everything is driven by the master seed, so a rerun gives the same ranking. Evol
 
 **Explanation.** For each strategy, the attribution terms are averaged over simulations: time in the pit lane, time from tyre degradation, time in traffic, and the share of simulations in which a Safety Car helped or hurt.
 
+**As built in Stage 6a (D-056; `strategy/evaluate.py`):** the evaluation every later step uses.
+- **Common seeds.** Every strategy runs on the same master seed. Simulation i then draws the same parameter values and the same random numbers for every car and purpose. Differences between strategies are taken simulation by simulation: d_i = X_i(A) − X_i(B).
+- **Paired difference:** mean(d) ± z × sd(d)/√n, normal over simulations. It is distinguishable from 0 when the interval excludes 0.
+- **Variance reduction,** measured rather than assumed: (var X(A) + var X(B)) / var(d) on team points, which is what independent seeds would give relative to common ones. Trajectories diverge through traffic, so it shrinks as strategies differ more: 8.0× for a nearby plan and 4.7× for a different compound at Mexico City.
+- **Objectives** per car: P(win), P(podium), P(points), expected points, expected position when classified, P(classified), retirement risk, the 10th percentile of points (a bootstrap interval over simulations) and the sd of points. For the team: constructors' points, P(both classified) and their 10th percentile.
+- **Explanation:** the attribution terms summed over each car's laps and averaged, and the paired points difference in the simulations with a Safety Car, VSC or red flag and in those without.
+
 ---
 
 ## 17. Validation metrics

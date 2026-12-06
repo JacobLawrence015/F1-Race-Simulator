@@ -2,7 +2,8 @@
 
 Implemented: `simulate --demo`, `params show/diff --demo`, `experiments list/reproduce` (Stage 1);
 `data freeze/verify` (Stage 1b); `event list/show`, `data snapshot/fetch/status` (Stage 2a); `data import/imports` (Stage 2b);
-`data check-regulations` (Stage 2d); `validate backtest` (Stage 3). The other
+`data check-regulations` (Stage 2d); `validate backtest` (Stage 3); `strategy show/validate/create` and
+`compare` (Stage 6a). The other
 commands of the design exist and say which stage delivers them. Errors exit with the code of
 their class (CONTRACTS.md section 8).
 """
@@ -21,9 +22,7 @@ from f1sim.errors import ConfigError, F1SimError, IntegrityError
 
 PLANNED = {
     "grid": ("official, computed and user-modified grids", 2),
-    "strategy": ("create, show and validate manual strategies", 6),
-    "optimise": ("search for strategies", 6),
-    "compare": ("paired comparison of strategies", 6),
+    "optimise": ("search for strategies", "6b"),
     "inspect": ("one simulated race in detail", 7),
     "report": ("detailed reports and graphs", 7),
     "export": ("CSV, XLSX, JSON and Parquet exports", 7),
@@ -336,6 +335,8 @@ def build_parser() -> argparse.ArgumentParser:
     add_commands(sub, dsub)
     from f1sim.cli.segment_commands import add_commands as add_segment_commands
     add_segment_commands(sub)
+    from f1sim.cli.strategy_commands import add_commands as add_strategy_commands
+    add_strategy_commands(sub)
 
     val = sub.add_parser("validate", help="backtests and baselines (Stage 3)")
     vsub = val.add_subparsers(dest="validate_command", required=True)

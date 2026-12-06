@@ -133,6 +133,8 @@ legacy/  the pre-existing scripts, if you approve P-003
 
 **Built in Stage 5d** (D-055): weather in `engine/race.py` (`weather_path`, `_weather_stops`) and `models/race.py` (`WeatherConfig`), rather than a separate `engine/weather` module, because it changes each lap's pace and stops; `estimation/weather.py`, `estimation/v6.py`, `config/model_v6.yaml`; scenario profiles in `experiments/scenarios.py` and `config/scenarios/`.
 
+**Built in Stage 6a** (D-056): the `strategy` package (`files.py`, `evaluate.py`, `report.py`), `cli/strategy_commands.py`, and `estimation/models.py`, the model dispatch the backtest and the strategy tools share. Example strategies are in `templates/strategies/`.
+
 Everything else in the layout above is still to come.
 
 This follows the brief's suggested layout with three changes: `estimation/pit`, `estimation/incidents` and `estimation/overtaking` are added because those parameters are estimated from data like the rest; the engine gains `traffic` and `integrity`; FastF1 becomes `fastf1_optional` (proposal P-001).

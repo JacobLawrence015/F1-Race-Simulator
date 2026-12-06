@@ -1,0 +1,18 @@
+# Example manual strategy (Stage 6a; DECISIONS.md D-056). Both Ferrari cars on a one-stop, stopping earlier
+# than the model's plan, with the contingency rules of model v4 (a cheap stop under a Safety Car).
+name: one-stop-early
+description: both cars MEDIUM to lap 22, then HARD; pit under a Safety Car if the stint is 8 laps old
+event: 2026-19-rodriguez
+cars:
+  leclerc:
+    stints: MEDIUM@22,HARD
+    contingency:
+      min_stint_laps: 8
+      safety_car_min_stint_laps: 8
+      vsc_window_laps: 5
+  hamilton:
+    stints: MEDIUM@22,HARD
+    contingency:
+      min_stint_laps: 8
+      safety_car_min_stint_laps: 8
+      vsc_window_laps: 5
