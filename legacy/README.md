@@ -1,13 +1,28 @@
-# Legacy code (not part of the simulator)
+# Legacy version
 
-These five scripts were in the project folder before Stage 0. They were moved here unchanged at the start of Stage 1 under proposal P-003 (approved 2026-11-10). They are kept for reference only and are not imported, packaged or tested.
+My first F1 race simulator, written before the rebuild in November 2026. It is kept here to show where the project started. The new simulator does not use this code.
+
+## How it works
+
+- Each driver has a base pace and a consistency rating.
+- Each lap, every driver's lap time is their pace plus a random variation.
+- Cars are processed from the front. A car that catches the one ahead is either held up behind it or passes it.
+- The chance of passing follows a logistic curve of how much faster the attacking car is. Each circuit has its own threshold, steepness and maximum chance, so passing is much harder at Monaco than at Monza.
+
+## Files
 
 | File | What it is |
-|---|---|
-| `main.py` | A small earlier simulator (pace + uniform noise, logistic passing) |
-| `Race_simulator.py` | An earlier flat version; does not run (`SyntaxError` at line 4) |
-| `drivers.py` | Hand-entered driver ratings. Not used as data (brief rule 2) |
-| `race_setup.py` | A hand-typed starting grid. Not used as data |
-| `tracks.py` | Per-circuit overtaking parameters supplied by the user. Copied into `f1sim/config/priors/overtaking_user_supplied.yaml` with origin `user_supplied` and status `assumed` |
+| --- | --- |
+| `main.py` | The simulator |
+| `drivers.py` | Driver pace and consistency ratings |
+| `race_setup.py` | The starting grid |
+| `tracks.py` | Overtaking parameters for each circuit |
+| `Race_simulator.py` | An earlier version, kept for history. It does not run |
 
-The old `pyproject.toml` (project `f1racesimulator` 0.1.0, `requires-python = ">=3.14"`, no dependencies) and its `uv.lock` were replaced by the new project files.
+## Run it
+
+From inside this folder:
+
+```
+python main.py
+```
