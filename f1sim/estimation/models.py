@@ -59,11 +59,13 @@ def holdout_event_ids(snapshot: Snapshot, at: datetime) -> set[str]:
 
 
 class ModelBuilder:
-    """Builds `build(model, event_id)` for the completed non-holdout races of a snapshot."""
+    """Builds `build(model, event_id)` for the completed non-holdout races of a snapshot. `reveal` names holdout races for
+    the final evaluation (D-065): each may be built, from the earlier non-holdout races; it stays hidden from the others."""
 
     def __init__(self, snapshot: Snapshot, settings: Settings, *, master_seed: int = 0, workers: int = 1,
-                 view_factory: ViewFactory = DataView) -> None:
+                 view_factory: ViewFactory = DataView, reveal: tuple[str, ...] = ()) -> None:
         self.snapshot, self.settings, self.view_factory = snapshot, settings, view_factory
+        self.reveal = frozenset(reveal)
         self.scoring_at = parse_utc(snapshot.manifest["created"])
         self.holdout = holdout_event_ids(snapshot, self.scoring_at)
         ev = DataView(snapshot, self.scoring_at, exclude_events=self.holdout).table("events").sort_values("round")
@@ -90,13 +92,16 @@ class ModelBuilder:
         return missing_history(DataView(self.snapshot, self.scoring_at).raw_root)
 
     def check_event(self, event_id: str) -> None:
+        if event_id in self.reveal:
+            return
         if event_id in self.holdout:
             raise LeakageError(f"{event_id} is in the frozen holdout (P-005, D-037); it is evaluated only in Stage 8")
         if event_id not in self.candidates:
             raise ConfigError(f"{event_id} is not a completed race in snapshot {self.snapshot.snapshot_id}")
 
     def view_at(self, event_id: str) -> DataView:
-        return self.view_factory(self.snapshot, self.start_of[event_id].to_pydatetime(), exclude_events=self.holdout)
+        return self.view_factory(self.snapshot, self.start_of[event_id].to_pydatetime(),
+                                 exclude_events=self.holdout - (self.reveal & {event_id}))
 
     def prerace(self, event_id: str) -> PreRace:
         if event_id not in self._pre:

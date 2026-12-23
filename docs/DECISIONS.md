@@ -1018,6 +1018,21 @@ Three lists:
 - **For the holdout (Stage 8b), declared now:** v7b is the model under test, and v5b is scored beside it. If v5b does better there, that is reported; the model is not changed after seeing the holdout.
 - **The Mexico City examples** in `docs/reports/` were run again with v7b at the same seeds.
 
+### D-065 How the holdout is scored: once, by a protocol fixed beforehand
+- **Date:** 2026-12-23 · **Status:** declared before rounds 21 to 23 were downloaded and before any holdout race was scored · `validation/holdout.py`, `config/holdout_protocol.yaml`, `f1sim validate holdout`
+- **Races:** all six together: rounds 10, 14, 18, 21, 22 and 23 (P-005).
+- **Models:** v7b is under test, with v5b beside it (D-064) and the three baselines. Seed 20261112 and 1,000 simulations, as in every backtest.
+- **What each forecast may use:** the earlier non-holdout races, through the race-start view. The holdout races stay hidden from each other, as they were while the model was built (D-037). So Abu Dhabi is forecast without Las Vegas and Qatar, which a real forecast would have.
+- **The questions, in this order:**
+  1. *Does the model do as well on new races?* Each metric's mean over the six is set against the range that six more races like the 17 scored ones would give (95%).
+  2. *Does it beat the simple baselines on RPS,* as it did on the 17 (qualifying pace by 0.003, grid order by 0.010)?
+  3. *Was the switch to v7b right?* v7b against v5b on RPS and win log loss.
+  4. *Are favourites underestimated again* (R-28)? Favourites' average forecast against how many won.
+- **What six races can show.** They are a sanity check, as P-005 says. A clear failure would show; a small difference between v7b and v5b will not.
+- **Once.** The command refuses a second evaluation, an incomplete holdout and uncommitted code. Its check mode builds and runs every race beforehand, and prints no forecast, result or score.
+- **If something breaks:** a fault that stops a race from running may be fixed, is recorded here, and the evaluation then runs. A disappointing score is not a fault. No model changes after the result.
+- **Rehearsed** on Suzuka and Miami, pretending they were held out: the forecast equals the ordinary backtest's, and each stays hidden from the other.
+
 ---
 
 ## Assumptions in force

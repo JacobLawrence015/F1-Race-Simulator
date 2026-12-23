@@ -180,6 +180,32 @@ def cmd_validate_backtest(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_validate_holdout(args: argparse.Namespace) -> int:
+    """The final evaluation (D-065). Without --final it only checks that every race can be run, and shows no result."""
+    from f1sim.config.layers import load_defaults
+    from f1sim.data.snapshot import latest_snapshot
+    from f1sim.paths import default_data_dir
+    from f1sim.validation import holdout as h
+    from f1sim.validation.report import render_holdout, render_markdown, render_summary
+
+    settings, _ = load_defaults()
+    data_dir = Path(args.data_dir) if args.data_dir else default_data_dir()
+    store, protocol, snapshot = data_dir / "backtests", h.load_protocol(), latest_snapshot(data_dir, args.season)
+    workers = auto_workers(protocol.simulations) if args.workers == "auto" else _positive_int(args.workers, "--workers")
+    races, missing = h.holdout_races(snapshot)
+    print(f"snapshot {snapshot.snapshot_id} · models {', '.join(protocol.models)} · seed {protocol.seed} · {protocol.simulations} simulations per race")
+    print(f"holdout: {', '.join(races) or 'none'}" + (f"; no data yet: {', '.join(missing)}" if missing else ""))
+    if not args.final:
+        if races:
+            h.check(snapshot, settings, protocol, races, workers=workers, progress=print)
+        done = h.stored_evaluations(store)
+        print(f"already scored: {', '.join(done)}" if done else "not scored yet; --final scores it, once")
+        return 0
+    result = h.evaluate(snapshot, settings, protocol, store_root=store, workers=workers, progress=print)
+    print(f"\n{render_summary(result)}\n\n{render_markdown(result)}\n\n{render_holdout(result, h.reference_metrics(store, protocol), protocol)}")
+    return 0
+
+
 def cmd_validate_plans(args: argparse.Namespace) -> int:
     from f1sim.config.layers import load_defaults
     from f1sim.data.snapshot import latest_snapshot
@@ -283,6 +309,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-store", action="store_true", help="do not save the backtest under <data>/backtests")
     p.add_argument("--data-dir")
     p.set_defaults(func=cmd_validate_backtest)
+    p = vsub.add_parser("holdout", help="the final evaluation on the holdout races: checks that they can be run, and with --final "
+                                         "scores them, once (D-065)")
+    p.add_argument("--season", type=int, default=2026)
+    p.add_argument("--final", action="store_true", help="score the holdout; refused if it has been scored or the code is not committed")
+    p.add_argument("--workers", default="auto", help="worker processes, or auto; results never depend on it")
+    p.add_argument("--data-dir")
+    p.set_defaults(func=cmd_validate_holdout)
     p = vsub.add_parser("plans", help="walk-forward scores of the plans each set of tyre costs predicts (D-054)")
     p.add_argument("--season", type=int, default=2026)
     p.add_argument("--events", metavar="ID,ID", help="only these events (default: every completed non-holdout race)")

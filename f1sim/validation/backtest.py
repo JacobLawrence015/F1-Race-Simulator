@@ -138,7 +138,8 @@ def simulator_forecast(name: str, pre: PreRace, inputs, n_simulations: int, seed
 def run_backtest(snapshot: Snapshot, settings: Settings, *, n_simulations: int, master_seed: int, workers: int = 1,
                  events: list[str] | None = None, models: tuple[str, ...] = ("v0",), bootstrap: int = 2000,
                  confidence: float = 0.95, view_factory: ViewFactory = DataView, store_root: Path | None = None,
-                 progress: Callable[[str], None] = lambda line: None) -> BacktestResult:
+                 progress: Callable[[str], None] = lambda line: None, reveal: tuple[str, ...] = ()) -> BacktestResult:
+    """`reveal`: the holdout races to score instead, for the final evaluation only (`validation/holdout.py`, D-065)."""
     if n_simulations < 1 or bootstrap < 1:
         raise ConfigError("n_simulations and bootstrap must be at least 1")
     models = tuple(models)
@@ -152,7 +153,13 @@ def run_backtest(snapshot: Snapshot, settings: Settings, *, n_simulations: int, 
     ev = scoring.table("events").sort_values("round")
     done = ev[ev["completed"].fillna(False).astype(bool) & ~ev["event_id"].isin(holdout)]
     candidates = list(done["event_id"])
-    if events:
+    if reveal:
+        done = set(ev.loc[ev["completed"].fillna(False).astype(bool), "event_id"])
+        wrong = [e for e in reveal if e not in holdout or e not in done]
+        if events or wrong:
+            raise ConfigError(f"only completed holdout races can be revealed, and without other events: {', '.join(wrong or events)}")
+        targets = [e for e in ev["event_id"] if e in set(reveal)]
+    elif events:
         for e in events:
             if e in holdout:
                 raise LeakageError(f"{e} is in the frozen holdout (P-005, D-037); it is evaluated only in Stage 8")
@@ -163,7 +170,7 @@ def run_backtest(snapshot: Snapshot, settings: Settings, *, n_simulations: int, 
         targets = candidates
     if not targets:
         raise ConfigError("no completed non-holdout race to backtest")
-    builder = ModelBuilder(snapshot, settings, master_seed=master_seed, workers=workers, view_factory=view_factory)
+    builder = ModelBuilder(snapshot, settings, master_seed=master_seed, workers=workers, view_factory=view_factory, reveal=tuple(reveal))
     sims = tuple(simulator_name(m) for m in models)
     predictors = sims + bl.BASELINES
     primary = sims[-1]
@@ -193,6 +200,8 @@ def run_backtest(snapshot: Snapshot, settings: Settings, *, n_simulations: int, 
             forecasts[name] = bl.order_forecast(name, pre, order_models[name], master_seed, i)
 
         # --- scoring: race k's own result and laps, through the scoring view only ---
+        if event_id in holdout:                           # revealed: its own result, and no other holdout race's
+            scoring = DataView(snapshot, scoring_at, exclude_events=holdout - {event_id})
         outcome = outcome_of(scoring, pre)
         regs = built[models[0]].regulations
         n_points = len(regs.params["reg.points_full_distance"].value)
@@ -242,7 +251,8 @@ def run_backtest(snapshot: Snapshot, settings: Settings, *, n_simulations: int, 
         "models": list(models), "model_version": models[-1], "predictors": list(predictors), "primary": primary,
         "engine_version": ENGINE_VERSION, "config_hash": config_hash,
         "snapshot_id": snapshot.snapshot_id, "snapshot_content_hash": snapshot.manifest["content_hash"],
-        "scoring_as_of": format_utc(scoring_at), "holdout_excluded": sorted(holdout),
+        "scoring_as_of": format_utc(scoring_at), "holdout_excluded": sorted(holdout - set(reveal)),
+        **({"holdout_evaluated": targets} if reveal else {}),
         "events": targets, "master_seed": master_seed, "n_simulations": n_simulations, "workers": workers,
         "bootstrap_replicates": bootstrap, "confidence": confidence,
         "race_seeds": {r.event_id: r.race_seed for r in records},

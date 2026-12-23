@@ -210,6 +210,7 @@ Tables use nullable types; parameters use an explicit `Missing(reason)` marker. 
 | `f1sim plot` | Graphs of a record or of one race. **Implemented in Stage 7b** | 7 |
 | `f1sim export` | A record or one race as CSV, XLSX, JSON, Parquet, report and images. **Implemented in Stage 7b** | 7 |
 | `f1sim experiments list / show / compare / reproduce` | History. **Implemented in Stage 7a** | 7 |
+| `f1sim validate holdout` | The final evaluation on the holdout races, once. **Implemented in Stage 8b** | 8 |
 | `f1sim sensitivity` | Which estimates change the team's points or a strategy's gain. **Implemented in Stage 8a** | 8 |
 | `f1sim validate backtest` | Backtests and baselines. **Implemented in Stage 3** (`f1sim/validation/`, `f1sim/estimation/`) | 3 |
 | `f1sim segments build / explain / map` | Circuit segmentation from telemetry; a team's segment-level gain and loss at an event. **Implemented in Stage 4b**; the graph in Stage 7b | 4, 7 |

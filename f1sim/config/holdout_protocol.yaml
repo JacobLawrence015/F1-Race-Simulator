@@ -1,0 +1,7 @@
+# How the holdout races are scored (DECISIONS.md D-065). Written before rounds 21 to 23 were downloaded and before any
+# holdout race was scored. Nothing here changes after the evaluation.
+models: [v5b, v7b]          # the last is the model under test; v5b is scored beside it (D-064)
+seed: 20261112              # the seed of every backtest since Stage 3
+simulations: 1000
+reference: 20261223T135001Z-backtest-3e7c2404      # the 17 scored races the results are set against
+bootstrap: 20000

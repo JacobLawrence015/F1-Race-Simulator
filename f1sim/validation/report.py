@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import math
 
+import pandas as pd
+
 from f1sim.validation.backtest import BacktestResult, simulator_name
 from f1sim.validation.components import COMPONENT_METRICS
 from f1sim.validation.metrics import LOWER_IS_BETTER, METRICS, Interval
@@ -62,7 +64,7 @@ def render_summary(result: BacktestResult) -> str:
         f"models {', '.join(m['models'])} (engine {m['engine_version']}) · code {m['code_version'] or '?'}"
         f"{' (uncommitted changes)' if m['code_dirty'] else ''} · snapshot {m['snapshot_id']}",
         f"{len(m['events'])} races · {m['n_simulations']} simulations each · seed {m['master_seed']} · "
-        f"holdout excluded: {', '.join(m['holdout_excluded'])}",
+        + ("the holdout races" if m.get("holdout_evaluated") else f"holdout excluded: {', '.join(m['holdout_excluded'])}"),
         f"mean over races, {conf}% bootstrap interval over races ({m['bootstrap_replicates']} replicates); "
         "position error and rank correlations over classified finishers",
         "",
@@ -136,3 +138,17 @@ def render_markdown(result: BacktestResult) -> str:
                 f"{' (uncommitted)' if m['code_dirty'] else ''}, seed {m['master_seed']}, "
                 f"{m['n_simulations']} simulations per race, {len(m['events'])} races, models {', '.join(m['models'])}."]
     return "\n".join(out)
+
+
+def render_holdout(result: BacktestResult, reference: pd.DataFrame, protocol) -> str:
+    """The holdout's means against the range six more races like the scored ones would give (D-065)."""
+    from f1sim.validation.holdout import against_reference
+
+    conf = result.manifest["confidence"]
+    own = pd.DataFrame([{"event_id": r.event_id, "predictor": p, "metric": m, "value": v} for r in result.races for p, d in r.metrics.items() for m, v in d.items()])
+    t = against_reference(own, reference, result.primary, list(METRICS), protocol, conf)
+    lines = [f"| {label(result.primary)[0].upper() + label(result.primary)[1:]} | Scored races | Holdout ({len(result.races)}) | {conf:.0%} range for {len(result.races)} such races | Inside |", "|---|---|---|---|---|"]
+    for r in t.itertuples():
+        d = 2 if r.metric == "position_mae" else 3
+        lines.append(f"| {LABELS[r.metric]} | {r.scored:.{d}f} | {r.holdout:.{d}f} | {r.low:.{d}f} to {r.high:.{d}f} | {'yes' if r.inside else 'no'} |")
+    return "\n".join(lines)
