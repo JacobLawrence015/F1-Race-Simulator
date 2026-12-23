@@ -27,6 +27,7 @@ import numpy as np
 import pandas as pd
 
 from f1sim.data.asof import DataView
+from f1sim.data.grid import start_order
 from f1sim.errors import ConfigError, LeakageError, MissingDataError
 
 PRACTICE = ("FP1", "FP2", "FP3")
@@ -149,14 +150,11 @@ def read_prerace(view: DataView, event_id: str) -> PreRace:
     if no_time:
         notes.append(f"no qualifying time: {', '.join(no_time)}")
 
-    slotted = grid[grid["position"].notna()].sort_values("position")
-    pit_lane = grid[grid["position"].isna()].copy()
-    pit_lane["_q"] = [quali_pos.get(d, pd.NA) for d in pit_lane["driver_id"]]
-    pit_lane = pit_lane.sort_values(["_q", "car_number"], na_position="last")
-    order = list(slotted["driver_id"]) + list(pit_lane["driver_id"])
+    order = start_order(grid, {d: p for d, p in quali_pos.items() if pd.notna(p)})
     slot_of = {d: i + 1 for i, d in enumerate(order)}
-    if len(pit_lane):
-        notes.append(f"pit-lane start(s) placed behind the grid: {', '.join(pit_lane['driver_id'])}")
+    pit_lane = [d for d in order if d in set(grid.loc[grid["position"].isna(), "driver_id"])]
+    if pit_lane:
+        notes.append(f"pit-lane start(s) placed behind the grid: {', '.join(pit_lane)}")
 
     sessions = view.table("sessions", event_id=event_id)
     laps = []
@@ -187,7 +185,7 @@ def read_prerace(view: DataView, event_id: str) -> PreRace:
         car_ids=tuple(f"{team[d]}:{d}" for d in drivers), team_ids=tuple(str(team[d]) for d in drivers),
         driver_ids=tuple(drivers), driver_codes=tuple(str(code.get(d, d[:3].upper())) for d in drivers),
         grid_slot=np.array([slot_of[d] for d in drivers], dtype=np.int64),
-        pit_lane_start=np.array([d in set(pit_lane["driver_id"]) for d in drivers], dtype=bool),
+        pit_lane_start=np.array([d in pit_lane for d in drivers], dtype=bool),
         quali_best_s=np.array([quali.get(d, float("nan")) for d in drivers], dtype=float),
         long_run_s=np.array([lr.get(d, float("nan")) for d in drivers], dtype=float),
         long_run_laps=np.array([lr_laps.get(d, 0) for d in drivers], dtype=np.int64),

@@ -144,7 +144,7 @@ def _tyre_age(cfg: RaceConfig, res: RaceResult) -> CheckOutcome:
         if done == 0:
             continue
         pol = cfg.policy_of(i)                      # the car's own policy (Stage 6a), else the race's
-        age, comp, pit = lt.tyre_age_laps[i, :done], lt.compound[i, :done], lt.pit_in[i, :done]
+        age, comp, pit = (x[i, :done].tolist() for x in (lt.tyre_age_laps, lt.compound, lt.pit_in))      # plain values: faster one by one
         wx = cfg.weather
         weather_start = (wx is not None and age[0] == 0 and wx.family[int(comp[0])] != wx.family[plan.start_compound])
         if (age[0] != plan.start_tyre_age_laps or comp[0] != plan.start_compound) and not weather_start:

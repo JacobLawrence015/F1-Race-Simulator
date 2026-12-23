@@ -13,8 +13,8 @@ A Monte Carlo race simulator and strategy-analysis tool for the 2026 Formula 1 s
 
 ## Status
 
-- Stages 0 to 7 are complete: the engine, the models, the strategy optimiser, and reporting with graphs and exports. Stage 8 is under way: the calibration review, the sensitivity analysis and the evaluation on held-out races are done; performance and the user guide are next.
-- 396 automated tests pass.
+- All planned stages (0 to 8) are built: the engine, the models, the strategy optimiser, reporting with graphs and exports, the evaluation on held-out races, and the [user guide](docs/USER_GUIDE.md).
+- 411 automated tests pass.
 - The current model is v7b. Every model version and its backtest results are in [`docs/MODEL_PERFORMANCE.md`](docs/MODEL_PERFORMANCE.md), including the versions that were not kept. On six races held out from all modelling, scored once, it beat grid order and qualifying pace every time. Six races are a sanity check: the model is not yet accurate enough to rely on.
 
 ## How it is built
@@ -23,15 +23,24 @@ I wrote the first version of this simulator myself; it is kept in [`legacy/`](le
 
 ## Quick start
 
-Needs Python 3.13 or later and [uv](https://docs.astral.sh/uv/).
+Needs Python 3.13 or later and [uv](https://docs.astral.sh/uv/). These commands install the packages, run the synthetic demo and run the tests:
 
 ```
-uv sync
+uv sync --locked
 uv run f1sim simulate --demo -n 1000
 uv run pytest -q
 ```
 
-Simulating real races needs the 2026 timing data downloaded first. The raw data is not included in this repository.
+Real races need the 2026 timing data, which is not included in this repository. Downloading it takes a few hours the first time, because the sources limit how often they may be asked:
+
+```
+uv run f1sim data freeze
+uv run f1sim data snapshot
+uv run f1sim event list
+uv run f1sim simulate --event 2026-19-rodriguez -n 1000
+```
+
+The [user guide](docs/USER_GUIDE.md) covers the rest: reading a forecast, changing the grid or a parameter, comparing and optimising strategies, graphs, your own data, and how far to trust the results.
 
 ## Project layout
 
@@ -39,7 +48,7 @@ Simulating real races needs the 2026 timing data downloaded first. The raw data 
 | --- | --- |
 | `f1sim/` | The simulator: race engine, models, estimation, strategy, validation, data layer and command line |
 | `tests/` | Automated tests |
-| `docs/` | Specification, architecture, maths, decisions, development log and model performance |
+| `docs/` | User guide, specification, architecture, maths, decisions, development log and model performance |
 | `templates/` | Example input files and strategies |
 | `probes/` | Scripts used to check the environment and data sources at the start |
 | `legacy/` | The original simulator |

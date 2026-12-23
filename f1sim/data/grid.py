@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from f1sim.errors import ConfigError
+
 
 @dataclass(frozen=True)
 class GridSlot:
@@ -46,3 +48,27 @@ def computed_grid(qualifying_order: list[str], penalties: dict[str, int], *, bac
     out = [GridSlot(d, i + 1, False) for i, d in enumerate(on_grid)]
     out += [GridSlot(d, None, True) for d in order if d in pit_lane]
     return out
+
+
+def start_order(rows, qualifying: dict | None = None) -> list[str]:
+    """Driver ids in starting order from one grid's rows (`grids` or `user_grid`): the slots, then the pit-lane starters in
+    qualifying order, then by car number (D-038), or in the order you gave them."""
+    pit = rows["pit_lane_start"].fillna(False).astype(bool) | rows["position"].isna()
+    slots = rows[~pit].sort_values("position")
+    if slots["position"].duplicated().any():
+        raise ConfigError("two cars share a grid position: " + ", ".join(slots.loc[slots["position"].duplicated(keep=False), "driver_id"]))
+    behind = rows[pit].copy()
+    behind["_q"] = [float((qualifying or {}).get(d, float("nan"))) for d in behind["driver_id"]]
+    keys = ["_q", "car_number"] if "car_number" in behind else ["position"]
+    return list(slots["driver_id"]) + list(behind.sort_values(keys, na_position="last")["driver_id"])
+
+
+def moved(order: tuple[str, ...], moves: dict[str, int]) -> tuple[str, ...]:
+    """`order` with some cars moved to given slots (1 = pole); the others keep their order in the slots left."""
+    if len(set(moves.values())) < len(moves):
+        raise ConfigError("two cars are moved to the same grid position")
+    for car, slot in moves.items():
+        if car not in order or not 1 <= slot <= len(order):
+            raise ConfigError(f"cannot put {car} in slot {slot}: the grid has {len(order)} cars")
+    at, rest = {slot: car for car, slot in moves.items()}, iter([c for c in order if c not in moves])
+    return tuple(at[k] if k in at else next(rest) for k in range(1, len(order) + 1))

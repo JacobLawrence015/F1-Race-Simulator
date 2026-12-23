@@ -16,7 +16,6 @@ event's first session (assumption A-08).
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from collections import defaultdict

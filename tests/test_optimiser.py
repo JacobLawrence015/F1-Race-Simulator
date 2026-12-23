@@ -1,7 +1,6 @@
 """Stage 6b: the strategy optimiser (D-057). Invented test input, or the labelled synthetic demo."""
 from __future__ import annotations
 
-import dataclasses
 from types import SimpleNamespace
 
 import numpy as np

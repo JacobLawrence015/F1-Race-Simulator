@@ -143,7 +143,11 @@ legacy/  the pre-existing scripts, if you approve P-003
 
 **Built in Stage 8a** (D-062, D-063): `estimation/v7.py` and `config/model_v7.yaml` (the distribution of the pace errors); `validation/sensitivity.py`, `config/sensitivity.yaml`, `reporting/sensitivity.py` and `cli/sensitivity_commands.py`. In `engine/race.py`, a race whose flag time cannot settle is resolved (D-061, amended).
 
-Everything else in the layout above is still to come.
+**Built in Stage 8b** (D-065): `validation/holdout.py` and `config/holdout_protocol.yaml`; `f1sim validate holdout`.
+
+**Built in Stage 8c** (D-067, D-068): `cli/grid_commands.py`; the speed work, which changes no result; [`USER_GUIDE.md`](USER_GUIDE.md), whose commands `tests/test_docs.py` checks.
+
+The layout above is the plan from Stage 0. Where names differ, the lists by stage say what was built. The FastF1 adapter was never needed.
 
 This follows the brief's suggested layout with three changes: `estimation/pit`, `estimation/incidents` and `estimation/overtaking` are added because those parameters are estimated from data like the rest; the engine gains `traffic` and `integrity`; FastF1 becomes `fastf1_optional` (proposal P-001).
 
@@ -200,7 +204,7 @@ Tables use nullable types; parameters use an explicit `Missing(reason)` marker. 
 | `f1sim event list / show` | List the calendar from data; show one event | 2 |
 | `f1sim data fetch / import / status / snapshot` | Download and cache; import files; show coverage; freeze a snapshot | 2 |
 | `f1sim params show / set / diff` | Inspect parameters with provenance; override; compare with the baseline | 1, 4 |
-| `f1sim grid show / compute / set` | Official, computed and user-modified grids | 2 |
+| `f1sim grid show`, and `--grid` on `simulate`, `params` and `sensitivity` | Official, computed and user-modified grids. **Implemented in Stage 8c** (D-068) | 2, 8 |
 | `f1sim strategy new / show / validate` | Manual strategies in YAML | 6 |
 | `f1sim simulate` | Run an experiment: `--event`, a real race (**since Stage 7a**), or `--demo`, the synthetic dataset | 1, 7 |
 | `f1sim optimise` | Search for strategies | 6 |

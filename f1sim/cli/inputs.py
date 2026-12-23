@@ -13,6 +13,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from f1sim.cli.grid_commands import HELP as GRID_HELP, apply_grid
 from f1sim.config.layers import LayeredParameters, Settings, load_defaults, parse_override
 from f1sim.config.regulations_loader import RegulationSet
 from f1sim.errors import ConfigError
@@ -45,6 +46,7 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--set", action="append", metavar="NAME=VALUE", help="override a parameter (repeatable)")
     p.add_argument("--primary-drivers", metavar="A,B", help="with --demo: driver ids to report in detail (default from config)")
     p.add_argument("--scenario", default="normal", help="clean, normal, high-risk, or a scenario YAML file (default normal; D-055)")
+    p.add_argument("--grid", metavar="GRID", help=GRID_HELP)
     p.add_argument("--season", type=int, default=2026)
 
 
@@ -84,7 +86,7 @@ def on_strategy_race(env, strategy=None) -> tuple[RaceTemplate, LayeredParameter
     return template, layers
 
 
-def _event_inputs(args: argparse.Namespace, workers: int, seed: int) -> tuple[Settings, RaceTemplate, LayeredParameters, RegulationSet, str, str, str]:
+def _event_inputs(args: argparse.Namespace, workers: int, seed: int) -> tuple[Settings, RaceTemplate, LayeredParameters, RegulationSet, str, str, str, object]:
     from f1sim.data.snapshot import latest_snapshot
     from f1sim.estimation.models import CURRENT_MODEL, ModelBuilder
     from f1sim.strategy.environment import TYRE_LABEL, build_environments
@@ -108,7 +110,7 @@ def _event_inputs(args: argparse.Namespace, workers: int, seed: int) -> tuple[Se
         template, layers = on_strategy_race(env, strategy)
         return (settings, template, layers, env.inputs.regulations, strategy.name if strategy else f"{env.model}-varied-rivals",
                 f"the race strategies are scored in: model {env.model} ({TYRE_LABEL[key]}), rivals draw their plans and run the "
-                f"contingency rules (D-057)", env.model)
+                f"contingency rules (D-057)", env.model, view)
     model = args.model or CURRENT_MODEL
     inputs = builder.build(model, args.event)
     template, layers = inputs.template, inputs.layers
@@ -116,17 +118,17 @@ def _event_inputs(args: argparse.Namespace, workers: int, seed: int) -> tuple[Se
         _validated(strategy, template, layers, view)
         template, layers = apply_to(strategy, template, layers)
     return (settings, template, layers, inputs.regulations, strategy.name if strategy else model,
-            f"model {model}" + (" (the current model)" if model == CURRENT_MODEL else ""), model)
+            f"model {model}" + (" (the current model)" if model == CURRENT_MODEL else ""), model, view)
 
 
 def load_inputs(args: argparse.Namespace, *, workers: int = 1, seed: int = 0) -> RunInputs:
     from f1sim.demo import load_demo
 
-    model = None
+    model = view = None
     if args.event:
         if args.primary_drivers:
             raise ConfigError("--primary-drivers works only with --demo")
-        settings, template, layers, regulations, name, describe, model = _event_inputs(args, workers, seed)
+        settings, template, layers, regulations, name, describe, model, view = _event_inputs(args, workers, seed)
         name = f"{args.event}-{name}"
     elif args.demo:
         if args.model or args.tyres:
@@ -144,6 +146,9 @@ def load_inputs(args: argparse.Namespace, *, workers: int = 1, seed: int = 0) ->
             name = f"demo-{strategy.name}"
     else:
         raise ConfigError("choose a race: --event ID (`f1sim event list` shows them) or --demo, the synthetic dataset")
+    template = apply_grid(template, args.grid, view)
+    if args.grid and args.grid != "official":
+        name, describe = f"{name}-grid-{template.grid_kind}", f"{describe}, {template.grid_kind} grid"
     overrides = [parse_override(text, layers.resolve()) for text in (args.set or [])]
     names = {p.name for p in overrides}
     if len(names) != len(overrides):

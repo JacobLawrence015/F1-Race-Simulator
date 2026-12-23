@@ -95,7 +95,7 @@ class ModelBuilder:
         if event_id in self.reveal:
             return
         if event_id in self.holdout:
-            raise LeakageError(f"{event_id} is in the frozen holdout (P-005, D-037); it is evaluated only in Stage 8")
+            raise LeakageError(f"{event_id} is in the frozen holdout (P-005, D-037): it was held back to test the finished model and cannot be chosen")
         if event_id not in self.candidates:
             raise ConfigError(f"{event_id} is not a completed race in snapshot {self.snapshot.snapshot_id}")
 

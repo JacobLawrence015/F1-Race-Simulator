@@ -1114,3 +1114,28 @@ You approved the optimiser-run format and said "commit and continue". 6b was com
 - **The expected range** came from the whole season, although the holdout races are all from round 10 on.
 
 **Next step:** Stage 8c: performance, README and user guide.
+
+### Stage 8c: performance, README and user guide (at checkpoint)
+
+8b was committed as `4e1fc85`.
+
+**Faster, with every result unchanged** (D-067):
+- **Preparing a real race:** 4.9 s instead of 12.9 s with four processes. A forecast of 1,000 races takes 18 s from start to finish.
+- **The optimiser's races:** 184 a second instead of 144 on one process. The Mexico City optimisation takes 3 min 43 s.
+- **Checked:** the stored backtest (69,555 numbers), 34 parameter sets, 7,200 races and one optimisation report are identical.
+
+**The starting grid** (D-068): `f1sim grid show`, and `--grid` on `simulate`, `params` and `sensitivity`. Imported grids now do something.
+
+**Documents:** a new `USER_GUIDE.md`, an updated `README.md` and template notes. Every offline command in the guide was run on a copy of the data, including an import and a new snapshot. The downloads (`data freeze`, `history` and `telemetry`) were not run again.
+
+**Found while running the guide's commands:** `f1sim experiments compare` said that the inputs were the same when only the starting grid differed. Fixed, with a test.
+
+**Test evidence:** 411 passed, none skipped or failed.
+
+**Limitations:**
+- **Six kinds of import are stored but not used** by any model: laps, stints, pit stops, weather forecasts, compound nominations and bookmaker odds. The guide says so. The bookmaker baseline of the brief is not built.
+- **The six holdout races are still closed** to `simulate`, `compare` and `optimise`, although they have been scored.
+- **`f1sim validate backtest` without `--models`** still runs v0 and v1.
+- **`--grid` does not work on `compare` and `optimise`.**
+
+**Next step:** your decision on those points; then version 1.0.

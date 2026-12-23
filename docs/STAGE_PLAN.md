@@ -31,8 +31,8 @@ Version 1, 2026-11-10. The brief's Section 17 stays the base. This file records 
   - 7b (`f1sim plot`, `f1sim export`, `f1sim segments map`, calibration graphs, D-060; an engine fix found on the way, D-061): done, 2026-12-23; you said "commit, delete the duplicate and continue" (commit `82036b9`). **Stage 7 is complete.**
 - Stage 8 is split (D-062):
   - 8a (calibration review: the three v7 variants; `f1sim sensitivity`, D-063): done, 2026-12-23; you said "yes, switch to v7b, commit and continue" (D-064). **v7b is the current model.**
-  - 8b (rounds 21 to 23 frozen, with your permission; the holdout evaluated once, with the final model, by the protocol of D-065): evaluated 2026-12-23, at checkpoint. v7b beats the baselines on all six races.
-  - 8c (performance, README, user guide).
+  - 8b (rounds 21 to 23 frozen, with your permission; the holdout evaluated once, with the final model, by the protocol of D-065): done, 2026-12-23; you said "yes, commit and start 8c" (commit `4e1fc85`). v7b beats the baselines on all six races.
+  - 8c (performance, D-067; the starting grid, D-068; README and user guide): at its checkpoint, 2026-12-23.
 
 ## 1. Decisions needed from you
 

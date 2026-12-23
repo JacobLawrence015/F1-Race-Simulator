@@ -186,6 +186,11 @@ Results:
 
 Real-data tests read the local raw cache, are skipped with a printed reason where it is absent, and use only non-holdout rounds. The performance budget is 30 s, because run time on the laptop varies by up to about 2.5 times (LOG.md). The download tests use a fake transport and never touch the network (section 1). Markers: `integration`, `regression`, `performance`, `needs_pyarrow`, `windows`. Since P-002 (option C), tests run where the software lives, so section 2's split between the two places no longer applies.
 
+- Stage 8c: 411 passed, none skipped or failed, run as six parts side by side in 92 s.
+  - **`tests/test_grid.py` (7 tests).** Moves keep the other cars in order; pit-lane starters go behind in qualifying order; only the grid of a run changes; bad input gives a clear error; a comparison of two runs names the grid that changed (D-068).
+  - **`tests/test_docs.py` (7 tests).** Every command in the README, the user guide and the template notes parses, every link in them leads somewhere, and the guide says what each kind of import does.
+  - **`tests/test_stage4.py` (one new).** The faster curve choice equals one that builds a design for every fold (D-067).
+  - **On the real records,** outside the suite: every forecast and score of the stored v5b and v7b backtest (69,555 numbers), 34 parameter sets, one optimisation report and the fingerprints of 7,200 races are unchanged by the speed work.
 - Stage 8b: 396 passed, none skipped or failed, on the snapshot with rounds 21 to 23, run as six parts side by side in 97 s.
   - **`tests/test_holdout.py` (6 tests).** The evaluation is rehearsed on Suzuka and Miami, pretending they were held out: the forecast equals the ordinary backtest's, and each stays hidden from the other. The check prints no result. A second, incomplete or uncommitted evaluation is refused.
   - **`tests/test_data_freeze.py` (one new).** Season lists are fetched again once a race has finished since the stored copy, which is kept (D-066).

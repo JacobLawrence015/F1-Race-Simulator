@@ -56,6 +56,7 @@ class Snapshot:
     path: Path
     manifest: dict[str, Any]
     _cache: dict[str, pd.DataFrame] = field(default_factory=dict, repr=False)
+    _events: dict[str, pd.Series | None] = field(default_factory=dict, repr=False)      # each table's event per row (event_of)
 
     @property
     def snapshot_id(self) -> str:
@@ -68,6 +69,17 @@ class Snapshot:
         if name not in self._cache:
             self._cache[name] = pd.read_parquet(self.path / f"{name}.parquet", engine="pyarrow")
         return self._cache[name]
+
+    def _event_of(self, name: str) -> pd.Series | None:
+        """The event id of each row of a table, worked out once (a table is read many times and never changed), or None if it
+        has no event."""
+        if name not in self._events:
+            frame = self._load(name)
+            if "event_id" in frame.columns:
+                self._events[name] = frame["event_id"]
+            else:
+                self._events[name] = frame["session_id"].str.rsplit(":", n=1).str[0] if "session_id" in frame.columns else None
+        return self._events[name]
 
     def audit(self, name: str) -> pd.DataFrame:
         """The bookkeeping tables (crosswalk, discrepancies, issues). Not for estimation or backtests."""

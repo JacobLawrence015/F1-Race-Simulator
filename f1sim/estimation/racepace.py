@@ -154,18 +154,19 @@ def cross_validate_form(df: pd.DataFrame, form: str) -> tuple[float, float]:
     per_driver = stints.groupby(level=0).size()
     eligible = [s for s in stints.index if per_driver[s[0]] >= 2]
     sq_err, weights = [], []
+    # One design serves every fold: the held-out driver has another stint and the held-out compound must have other laps, so the
+    # drivers and compounds left are always all of them.
+    drivers, compounds = tuple(sorted(df["driver_id"].unique())), _sorted_compounds(df["compound"])
+    X, y = _design(df, form, drivers, compounds), df["lap_time_s"].to_numpy(dtype=float)
+    driver, stint_of, compound = df["driver_id"].to_numpy(), df["stint_number"].to_numpy(), df["compound"].to_numpy()
     for drv, stint in eligible:
-        test = (df["driver_id"] == drv) & (df["stint_number"] == stint)
-        train, held = df[~test], df[test]
-        if not held["compound"].isin(set(train["compound"])).all():
+        test = (driver == drv) & (stint_of == stint)
+        if not set(compound[test]) <= set(compound[~test]):
             continue
-        drivers = tuple(sorted(train["driver_id"].unique()))
-        compounds = _sorted_compounds(train["compound"])
-        Xt = _design(train, form, drivers, compounds)
-        beta = _solve(Xt, train["lap_time_s"].to_numpy(dtype=float), len(drivers), len(compounds))
-        e = held["lap_time_s"].to_numpy(dtype=float) - _design(held, form, drivers, compounds) @ beta
+        beta = _solve(X[~test], y[~test], len(drivers), len(compounds))
+        e = y[test] - X[test] @ beta
         sq_err.append(float(np.mean(e * e)))
-        weights.append(len(held))
+        weights.append(int(test.sum()))
     if not sq_err:
         return float("nan"), float("nan")
     se, w = np.array(sq_err), np.array(weights, dtype=float)

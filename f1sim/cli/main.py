@@ -1,11 +1,12 @@
-"""Command line (component H): a thin layer over the other components (ARCHITECTURE.md section 6).
+"""Command line (component H): a thin layer over the other components (ARCHITECTURE.md section 6; docs/USER_GUIDE.md).
 
 Implemented: `simulate` and `params show/diff` (the demo in Stage 1, real races since Stage 7a: cli/inputs.py);
 `data freeze/verify` (Stage 1b); `event list/show`, `data snapshot/fetch/status` (Stage 2a); `data import/imports` (Stage 2b);
 `data check-regulations` (Stage 2d); `validate backtest` (Stage 3); `strategy show/validate/create` and
 `compare` (Stage 6a); `optimise` (Stage 6b); `inspect`, `report` and `experiments` (Stage 7a:
-cli/report_commands.py); `plot` and `export` (Stage 7b: cli/export_commands.py). The other commands of the design exist and say which stage delivers them. Errors exit with the code of
-their class (CONTRACTS.md section 8).
+cli/report_commands.py); `plot` and `export` (Stage 7b: cli/export_commands.py); `sensitivity` (Stage 8a);
+`validate holdout` (Stage 8b); `grid show` and `--grid` (Stage 8c: cli/grid_commands.py). Errors exit with the code
+of their class (CONTRACTS.md section 8).
 """
 from __future__ import annotations
 
@@ -17,11 +18,6 @@ from pathlib import Path
 
 from f1sim import __version__
 from f1sim.errors import ConfigError, F1SimError, IntegrityError
-
-PLANNED = {
-    "grid": ("official, computed and user-modified grids", 2),
-}
-
 
 def auto_workers(n_simulations: int) -> int:
     """1 worker for small runs (process start-up costs more than it saves), else up to 4 (D-021)."""
@@ -224,16 +220,6 @@ def cmd_validate_plans(args: argparse.Namespace) -> int:
     return 0
 
 
-def _planned(name: str):
-    what, stage = PLANNED[name]
-
-    def run(args: argparse.Namespace) -> int:
-        print(f"f1sim {name}: {what}. Not available yet: arrives in Stage {stage}.", file=sys.stderr)
-        return 1
-
-    return run
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="f1sim", description="Ferrari 2026 F1 race simulator")
     parser.add_argument("--version", action="version", version=f"f1sim {__version__}")
@@ -325,12 +311,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--data-dir")
     p.set_defaults(func=cmd_validate_plans)
 
-    for name, (what, stage) in PLANNED.items():
-        if " " in name:
-            continue
-        p = sub.add_parser(name, help=f"{what} (Stage {stage})")
-        p.add_argument("rest", nargs=argparse.REMAINDER)
-        p.set_defaults(func=_planned(name))
+    from f1sim.cli.grid_commands import add_commands as add_grid_commands
+    add_grid_commands(sub)
     return parser
 
 

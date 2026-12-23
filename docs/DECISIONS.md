@@ -1050,6 +1050,45 @@ Three lists:
 - **A test was repaired too.** The test that scrambles later races left some cars classified without a position, depending on the row order. It now gives every scrambled car a position.
 - **What did not change.** The models, their settings and the protocol of D-065. No holdout result was seen: the error names a driver in a practice session.
 
+### D-067 Faster, with every result unchanged
+- **Date:** 2026-12-23 · **Status:** decided · `data/snapshot.py`, `data/asof.py`, `estimation/racepace.py`, `engine/race.py`, `engine/integrity.py`
+- **The rule:** a speed-up is kept only if every number stays identical, to the last bit.
+- **Preparing a race** repeated two pieces of work:
+  - each read of a table worked out again which event every row belongs to; it is now worked out once per table;
+  - the choice of the tyre-wear curve built a new design matrix for every fold; it now builds one per curve and picks the rows.
+- **In the engine,** work on quiet laps is skipped: no stationary times when nobody stops, no contingency rules when there is no Safety Car or VSC, and one sort for the positions of all laps.
+- **Measured on this laptop at Mexico City:**
+
+| | Before | After |
+|---|---|---|
+| Preparing the race, one process | 35.9 s | 13.6 s |
+| Preparing the race, four processes | 12.9 s | 4.9 s |
+| The optimiser's races, one process | 144 a second | 184 a second |
+
+- **Checked:**
+  - 34 parameter sets (v5b and v7b at the 17 scored races) have the hashes stored with the earlier backtest;
+  - 7,200 races have the same fingerprint as before: results, events and integrity checks. They cover five models and the demo, two scenarios, moved grids, rain, red flags and double stacks;
+  - the v5b and v7b backtest of 17 races gives the same 69,555 forecasts and scores as the stored one;
+  - the Mexico City optimisation (149,392 races) gives the same report, line for line. At its default setting it takes 3 min 43 s.
+- **Left alone:**
+  - *Compiling the engine (numba).* It would be a heavy dependency, and no single part of the engine dominates.
+  - *The tyre-choice fit,* now the slowest step (about 7 s). It repeats almost no work.
+  - *The default number of processes.* With 1,000 races, 4 processes take 4.1 s and 8 take 3.8 s, so `simulate` stays at up to 4. `optimise` and `compare` use up to 8.
+
+### D-068 Changing the starting grid
+- **Date:** 2026-12-23 · **Status:** decided · `cli/grid_commands.py`, `data/grid.py`, `cli/inputs.py`
+- **Why.** The brief asks for user-modified grids. An imported grid could be stored, but nothing used it, and `f1sim grid` was a placeholder.
+- **`f1sim grid show --event ID`** puts qualifying, the official grid and the computed grid side by side.
+- **`--grid`** on `simulate`, `params` and `sensitivity` takes:
+  - `official`, the default;
+  - `computed`, from qualifying and the penalties;
+  - `user`, the newest grid you imported for the race;
+  - moves such as `LEC=1,HAM=5`. The named cars take those places and the others close up in their order.
+- **Only the order changes.** Car pace comes from qualifying and earlier races, so a car sent to the back keeps its speed.
+- **The stored format does not change.** An experiment already kept its grid and the kind of grid; a changed one is marked `computed` or `user`, and reports say so.
+- **Not on `optimise` and `compare`.** A stored optimiser run is rebuilt from the model, not from a stored grid, so a changed grid would be lost without a word.
+- **Checked:** the official grid gives the same parameters and results as before; a wrong driver, a repeated place and a place off the grid each give a clear error (`tests/test_grid.py`).
+
 ---
 
 ## Assumptions in force

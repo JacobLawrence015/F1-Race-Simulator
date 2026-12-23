@@ -46,12 +46,12 @@ def test_params_show_lists_provenance(capsys):
     (["simulate", "-n", "2"], 2, "--demo"),
     (["simulate", "--demo", "-n", "2", "--set", "pit.lane_loss=3", "--no-store"], 2, "Did you mean: pit.lane_loss_s"),
     (["simulate", "--demo", "-n", "2", "--workers", "0", "--no-store"], 2, "at least 1"),
-    (["grid"], 1, "Stage 2"),
+    (["simulate", "--demo", "--grid", "user", "--no-store"], 2, "--grid user needs --event"),
     (["simulate", "--event", "2026-19-rodriguez", "--model", "v5b", "--tyres", "lap-time", "--no-store"], 2, "give one of them"),
     (["simulate", "--demo", "--model", "v5b", "--no-store"], 2, "need --event"),
     (["inspect", "nothing-like-this"], 2, "--sim N, or with --pick"),
 ])
-def test_errors_and_planned_commands(argv, code, text, capsys):
+def test_errors(argv, code, text, capsys):
     assert main(argv) == code
     assert text in capsys.readouterr().err
 

@@ -504,7 +504,8 @@ It round-trips through JSON.
 |---|---|
 | `data.sources.*` | `fetch_event(event_id, cache) -> RawBundle`; each adapter only downloads and caches raw responses. Stage 1b built the season-level planners and the shared raw cache (section 3.3); per-event fetching is Stage 2 |
 | `data.snapshot` | Implemented, season-wide (section 3.2) |
-| `data.grid` | `computed_grid(qualifying, penalties, rules) -> Grid`; `reconcile(official, computed) -> list[GridDifference]` |
+| `data.grid` | `computed_grid(qualifying, penalties, rules) -> Grid`; `reconcile(official, computed) -> list[GridDifference]`. Stage 8c: `start_order(rows, qualifying) -> list[driver_id]`, the slots, then pit-lane starters in qualifying order; `moved(order, moves)`, the order with some cars moved |
+| `cli.grid_commands` | **Implemented (Stage 8c, D-068).** `apply_grid(template, text, view) -> RaceTemplate` for `--grid official`, `computed`, `user` or moves such as `LEC=1,HAM=5`; it changes only `grid` and `grid_kind` |
 | `estimation.resolve` | `resolve_parameters(view: DataView, event_id, mode: "strict" \| "best_effort", overrides) -> ResolvedParameterSet`; in strict mode raises `MissingDataError` listing each gap and how to fill it |
 | `estimation.<topic>` | `estimate_<topic>(view, event_id, …) -> list[Param]`, each with uncertainty, sample size and evidence |
 | `strategy.optimiser` | Built in Stage 6b (below) |

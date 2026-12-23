@@ -283,4 +283,3 @@ def test_cli_offline_freeze_without_any_cache_says_what_to_do(tmp_path, capsys):
     assert main(["data", "freeze", "--offline", "--data-dir", str(tmp_path)]) == 4
     assert "run `f1sim data freeze` online first" in capsys.readouterr().err
     assert main(["data", "verify", "--data-dir", str(tmp_path)]) == 0
-    assert main(["grid"]) == 1     # a command that is still planned

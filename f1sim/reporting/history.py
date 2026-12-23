@@ -101,6 +101,18 @@ def _value(x: np.ndarray, yes_no: bool, confidence: float) -> str:
     return pct(wilson(int(x.sum()), x.size, confidence)) if yes_no else num(mean_interval(x, confidence))
 
 
+def _grid(a: Loaded, b: Loaded, shown: int = 5) -> str | None:
+    """Whose starting place differs between two runs of the same cars, the largest moves first."""
+    x, y = (r.entries.set_index("driver_code")["grid_position"].astype(int) for r in (a, b))
+    if set(x.index) != set(y.index):
+        return None
+    moves = sorted(((abs(int(x[d] - y[d])), int(x[d]), d) for d in x.index if x[d] != y[d]), key=lambda m: (-m[0], m[1]))
+    if not moves:
+        return None
+    text = ", ".join(f"{d} P{x[d]} against P{y[d]}" for _, _, d in moves[:shown])
+    return text + (f" and {len(moves) - shown} more" if len(moves) > shown else "")
+
+
 def _inputs(a: Loaded, b: Loaded) -> list[str]:
     pa, pb = (ResolvedParameterSet.from_dict(storage.read_inputs(x.folder)["params"]) for x in (a, b))
     diffs = pb.diff(pa)
@@ -111,6 +123,8 @@ def _inputs(a: Loaded, b: Loaded) -> list[str]:
         va, vb = (x.manifest.get(key) or "not recorded" for x in (a, b))
         if va != vb:
             lines.append(f"- **{label}:** {va} against {vb}")
+    if grid := _grid(a, b):
+        lines.append(f"- **Grid:** {grid}")
     if a.manifest["strategies"] != b.manifest["strategies"]:
         lines.append(f"- **Plans:** {plans_text(a.manifest['strategies'])} against {plans_text(b.manifest['strategies'])}")
     if not values:

@@ -162,7 +162,7 @@ def run_backtest(snapshot: Snapshot, settings: Settings, *, n_simulations: int, 
     elif events:
         for e in events:
             if e in holdout:
-                raise LeakageError(f"{e} is in the frozen holdout (P-005, D-037); it is evaluated only in Stage 8")
+                raise LeakageError(f"{e} is in the frozen holdout (P-005, D-037): it was held back to test the finished model and cannot be chosen")
             if e not in candidates:
                 raise ConfigError(f"{e} is not a completed race in snapshot {snapshot.snapshot_id}")
         targets = [e for e in candidates if e in set(events)]

@@ -17,7 +17,6 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-import f1sim
 from f1sim.config.layers import LayeredParameters
 from f1sim.errors import ConfigError
 from f1sim.experiments import storage

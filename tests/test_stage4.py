@@ -21,6 +21,7 @@ from f1sim.data.telemetry import car_data_url, plan_from_frames, run_telemetry
 from f1sim.engine.integrity import raise_on_failure
 from f1sim.engine.race import simulate_race
 from f1sim.errors import ConfigError
+from f1sim.estimation import racepace
 from f1sim.estimation.laps import representative_laps
 from f1sim.estimation.racepace import cross_validate_form, fit_race, select_form
 from f1sim.estimation.v1 import best_plan, eb_shrink, pace_sd
@@ -197,6 +198,24 @@ def test_cross_validation_picks_the_curve_that_generated_the_data():
 
 
 # --- model v1 pieces --------------------------------------------------------------------------------
+
+def test_cross_validation_equals_a_design_built_for_every_fold():
+    """The shared design (D-067) gives, bit for bit, what building each fold's design from its own laps gives."""
+    df = _synthetic_race(seed=3, noise=0.3)[0]
+    df = df.sample(frac=1.0, random_state=1)                                    # the row order must not matter to the comparison
+    for form in FORMS:
+        err, weight = [], []
+        for (drv, stint), held in df.groupby(["driver_id", "stint_number"]):
+            train = df.drop(held.index)
+            if drv not in set(train["driver_id"]) or not set(held["compound"]) <= set(train["compound"]):
+                continue
+            drivers, comps = tuple(sorted(train["driver_id"].unique())), racepace._sorted_compounds(train["compound"])
+            beta = racepace._solve(racepace._design(train, form, drivers, comps), train["lap_time_s"].to_numpy(float), len(drivers), len(comps))
+            e = held["lap_time_s"].to_numpy(float) - racepace._design(held, form, drivers, comps) @ beta
+            err.append(float(np.mean(e * e)))
+            weight.append(len(held))
+        assert len(err) > 5 and cross_validate_form(df, form)[0] == float(np.average(err, weights=np.array(weight, float)))
+
 
 def test_empirical_bayes_shrinks_small_groups_more():
     rng = np.random.default_rng(1)

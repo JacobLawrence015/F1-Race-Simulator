@@ -37,14 +37,6 @@ from f1sim.errors import ConfigError, LeakageError, MissingDataError
 SCHEDULE_TABLES = ("events", "sessions")
 
 
-def _event_of(frame: pd.DataFrame) -> pd.Series | None:
-    if "event_id" in frame.columns:
-        return frame["event_id"]
-    if "session_id" in frame.columns:
-        return frame["session_id"].str.rsplit(":", n=1).str[0]
-    return None
-
-
 class DataView:
     def __init__(self, snapshot: Snapshot, as_of: datetime, *, exclude_events: Iterable[str] = (),
                  raw_root: Path | None = None) -> None:
@@ -112,7 +104,7 @@ class DataView:
         self._refuse_excluded(event_id, session_id)
         frame = self.snapshot._load(name)
         if self.exclude_events and name not in SCHEDULE_TABLES:
-            events = _event_of(frame)
+            events = self.snapshot._event_of(name)
             if events is not None:
                 frame = frame[~events.isin(self.exclude_events)]
         if session_id is not None:
