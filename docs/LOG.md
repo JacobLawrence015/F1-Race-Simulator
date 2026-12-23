@@ -1034,3 +1034,33 @@ You approved the optimiser-run format and said "commit and continue". 6b was com
 - **`README.md`:** the status lines are up to date.
 - **Your GitHub edit** to `legacy/README.md` is merged locally after the commit. Nothing is pushed.
 - **Test evidence for the committed tree:** 341 passed, none skipped or failed. `tests/test_experiments.py` gains the slim-table test.
+
+### Stage 7b: graphs and exports (at checkpoint)
+
+7a was committed as `bab663f`, and your GitHub edit merged as `c5cabd2`.
+
+**Built** (D-060):
+- **`f1sim plot`:** finishing positions, position and gap by lap, tyre stints, strategies with intervals, and calibration, as PNG or SVG. Each image carries the run's facts, and the banner when it is synthetic.
+- **`f1sim export`:** a stored run or one of its races as CSV, XLSX, JSON, Parquet, report and images.
+- **`f1sim segments map`:** where one team gains and loses against another along the lap, with an interval for each segment.
+- **`f1sim compare --plot`.**
+- **Fuller headers** on `compare` and `optimise` reports: regulations, scenario and the share of estimated parameters.
+
+**Examples** (Mexico City, seed 20261223): images in `docs/reports/`, linked from the reports there, and the calibration of v5b in `MODEL_PERFORMANCE.md`.
+
+**Found on the way:**
+- **An engine fault from Stage 5a** (D-061). `f1sim compare` stopped because a car had passed under the Safety Car. A race re-run with a known flag time did not check that the flag had stayed where it was. Fixed: one race in 24,000 changes, and the 29,000 races of the stored records come out the same. The two backtests behind the choice of v5b were repeated and are identical.
+- **Favourites may be underestimated** (R-28): 11 of v5b's 14 win forecasts above 30% came true, against 46% forecast on average. The simple baselines show the same.
+- **Ferrari against Mercedes in the Mexico City race:** 0.298 s a lap faster [0.108, 0.483], while losing 80 ms on the main straight.
+
+**Repeated:** the published optimisation at the same seed gives the same numbers throughout (168,192 races). The example report now has the fuller header.
+
+**Test evidence:** 374 passed, none skipped or failed: 14 in `tests/test_charts.py`, 17 in `tests/test_export.py` and 2 more in `tests/test_incidents.py`.
+
+**Limitations:**
+- **The segment map is a line, not a circuit outline:** the frozen telemetry has no positions.
+- **Calibration rests on 17 races,** and its intervals treat the cars of one race as independent.
+- **Graphs are for light backgrounds only.**
+- **Intervals cover the number of simulations,** not what the model gets wrong.
+
+**Next step:** Stage 8: evaluation on the holdout races, calibration, sensitivity analysis and the user guide.

@@ -184,7 +184,7 @@ def time_split(view: RaceView, car: int, against: int) -> TimeSplit | None:
 
 # --- the report ------------------------------------------------------------------------------------------
 
-def _gap_text(view: RaceView, r, winner_time: float, winner_laps: int) -> str:
+def gap_text(r, winner_time: float, winner_laps: int) -> str:
     if r.finish_status in ("RETIRED", "DNS"):
         return r.finish_status.lower() if r.finish_status == "RETIRED" else "did not start"
     if r.laps_completed < winner_laps:
@@ -197,7 +197,7 @@ def _tyres(view: RaceView, car: int) -> str:
     return " ".join(f"{s.compound[0]}{s.last - s.first + 1}" for s in view.stints(car)) or "–"
 
 
-def _order(view: RaceView) -> pd.DataFrame:
+def finishing_order(view: RaceView) -> pd.DataFrame:
     """The classification in finishing order, the unclassified last by distance."""
     c = view.frames["classification"].merge(view.entries, on="car_index")
     c["place"] = c["position"].astype("Float64").astype(float)
@@ -205,14 +205,14 @@ def _order(view: RaceView) -> pd.DataFrame:
 
 
 def _result(view: RaceView) -> list[str]:
-    order = _order(view)
+    order = finishing_order(view)
     top = order.iloc[0]
     fastest = view.frames["laps"].groupby("car_index")["lap_time_s"].min()
     stops = view.frames["pit_stops"].groupby("car_index").size()
     rows = []
     for r in order.itertuples(index=False):
         rows.append([str(r.position) if pd.notna(r.position) else "–", r.driver_code, r.team_id, r.grid_position, r.laps_completed,
-                     _gap_text(view, r, top.total_time_s, top.laps_completed), int(stops.get(r.car_index, 0)),
+                     gap_text(r, top.total_time_s, top.laps_completed), int(stops.get(r.car_index, 0)),
                      _tyres(view, r.car_index), lap_clock(float(fastest.get(r.car_index, math.nan))), f"{r.points:g}",
                      r.finish_status.replace("_", " ").lower()])
     return ["## Finishing order", ""] + table(["Pos", "Driver", "Team", "Grid", "Laps", "Time or gap", "Stops", "Tyres (laps)",
@@ -306,7 +306,7 @@ def lap_table(view: RaceView, car: int) -> list[str]:
 def render_race(view: RaceView, header: list[str], cars: list[int], *, against: int | None = None, laps: bool = False,
                 title: str = "") -> str:
     """`cars` in detail, each against `against`, or by default the winner (the runner-up for the winner itself)."""
-    order = _order(view)["car_index"].tolist()
+    order = finishing_order(view)["car_index"].tolist()
     lines = [f"# Simulated race {view.sim}: {title}", "", *header, f"- **This race:** simulation {view.sim}, {view.origin}", ""]
     lines += _result(view) + _story(view)
     split_cars = set(view.frames["attribution"]["car_index"].astype(int))

@@ -32,32 +32,44 @@ def emit(text: str, out: str | None) -> None:
     print(f"wrote {path}")
 
 
-def _find(args: argparse.Namespace, ref: str) -> tuple[str, Path]:
-    """('experiment' or 'optimisation', folder) for a reference to either kind of record."""
-    from f1sim.experiments.storage import experiments_root, find_folder
+def find_record(args: argparse.Namespace, ref: str, *, backtests: bool = False) -> tuple[str, Path]:
+    """('experiment', 'optimisation' or, when asked for, 'backtest', and the folder) for a reference to a record."""
+    from f1sim.experiments.storage import experiments_root, find_folder, read_manifest
     from f1sim.strategy.records import optimisations_root
 
     problems = []
     for kind, root, key in (("experiment", experiments_root(data_dir_of(args)), "experiment_id"),
-                            ("optimisation", optimisations_root(data_dir_of(args)), "optimisation_id")):
+                            ("optimisation", optimisations_root(data_dir_of(args)), "optimisation_id"),
+                            *([("backtest", data_dir_of(args) / "backtests", "backtest_id")] if backtests else [])):
         try:
             folder = find_folder(root, ref, kind, key)
         except ConfigError as exc:
             problems.append(str(exc))
             continue
-        from f1sim.experiments.storage import read_manifest
-
-        return ("optimisation" if read_manifest(folder).get("kind") == "optimisation" else "experiment"), folder
+        m = read_manifest(folder)                        # a path finds any kind of record
+        found = "optimisation" if m.get("kind") == "optimisation" else "backtest" if "backtest_id" in m else "experiment"
+        if found == "backtest" and not backtests:
+            raise ConfigError(f"{folder.name} is a backtest; use `f1sim plot` or `f1sim export` for it")
+        return found, folder
     raise ConfigError("; ".join(problems))
+
+
+def check_race_choice(args: argparse.Namespace) -> None:
+    if (args.sim is None) == (args.pick is None):
+        raise ConfigError("choose the race with --sim N, or with --pick best, median or worst")
+
+
+def race_of(args: argparse.Namespace, kind: str, folder: Path):
+    """(view, header lines, the primary cars, title) of the race --sim or --pick names."""
+    check_race_choice(args)
+    return (_optimised_race if kind == "optimisation" else _experiment_race)(args, folder)
 
 
 def cmd_inspect(args: argparse.Namespace) -> int:
     from f1sim.reporting.race import render_race
 
-    if (args.sim is None) == (args.pick is None):
-        raise ConfigError("choose the race with --sim N, or with --pick best, median or worst")
-    kind, folder = _find(args, args.record)
-    view, header, primary, title = (_optimised_race if kind == "optimisation" else _experiment_race)(args, folder)
+    check_race_choice(args)                                            # before the record is looked for
+    view, header, primary, title = race_of(args, *find_record(args, args.record))
     cars = [view.car_of(c.strip()) for c in args.cars.split(",")] if args.cars else primary
     against = view.car_of(args.against) if args.against else None
     emit(render_race(view, header, cars, against=against, laps=args.laps, title=title), args.out)
@@ -125,7 +137,7 @@ def cmd_report(args: argparse.Namespace) -> int:
     from f1sim.reporting.aggregate import render_aggregate
     from f1sim.strategy.records import open_optimisation
 
-    kind, folder = _find(args, args.record)
+    kind, folder = find_record(args, args.record)
     if kind == "optimisation":
         emit(open_optimisation(data_dir_of(args), str(folder)).report, args.out)
     else:
@@ -175,7 +187,7 @@ def cmd_experiments_show(args: argparse.Namespace) -> int:
     from f1sim.experiments.storage import read_manifest
     from f1sim.reporting.header import experiment_header
 
-    kind, folder = _find(args, args.record)
+    kind, folder = find_record(args, args.record)
     m = read_manifest(folder)
     print(f"{folder}\n")
     if kind == "experiment":
@@ -205,7 +217,7 @@ def cmd_experiments_compare(args: argparse.Namespace) -> int:
 
     folders = []
     for ref in args.experiments:
-        kind, folder = _find(args, ref)
+        kind, folder = find_record(args, ref)
         if kind != "experiment":
             raise ConfigError(f"{folder.name} is an optimiser run; its report already compares its strategies (`f1sim report {folder.name}`)")
         folders.append(folder)
@@ -232,17 +244,21 @@ def cmd_experiments_reproduce(args: argparse.Namespace) -> int:
     return 0
 
 
+def race_arguments(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--sim", type=int, help="one race: its simulation index")
+    p.add_argument("--pick", choices=("best", "median", "worst"), help="one race: the primary team's best, median or worst by points")
+    p.add_argument("--cars", metavar="A,B", help="one race: the cars to show (driver codes or ids; default the primary team's)")
+    p.add_argument("--against", metavar="CAR", help="one race: the car to compare with (default the winner, or the best car not shown)")
+    p.add_argument("--strategy", help="one race of an optimiser run: the finalist whose race to show")
+    p.add_argument("--tyres", choices=("lap-time", "plan-choice"), help="one race of an optimiser run: the tyre costs (default the first)")
+
+
 def add_commands(sub) -> None:
     record = "an experiment or optimiser run: its id, a unique start of it, or its folder"
     p = sub.add_parser("inspect", help="one simulated race in detail: order, events, stints, and where each car's time went")
     p.add_argument("record", help=record)
-    p.add_argument("--sim", type=int, help="simulation index")
-    p.add_argument("--pick", choices=("best", "median", "worst"), help="the primary team's best, median or worst race by points")
-    p.add_argument("--cars", metavar="A,B", help="cars to show in detail (driver codes or ids; default the primary team's)")
-    p.add_argument("--against", metavar="CAR", help="the car to compare with (default the winner)")
+    race_arguments(p)
     p.add_argument("--laps", action="store_true", help="also every lap of those cars, with sector times")
-    p.add_argument("--strategy", help="optimiser run: the finalist whose race to show")
-    p.add_argument("--tyres", choices=("lap-time", "plan-choice"), help="optimiser run: the tyre costs (default the first)")
     p.add_argument("--out", help="write the report to this Markdown file instead of printing it")
     p.add_argument("--data-dir")
     p.set_defaults(func=cmd_inspect)

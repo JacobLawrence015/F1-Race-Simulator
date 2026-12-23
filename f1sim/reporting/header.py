@@ -50,6 +50,18 @@ def experiment_header(m: Mapping[str, Any]) -> list[str]:
     ]
 
 
+def backtest_header(m: Mapping[str, Any]) -> list[str]:
+    models = m.get("models") or [m["model_version"]]                     # the first stored backtests name one model
+    return [
+        f"- **Data snapshot:** `{m['snapshot_id']}`; each race is forecast from what was known before its start",
+        f"- **Models:** {', '.join(models)}, engine {m['engine_version']}",
+        f"- **Races:** {len(m['events'])}; the {len(m['holdout_excluded'])} holdout races are excluded",
+        f"- **Simulations:** {m['n_simulations']:,} per race, master seed {m['master_seed']}",
+        "- **Scenario:** normal: each model as estimated",
+        f"- **Backtest:** `{m['backtest_id']}`, code {m['code_version'][:11]}" + (" with uncommitted changes" if m["code_dirty"] else ""),
+    ]
+
+
 def num(e: Estimate, digits: int = 2, *, signed: bool = False) -> str:
     if math.isnan(e.value):
         return "–"

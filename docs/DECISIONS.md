@@ -637,7 +637,7 @@ Three lists:
   - **Overtake** is off under a Safety Car or red flag, and on the lap after one.
   - **A car that has taken the flag cannot retire.**
     - When a lapped car draws a failure after the flag, the engine re-runs the race with the flag time known. It already did this for passes after the flag.
-    - The re-run repeats until nothing changes, at most three times. This is needed because removing a retirement can remove the neutralisation it brought out.
+    - The re-run repeats until nothing changes, at most three times (made true in every case by D-061). This is needed because removing a retirement can remove the neutralisation it brought out.
   - **Attribution** gains a `neutralisation` component: the extra time on neutralised laps, and the gap gained at a red-flag restart.
   - **With no incidents, the engine is exactly the Stage 4c engine.** Proof:
     - 40 demo races (54,528 laps) give identical lap times, crossing times, positions and statuses to the committed 4c code;
@@ -949,6 +949,31 @@ Three lists:
 - **`estimation_model` in the manifest** names the model that made the parameters (`v5b`); it is null for the demo. The manifest's `model_version` has always been the engine's label. It is outside `config_hash`, which covers what determines the results.
 - **Older experiments** read as before; nothing stored was rewritten.
 - The regression hashes are of race results, not files, so they are unchanged.
+
+### D-060 Graphs and exports (Stage 7b)
+- **Date:** 2026-12-23 · **Status:** decided · `reporting/style.py`, `reporting/charts.py`, `reporting/export.py`, `validation/calibration.py`, `cli/export_commands.py`; `estimation/explain.py`, `strategy/records.py`, `strategy/report.py`; MATHS.md 15, CONTRACTS.md 7
+- **Three commands.** `f1sim plot RECORD` draws graphs and `f1sim export RECORD` writes files, for an experiment, an optimiser run or a backtest. With `--sim` or `--pick` they work on one of its races, as `f1sim inspect` does. `f1sim segments map EVENT` draws the segment graph, on its own because it is measured and not simulated. `f1sim compare --plot FILE` draws a comparison that is not stored.
+- **The six kinds of graph the brief asks for:** finishing positions (Ferrari's cars, and every car as a grid), position and gap by lap, tyre stints, strategies with intervals, the segment map, and calibration.
+- **A graph carries its facts.** An image is passed around without its report, so the header's facts are printed under it and kept in the file's metadata. A synthetic run has the banner across the top.
+- **No statistics in the drawing code.** The numbers come from the functions the reports use, and the tests compare the two.
+- **Colour.** Ferrari's cars and the car compared with them keep the same three colours in every graph; the rest are grey. Blue and red mean better and worse only when the interval excludes 0; otherwise the mark is grey. The palettes were checked by calculation for colour-blind sight, and a test repeats the check. Tyre compounds follow the sidewall colours, with the letter printed too.
+- **The segment map runs along the lap's distance, not over a circuit outline.** The frozen telemetry has speed, throttle and brake, but no positions. An outline would need OpenF1's `location` data: a new kind of download, so it is yours to decide. Each segment now has an interval of its own (the laps resampled, as in D-047).
+- **Calibration groups were set before looking:** ten equal bins of probability; from the top down, a bin with fewer than 10 forecasts joins the next. Wilson intervals treat the cars as independent, which they are not, and the graph says so.
+- **What an export promises:** a missing value is an empty cell or null, never 0; full precision in CSV, JSON and Parquet; the run's facts in `about.json`, in the workbook's first sheet and in every JSON file. Files of a synthetic run have names that start with `SYNTHETIC-`, because a CSV has no room for a banner.
+  - **Tables above 100,000 rows** (laps, events and attribution of a 1,000-race experiment) go into CSV, XLSX and JSON only when named with `--tables`; Parquet always has them. Excel cannot hold the lap table at all (1,048,576 rows), and the command says so rather than cutting it.
+  - **Your files are safe:** a folder that holds anything but an export of the same record is refused. The default is `data/exports/<record>/`, which is git-ignored.
+- **Regulations, scenario and the share of estimated parameters are now in the `compare` and `optimise` reports.** Brief 14 asks for them in every report header, and those two had been without them since Stage 6. Runs stored earlier keep the header they were written with.
+- **No package was added.** matplotlib and openpyxl were already locked.
+
+### D-061 A race is run again until its flag stops moving (Stage 7b)
+- **Date:** 2026-12-23 · **Status:** decided · `engine/race.py` (`simulate_race`); corrects D-050
+- **Found by** `f1sim compare` at Mexico City with seed 20261223: integrity check 11 stopped simulation 732 of the soft-finish strategy, because a car had passed two others under the last lap's Safety Car. The fault dates from Stage 5a.
+- **Cause.** A lapped car's retirement after the flag makes the engine run the race again with the flag time known. Without that retirement the Safety Car's pace, the median of the cars running, changed, and the flag fell 0.046 s later. Another lapped car had started its last lap between the two times. It was taken for a car that had finished, so it did not queue.
+- **Fix.** The re-run repeats until the flag time it was given is the one it finds, still at most three times. The comment had always said "until nothing changes"; the code did not check it.
+- **What it changes, measured:** of 24,000 races at Mexico City (three seeds, four strategies, both sets of tyre costs), 1,232 need a re-run, 141 of them a second one, and one race comes out differently: the one that had failed.
+- **The engine label stays `stage5d-weather`,** because the stored records still hold: all 1,000 races of the stored experiment give the same hash, and all 28,000 of the stored optimiser run the same rows.
+- **The current model stays v5b.** The two backtests behind that choice (`20261116T203518Z-backtest-1b217485`, `20261117T130440Z-backtest-94ec9b51`; 17 races, 1,000 simulations, v2, v5 and v6 with their variants) were repeated: every forecast, metric and outcome is identical.
+- **What cannot settle.** If the retiring car itself starts its last lap between the two flag times, each time leads to the other. The limit then ends the search and the integrity checks judge the race. None of the 24,000 did this; a test covers it.
 
 ---
 

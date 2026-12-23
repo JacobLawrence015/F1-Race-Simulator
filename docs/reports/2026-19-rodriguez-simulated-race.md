@@ -120,3 +120,13 @@
 - The causes add up to the gap exactly, over the laps both cars completed. Under a Safety Car every car laps at the queue's pace, so time lost in one row can come back in the neutralisation row.
 - Car and driver pace are one row: two drivers share a car, so the data cannot say how much is the car's.
 - The engine runs whole laps: its sector times are a fixed split of each lap. Gains by track segment are measured from telemetry, not simulated (`f1sim segments explain`).
+
+## Graphs
+
+Drawn by `uv run f1sim plot ID --pick median` (Stage 7b, D-060).
+
+![Position by lap](2026-19-rodriguez-race-889-positions.png)
+
+![Gap to the leader by lap](2026-19-rodriguez-race-889-gaps.png)
+
+![Tyres by lap](2026-19-rodriguez-race-889-stints.png)

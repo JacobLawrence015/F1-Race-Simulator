@@ -467,10 +467,30 @@ Log loss for points: v5b 0.540, v6b 0.540, v6c 0.538, v6 0.538.
 - **The rain risk spreads the forecast without sharpening it.** In 2026 rain came at only one race in 17.
 - **A Low Grip notice before the start does not tell a damp track (Sepang) from a wet one (Interlagos).**
 
+## Calibration of v5b (Stage 7b, D-060)
+
+![Calibration of v5b over 17 races](reports/2026-calibration-v5b.png)
+
+From the stored forecasts of backtest `20261117T130440Z-backtest-94ec9b51`; drawn by `f1sim plot ID --predictor v5b`. Method in MATHS.md 15.
+
+| Event | Expected | Happened |
+|---|---|---|
+| Win | 17 | 17 |
+| Podium | 51 | 51 |
+| Points | 170 | 170 |
+| Not classified | 77 | 69 |
+
+The first three totals match by construction: every race has one winner, three podium places and ten scorers. What matters is the shape.
+
+- **Win forecasts above 30%** (14, in 13 races): 45.5% forecast, 78.6% happened. Difference +33 points [+12, +52], resampling whole races.
+- **Points forecasts of 10% or less** (106): 2.0% forecast, 9.4% happened. Difference +7 points [+3, +12].
+- **The grid and qualifying-pace baselines show the same two gaps,** so part of it may be this season rather than this model.
+- **These two groups were picked after seeing the graph,** so the intervals make them look surer than they are. It is a question for Stage 8 (R-28), not a result.
+
 ## Not yet run
 
 | Baseline | Status |
 |---|---|
 | Bookmaker probabilities | Only if you supply them (`templates/bookmaker_odds.csv`) |
 | Lap-time, tyre and strategy metrics (MATHS.md 17) | Stage 4 and later: v0 has no tyre or strategy model to score |
-| Reliability diagrams | Stage 7 and 8, from the stored forecasts (D-041) |
+| Reliability diagrams on the holdout races | Stage 8, once; those of the scored races are above |

@@ -27,8 +27,8 @@ Version 1, 2026-11-10. The brief's Section 17 stays the base. This file records 
   - 6a (real races as inputs; manual strategies and `f1sim strategy`; per-car policies; the comparison on common random numbers, `f1sim compare`): done; you said "only commit" (commit `b2e921e`), and later "lets carry on".
   - 6b (the optimiser, `f1sim optimise`; the race strategies are scored in; the Pareto front; the manual-versus-optimised report under both sets of tyre costs; D-057): done; you approved the storage format and said "commit and continue" (commit `c739711`). **Stage 6 is complete.**
 - Stage 7 is split (D-058):
-  - 7a (stored optimiser runs; real races in `f1sim simulate`; `f1sim inspect`, `f1sim report`, `f1sim experiments list/show/compare`; experiment schema 4, D-059): done; you approved my four recommendations and the commit.
-  - 7b (graphs and exports): in progress.
+  - 7a (stored optimiser runs; real races in `f1sim simulate`; `f1sim inspect`, `f1sim report`, `f1sim experiments list/show/compare`; experiment schema 4, D-059): done; you approved my four recommendations and the commit (commit `bab663f`).
+  - 7b (`f1sim plot`, `f1sim export`, `f1sim segments map`, calibration graphs, D-060; an engine fix found on the way, D-061): done, 2026-12-23; you said "commit, delete the duplicate and continue". **Stage 7 is complete.**
 
 ## 1. Decisions needed from you
 

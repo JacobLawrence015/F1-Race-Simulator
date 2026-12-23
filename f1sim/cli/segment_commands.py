@@ -85,14 +85,12 @@ def cmd_segments_build(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_segments_explain(args: argparse.Namespace) -> int:
+def _traces_and_segments(args: argparse.Namespace, view: DataView, *, race: bool = True):
     from f1sim.estimation import segments as sg
-    from f1sim.estimation.explain import explain
     from f1sim.estimation.profiles import event_traces
 
-    view = _view(args)
     ev, L, _ = _circuit(view, args.event_id)
-    traces = event_traces(view, args.event_id, L, race=True)
+    traces = event_traces(view, args.event_id, L, race=race)
     try:
         seg = sg.load(int(ev["season"]), str(ev["circuit_id"]))
         if seg.event_id != args.event_id:
@@ -101,6 +99,41 @@ def cmd_segments_explain(args: argparse.Namespace) -> int:
         seg, _, note = build_segmentation(view, args.event_id, traces)
         print(f"note: no segment file for {seg.circuit_id}; segmented now (not saved; `f1sim segments build` saves it)"
               + (f"; {note}" if note else ""))
+    return ev, traces, seg
+
+
+def cmd_segments_map(args: argparse.Namespace) -> int:
+    from f1sim.estimation.explain import compare_segments
+    from f1sim.reporting import charts
+    from f1sim.reporting.style import IMAGE_FORMATS, save
+
+    out = Path(args.out) if args.out else (Path(args.data_dir) if args.data_dir else default_data_dir()) / "exports" / "segments" / \
+        f"{args.event_id}-{args.team}-{args.session}.png"
+    if out.suffix.lower().lstrip(".") not in IMAGE_FORMATS:
+        raise ConfigError(f"--out names a {' or '.join(IMAGE_FORMATS)} file, not {out.name!r}")
+    view, race = _view(args), args.session == "race"
+    ev, traces, seg = _traces_and_segments(args, view, race=race)
+    entries = view.table("entries", session_id=f"{args.event_id}:{'R' if race else 'Q'}")
+    c = compare_segments(args.session, traces.race if race else traces.quali, seg, dict(zip(entries["driver_id"], entries["team_id"])),
+                         args.team, args.against)
+    names = {str(k): str(v) for k, v in entries.dropna(subset=["openf1_team_name"]).set_index("team_id")["openf1_team_name"].items()}
+    title = f"{ev['name']} {ev['season']}, {args.session}"
+    header = [f"- **Event:** {ev['name']} (`{args.event_id}`)", f"- **Data snapshot:** `{view.snapshot_id}` and the frozen OpenF1 telemetry",
+              f"- **Segments:** {len(seg.segments)}, from the median trace of {seg.laps_used} fast qualifying laps (D-047)",
+              "- **Intervals:** 95%, from 500 bootstrap resamples of laps within each driver", "- **Not simulated:** measured from the cars' telemetry"]
+    print(f"wrote {save(charts.segment_map(c, names, title, header), out, title, header)}")
+    if args.table:
+        Path(args.table).parent.mkdir(parents=True, exist_ok=True)
+        c.table().assign(team=c.team, rival=c.rival, session=c.session).to_csv(args.table, index=False, encoding="utf-8", lineterminator="\n")
+        print(f"wrote {args.table}")
+    return 0
+
+
+def cmd_segments_explain(args: argparse.Namespace) -> int:
+    from f1sim.estimation.explain import explain
+
+    view = _view(args)
+    _, traces, seg = _traces_and_segments(args, view)
     text = explain(view, args.event_id, args.team, seg, traces)
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
@@ -177,3 +210,12 @@ def add_commands(sub) -> None:
     p.add_argument("--out", help="write the Markdown report here instead of printing it")
     p.add_argument("--data-dir")
     p.set_defaults(func=cmd_segments_explain)
+    p = ssub.add_parser("map", help="a graph of where on the lap a team gains and loses against another, from telemetry")
+    p.add_argument("event_id")
+    p.add_argument("--team", default="ferrari")
+    p.add_argument("--against", metavar="TEAM", help="default: the fastest other team of the session")
+    p.add_argument("--session", choices=("race", "qualifying"), default="race")
+    p.add_argument("--out", help="the PNG or SVG file (default <data>/exports/segments/<event>-<team>-<session>.png)")
+    p.add_argument("--table", metavar="FILE", help="also write the numbers to this CSV file")
+    p.add_argument("--data-dir")
+    p.set_defaults(func=cmd_segments_map)

@@ -127,3 +127,11 @@ Seconds per race against the circuit's reference lap, averaged over the races ea
 ## What was changed from the model's values
 
 Nothing.
+
+## Graphs
+
+Drawn by `uv run f1sim plot ID` (Stage 7b, D-060).
+
+![Finishing positions of Ferrari's cars, with intervals](2026-19-rodriguez-finish.png)
+
+![Finishing positions of every car](2026-19-rodriguez-finish-all.png)

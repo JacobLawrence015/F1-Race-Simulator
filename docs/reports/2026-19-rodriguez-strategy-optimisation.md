@@ -1,11 +1,15 @@
-<!-- Written by: uv run f1sim optimise --event 2026-19-rodriguez --manual templates/strategies/one_stop_early.yaml templates/strategies/two_stop.yaml templates/strategies/soft_finish.yaml -n 1000 --seed 20261223 (Stage 6b, D-057). 6 and 8 workers give the same numbers. -->
+<!-- Written by: uv run f1sim optimise --event 2026-19-rodriguez --manual templates/strategies/one_stop_early.yaml templates/strategies/two_stop.yaml templates/strategies/soft_finish.yaml -n 1000 --seed 20261223 (Stage 6b, D-057; repeated in Stage 7b with the fuller header, every number the same). 6 and 8 workers give the same numbers. -->
 
 # Strategy optimisation: Mexico City Grand Prix (2026-19-rodriguez, 71 laps)
 
 - **Data:** snapshot 2026@20261112T160030Z-6be25813, the race-start view (only what was known before the start)
 - **Model:** v5b (the current model), engine stage5d-weather; each rival draws its plan and runs the contingency rules (D-057)
+- **Regulations in force:** Section A Issue 03, Section B Issue 09, Section C Issue 21, Section F Issue 11
+- **Scenario:** normal: the model as estimated
+- **Parameters:** 149, of which 88% are estimated or assumed (18 measured, 101 estimated, 30 assumed)
 - **Tyre sets:** not known: every stint is assumed to have a new set
-- **Run time:** inputs 33 s, search and evaluation 383 s (6 worker(s))
+- **Run time:** inputs 18 s, search and evaluation 348 s (6 worker(s))
+- **Stored as:** `20261223T130534Z-2026-19-rodriguez-4f3a1735`
 - **Objective:** 1 x points (both cars together); every objective is reported separately below
 - **Search:** master seed 20261223, 168,192 races in all
 - **Final evaluation:** 1,000 simulations per strategy on new random numbers (seed 3041576551), the same for every strategy; intervals at 95%
@@ -267,3 +271,9 @@ Laps the search could not tell apart from each car's best plan (teammate on the 
 | plan-choice tyre costs | both cars | 256 | 16 | 16 |  | MEDIUM@26,HARD@50,HARD / MEDIUM@22,HARD@53,HARD (27.72) |
 
 A plan is dropped when it is worse than the best so far at 99% confidence, and no better on points, wins or podiums. The search's own values are optimistic, because the best is picked for them; the final evaluation uses new random numbers for that reason.
+
+## Graphs
+
+Drawn by `uv run f1sim plot ID` (Stage 7b, D-060).
+
+![Strategies against the model plan, under both sets of tyre costs](2026-19-rodriguez-strategies.png)

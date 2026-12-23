@@ -9,11 +9,12 @@ A Monte Carlo race simulator and strategy-analysis tool for the 2026 Formula 1 s
 - **Backtesting:** predicts each completed 2026 race using only information available before it started, and scores the model against simple baselines such as grid order and qualifying pace.
 - **Strategy comparison:** runs strategies on the same random numbers so the differences between them are measured precisely, for example one-stop against two-stop at Mexico City.
 - **Performance profiles:** where a car gains or loses time (straights, braking, corners, traction), with confidence intervals.
+- **Reports, graphs and exports:** every stored run as a report, as PNG or SVG graphs, and as CSV, Excel, JSON or Parquet tables. Examples are in [`docs/reports/`](docs/reports/).
 
 ## Status
 
-- Stages 0 to 6 are complete, including the strategy optimiser. Stage 7 (reporting) is in progress: race reports, single-race detail and experiment history work, and graphs and exports are next.
-- 341 automated tests pass.
+- Stages 0 to 7 are complete: the engine, the models, the strategy optimiser, and reporting with graphs and exports. Stage 8 (evaluation on the held-out races, sensitivity analysis and the user guide) is next.
+- 374 automated tests pass.
 - The current model is v5b. Every model version and its backtest results are in [`docs/MODEL_PERFORMANCE.md`](docs/MODEL_PERFORMANCE.md), including the versions that were not kept. The model is not yet accurate enough to rely on.
 
 ## How it is built

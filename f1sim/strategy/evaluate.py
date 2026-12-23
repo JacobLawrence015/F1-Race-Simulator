@@ -94,7 +94,7 @@ class Evaluation:
     names: tuple[str, ...]                 # strategies; the first is the reference
     car_ids: tuple[str, ...]               # the cars reported (the primary team's)
     data: np.ndarray                       # (strategies, simulations, cars, FEATURES)
-    neutral: np.ndarray                    # (strategies, simulations) bool
+    neutral: np.ndarray | None             # (strategies, simulations) bool; None when read back, as it is not stored
     n_simulations: int
     master_seed: int
     confidence: float
@@ -158,6 +158,8 @@ class Evaluation:
         return float((np.var(a, ddof=1) + np.var(b, ddof=1)) / var_d) if var_d > 0 else float("inf")
 
     def explanation(self, s: int, ref: int = 0) -> dict[str, dict[str, float]]:
+        if self.neutral is None:
+            raise ConfigError("a stored run does not keep which races were neutralised")
         out = {}
         neutral = self.neutral[s]
         for k, car in enumerate(self.car_ids):

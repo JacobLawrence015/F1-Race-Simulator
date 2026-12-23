@@ -153,3 +153,9 @@ Share of peak speed lost by the end of the straight at full throttle, with peak 
 - Race laps differ in fuel load, tyre age and compound, and traffic between teams; the filters remove in-laps, out-laps, neutralised laps and slow laps, not these.
 - Segment types come from the median qualifying trace and are a labelling choice (editable in the circuit file).
 - Intervals are given for the type and lap gaps against the three rivals only; single-segment differences and speeds have none yet.
+
+## Graphs
+
+Drawn by `uv run f1sim segments map 2026-19-rodriguez --team ferrari --against mercedes` (Stage 7b, D-060).
+
+![Ferrari against Mercedes, segment by segment, in the race](2026-19-rodriguez-ferrari-segments.png)

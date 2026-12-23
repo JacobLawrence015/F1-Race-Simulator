@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
+
+import pandas as pd
 
 from f1sim.strategy.environment import REFERENCE, TYRE_LABEL
 from f1sim.strategy.evaluate import Evaluation, Interval
@@ -20,6 +23,22 @@ def _fmt(name: str, iv: Interval, *, signed: bool = False) -> str:
     if math.isnan(iv.low):
         return v
     return f"{v} [{iv.low * scale:{sign}.{nd}f}, {iv.high * scale:{sign}.{nd}f}]"
+
+
+def objectives_frame(evs: Mapping[str, Evaluation]) -> pd.DataFrame:
+    """Every objective of every strategy with its interval: a row per set of tyre costs, strategy, car (or the team)
+    and objective. Probabilities are shares, not percentages."""
+    return pd.DataFrame([{"tyres": t, "strategy": n, "plan": ev.labels[k], "who": who, "objective": name, "value": iv.value,
+                          "low": iv.low, "high": iv.high}
+                         for t, ev in evs.items() for k, n in enumerate(ev.names) for who, os in ev.objectives(k).items() for name, iv in os.items()])
+
+
+def differences_frame(evs: Mapping[str, Evaluation], reference: str) -> pd.DataFrame:
+    """Every strategy minus the reference, simulation by simulation."""
+    return pd.DataFrame([{"tyres": t, "strategy": n, "reference": reference, "measure": name, "difference": iv.value, "low": iv.low,
+                          "high": iv.high, "excludes_zero": iv.excludes_zero}
+                         for t, ev in evs.items() for k, n in enumerate(ev.names) if n != reference
+                         for name, iv in ev.paired(k, ev.names.index(reference)).items()])
 
 
 def render(ev: Evaluation, header: dict[str, str]) -> str:

@@ -36,7 +36,7 @@ from f1sim.models.race import RaceResult
 from f1sim.models.seeding import parameter_deviates
 from f1sim.paths import code_version
 from f1sim.strategy.environment import MODEL_OF, REFERENCE, Environment
-from f1sim.strategy.evaluate import F, summarise
+from f1sim.strategy.evaluate import FEATURES, F, Evaluation, summarise
 from f1sim.strategy.optimiser import EXACT, Optimisation
 from f1sim.strategy.pool import Candidate, Plan, configure
 
@@ -155,6 +155,34 @@ class Record:
     @property
     def report(self) -> str:
         return (self.path / REPORT).read_text(encoding="utf-8")
+
+    @property
+    def header(self) -> list[str]:
+        """The facts at the top of the stored report, with the event and the run's id."""
+        m, top = self.manifest, self.report.split("\n## ", 1)[0].splitlines()
+        facts = [line for line in top if line.startswith("- **") and not line.startswith("- **Stored as:")]
+        return [f"- **Event:** {m['event_name']} (`{m['event_id']}`)", *facts, f"- **Optimiser run:** `{m['optimisation_id']}`"]
+
+    def evaluation(self, tyres: str) -> Evaluation:
+        """The final evaluation, so that its statistics come from the same code as the report's. Two things are not
+        stored: which races were neutralised, and the cars' race times."""
+        m = self.manifest
+        if tyres not in m["params_hash"]:
+            raise ConfigError(f"this run was scored under {', '.join(m['params_hash'])} costs, not {tyres}")
+        names, cars, n = tuple(m["finalists"]), tuple(m["primary_car_ids"]), m["n_simulations"]
+        f = self.table("final")
+        f = f[f["tyres"] == tyres]
+        at = (pd.Index(names).get_indexer(f["strategy"]), f["sim"].to_numpy(), pd.Index(cars).get_indexer(f["car_id"]))
+        if len(f) != len(names) * n * len(cars) or min(at[0].min(), at[2].min()) < 0:
+            raise IntegrityError(f"{self.path.name}: the final table does not hold every finalist, simulation and car")
+        data = np.full((len(names), n, len(cars), len(FEATURES)), np.nan)
+        for col in ("position", "points", "stops", "pit_s", "tyre_s", "traffic_s", "neutral_s"):
+            data[(*at, F[col])] = f[col].astype("Float64").to_numpy(dtype=float, na_value=np.nan)
+        flags = {v: k for k, v in _STATUS.items()}
+        for k, col in enumerate(("classified", "retired")):
+            data[(*at, F[col])] = [float(flags[x][k]) for x in f["status"]]
+        labels = tuple(" / ".join(f"{car.split(':')[1]} {p.text}" for car, p in zip(cars, self.candidate(name))) for name in names)
+        return Evaluation(names, cars, data, None, n, m["final_seed"], m["confidence"], labels)
 
     def candidate(self, name: str) -> Candidate:
         finalists = self.manifest["finalists"]

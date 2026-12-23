@@ -578,15 +578,18 @@ def simulate_race(config: RaceConfig, rnd: RandomInputs | None = None) -> RaceRe
     """Simulate one race. Pure and deterministic. `rnd` may pass in `draw_random_inputs(config)`, which does not
     depend on the plans or policies, so races that differ only in those can share it (Stage 6b)."""
     rnd = draw_random_inputs(config) if rnd is None else rnd
-    run = _run_laps(config, rnd, flag_time=None)
+    run, given = _run_laps(config, rnd, flag_time=None), None
     for _ in range(3):
-        if not (_contaminated(run) or _stopped_after_flag(run)):
+        if run.flag_time == given if given is not None else not (_contaminated(run) or _stopped_after_flag(run)):
             break
         # Rare: re-run with the flag time known, so cars that have finished stop interacting and cannot
-        # retire. The leader's laps cannot depend on traffic from those cars. They can depend on a
-        # neutralisation that such a car's retirement brought out, so the re-run repeats until nothing
-        # changes (at most three times; integrity check 4 confirms the result).
-        run = _run_laps(config, rnd, flag_time=run.flag_time)
+        # retire. The leader's laps cannot depend on traffic from those cars. They can depend on such a car's
+        # retirement: through the neutralisation it brought out, or through the Safety Car's pace, which is the
+        # median of the cars running. Then the flag itself moves, and a car that started its last lap between
+        # the two flag times would be taken for one that has finished. So the re-run repeats until the flag it
+        # was given is the flag it finds (at most three times; the integrity checks confirm the result, D-061).
+        given = run.flag_time
+        run = _run_laps(config, rnd, flag_time=given)
     result = _assemble(config, run)
     return replace(result, integrity=check_integrity(config, result))
 

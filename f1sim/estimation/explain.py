@@ -35,25 +35,29 @@ class SessionView:
     intervals: dict[str, dict[str, tuple[float, float]]]   # rival -> kind (or "whole lap") -> 95% interval
 
 
-def bootstrap_gaps(table: pd.DataFrame, seg: Segmentation, team: str, rivals: tuple[str, ...], *,
-                   replicates: int = BOOTSTRAP, seed: int = 0) -> dict[str, dict[str, tuple[float, float]]]:
-    """95% percentile intervals of (team - rival) by segment type and over the lap. Laps are resampled with
-    replacement within each driver, so a driver with few laps (qualifying) gives wide intervals."""
-    kinds = np.array([s.kind for s in seg.segments])
-    n_seg = len(seg.segments)
+def _resampled(table: pd.DataFrame, n_seg: int, teams: tuple[str, ...], replicates: int, seed: int):
+    """Yields each team's mean time per segment from laps resampled with replacement within each driver, so a driver
+    with few laps (qualifying) gives wide intervals."""
     per_driver = {}
     for (t, d), g in table.groupby(["team_id", "driver_id"]):
         arr = g.pivot_table(index="lap_number", columns="segment", values="time_s").reindex(columns=range(n_seg))
         per_driver[(t, d)] = arr.to_numpy(dtype=float)
     rng = np.random.Generator(np.random.PCG64(np.random.SeedSequence(seed, spawn_key=(0x5E6,))))
-    keys = ["whole lap"] + [k for k in KINDS if (kinds == k).any()]
-    samples = {r: {k: [] for k in keys} for r in rivals}
-    teams = (team,) + rivals
     for _ in range(replicates):
         means = {}
         for t in teams:
             drivers = [a for (tt, _d), a in per_driver.items() if tt == t]
             means[t] = np.mean([a[rng.integers(0, a.shape[0], a.shape[0])].mean(axis=0) for a in drivers], axis=0)
+        yield means
+
+
+def bootstrap_gaps(table: pd.DataFrame, seg: Segmentation, team: str, rivals: tuple[str, ...], *,
+                   replicates: int = BOOTSTRAP, seed: int = 0) -> dict[str, dict[str, tuple[float, float]]]:
+    """95% percentile intervals of (team - rival) by segment type and over the lap."""
+    kinds = np.array([s.kind for s in seg.segments])
+    keys = ["whole lap"] + [k for k in KINDS if (kinds == k).any()]
+    samples = {r: {k: [] for k in keys} for r in rivals}
+    for means in _resampled(table, len(seg.segments), (team,) + rivals, replicates, seed):
         for r in rivals:
             diff = means[team] - means[r]
             samples[r]["whole lap"].append(float(np.nansum(diff)))
@@ -61,6 +65,57 @@ def bootstrap_gaps(table: pd.DataFrame, seg: Segmentation, team: str, rivals: tu
                 samples[r][k].append(float(np.nansum(diff[kinds == k])))
     return {r: {k: (float(np.quantile(v, 0.025)), float(np.quantile(v, 0.975))) for k, v in d.items()}
             for r, d in samples.items()}
+
+
+@dataclass(frozen=True)
+class Gap:
+    value: float
+    low: float
+    high: float
+
+
+@dataclass(frozen=True)
+class SegmentComparison:
+    """Two teams along the lap, for the segment map. Differences are team minus rival, in seconds per lap."""
+    team: str
+    rival: str
+    session: str                    # "qualifying" or "race"
+    segmentation: Segmentation
+    difference: np.ndarray          # per segment, with 95% bootstrap intervals
+    low: np.ndarray
+    high: np.ndarray
+    total: Gap                      # over the lap
+    laps: tuple[int, int]
+    speed: tuple[np.ndarray, np.ndarray, np.ndarray]     # distance (m), then each team's speed (km/h)
+
+    def table(self) -> pd.DataFrame:
+        s = self.segmentation.segments
+        return pd.DataFrame({"segment": [x.index for x in s], "kind": [x.kind for x in s], "sector": [x.sector for x in s],
+                             "start_m": [x.start_m for x in s], "end_m": [x.end_m for x in s], "difference_s": self.difference,
+                             "low_s": self.low, "high_s": self.high})
+
+
+def compare_segments(session: str, traces: dict[str, list[LapTrace]], seg: Segmentation, driver_team: dict[str, str], team: str,
+                     rival: str | None = None) -> SegmentComparison:
+    """`team` against `rival`, or by default against the fastest other team of the session. A team is the mean of its
+    drivers; a driver's speed at a point is the median of their laps."""
+    times = segment_table(traces, seg, driver_team)
+    prof = team_profile(times, seg)
+    for t in (team, *([rival] if rival else [])):
+        if t not in prof.lap_gap.index:
+            raise MissingDataError(f"{t} has no usable {session} laps; there are laps of {', '.join(sorted(prof.lap_gap.index))}")
+    if rival == team:
+        raise MissingDataError("a team cannot be compared with itself")
+    rival = rival or next(t for t in prof.lap_gap.sort_values().index if t != team)
+    difference = (prof.per_segment.loc[team] - prof.per_segment.loc[rival]).reindex(range(len(seg.segments))).to_numpy(dtype=float)
+    draws = np.array([m[team] - m[rival] for m in _resampled(times, len(seg.segments), (team, rival), BOOTSTRAP, 0)])
+    low, high = np.quantile(draws, [0.025, 0.975], axis=0)
+    total = Gap(float(difference.sum()), *(float(q) for q in np.quantile(draws.sum(axis=1), [0.025, 0.975])))
+    grid = np.arange(0.0, seg.lap_length_m, 10.0)
+    speed = lambda t: 3.6 * np.mean([np.median([np.interp(grid, tr.d, tr.v) for tr in trs], axis=0)  # noqa: E731
+                                     for d, trs in traces.items() if driver_team.get(d) == t], axis=0)
+    return SegmentComparison(team, rival, session, seg, difference, low, high, total, (int(prof.laps[team]), int(prof.laps[rival])),
+                             (grid, speed(team), speed(rival)))
 
 
 def _speeds(traces: dict[str, list[LapTrace]], seg: Segmentation, driver_team: dict[str, str]) -> pd.DataFrame:

@@ -298,6 +298,47 @@ def test_a_lapped_car_cannot_retire_after_the_flag():
     assert would_have > 0
 
 
+def _moving_flag(y):
+    """A Safety Car on the last lap, whose pace is the median car's, and a lapped car that would retire on it after the
+    flag. Without that retirement the median is slower, so the flag falls later. `y` is the pace of the other lapped cars."""
+    from f1sim.engine.race import draw_random_inputs
+
+    n, laps = 5, 20
+    cfg = with_incidents(make_config(n=n, laps=laps, noise_sd=0.0, car_offset=[0.0, 0.2, y - 0.3, y, y + 2.0], plans=late_stop_plans(n, laps)),
+                         incidents(n, hazard=[0.0] * 4 + [0.5], forced=[("SC", laps, 1)]))
+    rnd = draw_random_inputs(cfg)
+    u = np.ones_like(rnd.reliability_u)
+    u[4, laps] = 0.0
+    return cfg, dataclasses.replace(rnd, reliability_u=u)
+
+
+def test_a_race_is_run_again_until_its_flag_stops_moving():
+    """D-061. A car that starts its last lap between the first flag time and the final one is still racing."""
+    from f1sim.engine.race import _assemble, _run_laps
+
+    cfg, rnd = _moving_flag(7.1)
+    first = _run_laps(cfg, rnd, flag_time=None)
+    second = _run_laps(cfg, rnd, flag_time=first.flag_time)
+    assert first.flag_time <= second.start[3, -1] < second.flag_time
+    failed = {o.check for o in check_integrity(cfg, _assemble(cfg, second)) if o.status == "failed"}
+    assert failed == {"11_neutralised_order"}                   # one re-run is not enough: car 3 ignores the queue
+    res = simulate_race(cfg, rnd)
+    raise_on_failure(res)
+    end = res.laps.cumulative_time_s[:, -1]
+    assert end[3] >= end[2] + 1.0 and second.cross[3, -1] < second.cross[2, -1]      # at least a queue gap behind; it had passed
+
+
+def test_a_flag_that_cannot_settle_still_ends():
+    """The retiring car itself starts between the two flag times: whichever is given, the other is found (D-061)."""
+    from f1sim.engine.race import _run_laps
+
+    cfg, rnd = _moving_flag(5.0)
+    a = _run_laps(cfg, rnd, flag_time=None).flag_time
+    b = _run_laps(cfg, rnd, flag_time=a).flag_time
+    assert a < b and _run_laps(cfg, rnd, flag_time=b).flag_time == a
+    raise_on_failure(simulate_race(cfg, rnd))
+
+
 def test_a_red_flag_restart_keeps_lapped_cars_lapped():
     n, laps = 6, 20
     cfg = make_config(n=n, laps=laps, seed=2, car_offset=[0.2 * i for i in range(5)] + [14.0],

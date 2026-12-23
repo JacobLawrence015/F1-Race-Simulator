@@ -4,7 +4,7 @@ Implemented: `simulate` and `params show/diff` (the demo in Stage 1, real races 
 `data freeze/verify` (Stage 1b); `event list/show`, `data snapshot/fetch/status` (Stage 2a); `data import/imports` (Stage 2b);
 `data check-regulations` (Stage 2d); `validate backtest` (Stage 3); `strategy show/validate/create` and
 `compare` (Stage 6a); `optimise` (Stage 6b); `inspect`, `report` and `experiments` (Stage 7a:
-cli/report_commands.py). The other commands of the design exist and say which stage delivers them. Errors exit with the code of
+cli/report_commands.py); `plot` and `export` (Stage 7b: cli/export_commands.py). The other commands of the design exist and say which stage delivers them. Errors exit with the code of
 their class (CONTRACTS.md section 8).
 """
 from __future__ import annotations
@@ -20,7 +20,6 @@ from f1sim.errors import ConfigError, F1SimError, IntegrityError
 
 PLANNED = {
     "grid": ("official, computed and user-modified grids", 2),
-    "export": ("CSV, XLSX, JSON and Parquet exports", 7),
 }
 
 
@@ -243,6 +242,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     from f1sim.cli.report_commands import add_commands as add_report_commands
     add_report_commands(sub)
+    from f1sim.cli.export_commands import add_commands as add_export_commands
+    add_export_commands(sub)
 
     data = sub.add_parser("data", help="raw data, snapshots and coverage")
     dsub = data.add_subparsers(dest="data_command", required=True)

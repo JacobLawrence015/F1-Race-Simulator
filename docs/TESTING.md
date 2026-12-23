@@ -186,6 +186,12 @@ Results:
 
 Real-data tests read the local raw cache, are skipped with a printed reason where it is absent, and use only non-holdout rounds. The performance budget is 30 s, because run time on the laptop varies by up to about 2.5 times (LOG.md). The download tests use a fake transport and never touch the network (section 1). Markers: `integration`, `regression`, `performance`, `needs_pyarrow`, `windows`. Since P-002 (option C), tests run where the software lives, so section 2's split between the two places no longer applies.
 
+- Stage 7b: 374 passed, none skipped or failed, run as five parts side by side in 145 s (19, 85 and 270 tests) with two backtests running.
+  - **`tests/test_charts.py` (14 tests).** Every graph's marks are compared with the report's own numbers. No text leaves the image. Synthetic runs carry the banner. The palettes pass the colour-blind and normal-sight limits. A planted gap between two teams comes back from the segment comparison.
+  - **`tests/test_export.py` (17 tests).** Values come back bit for bit from CSV, JSON and Parquet, and missing ones stay missing. Text that starts with `=` stays text in Excel. A folder with other files is refused. A stored optimiser run gives the report's statistics. `plot` and `export` run through the command line on an experiment, one race, an optimiser run and a backtest.
+  - **`tests/test_incidents.py` (2 more tests).** A race is run again until its flag stops moving (D-061), and a flag that cannot settle still ends.
+  - **On the real records,** outside the suite: 1.9 million exported cells and 1.33 million Parquet rows equal the stored tables; 1,904 Brier scores of four backtests repeat from the calibration events to 1e-16.
+
 ## 1. Principles
 
 - Tests are the evidence that the code works. A stage report quotes the exact command and the actual pass, fail and skip counts. If tests were not run, it says **NOT RUN**.

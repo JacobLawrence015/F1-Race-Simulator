@@ -100,7 +100,7 @@ def test_a_tyre_change_under_a_red_flag_starts_a_stint():
 def test_race_report_text():
     view = incident_race((("SC", 8, 3),))
     text = rr.render_race(view, ["- header"], [0, 5], against=None, laps=True, title="Test race")
-    first = rr._order(view)["car_index"].iloc[0]
+    first = rr.finishing_order(view)["car_index"].iloc[0]
     for part in ("# Simulated race 0: Test race", "Safety Car out", "Safety Car in", "takes the chequered flag", "### Laps of D05",
                  "car and driver pace", "| **Gap** |", "one possible outcome, not a forecast"):
         assert part in text, part

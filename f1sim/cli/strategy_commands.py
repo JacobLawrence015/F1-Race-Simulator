@@ -51,6 +51,16 @@ def _validated(strategies, inputs, view) -> None:
         raise StrategyValidationError("invalid strategy: " + "; ".join(problems))
 
 
+def _run_facts(inputs) -> dict[str, str]:
+    """The header facts brief 14 asks of every report."""
+    from f1sim.reporting.header import parameters_text, regulations_text
+
+    params = inputs.layers.resolve()
+    return {"Regulations in force": regulations_text(inputs.regulations.issues_in_force),
+            "Scenario": "normal: the model as estimated",
+            "Parameters": parameters_text(params.status_counts(), len(params), params.share_estimated_or_assumed())}
+
+
 def cmd_strategy_show(args: argparse.Namespace) -> int:
     from f1sim.strategy.files import ENERGY, load_strategy
 
@@ -142,6 +152,7 @@ def cmd_optimise(args: argparse.Namespace) -> int:
         "event": f"{t.event_name} ({args.event}, {t.n_laps} laps)",
         "Data": f"snapshot {snapshot.snapshot_id}, the race-start view (only what was known before the start)",
         "Model": f"v5b (the current model), engine {MODEL_VERSION}; each rival draws its plan and runs the contingency rules (D-057)",
+        **_run_facts(first.inputs),
         "Tyre sets": "checked against your import" if any(x is not None for x in sets) else "not known: every stint is assumed to have a new set",
         "Run time": f"inputs {t1 - t0:.0f} s, search and evaluation {t2 - t1:.0f} s ({workers} worker(s))",
         "Stored as": "not stored" if args.no_store else f"`{run_id}`",
@@ -178,6 +189,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
     from f1sim.strategy.evaluate import evaluate
     from f1sim.strategy.files import load_strategy
     from f1sim.strategy.pool import RacePool, candidate_of, evaluate_candidates, plan_of
+    from f1sim.reporting.style import IMAGE_FORMATS, save
     from f1sim.strategy.report import render
 
     n = args.simulations
@@ -192,12 +204,18 @@ def cmd_compare(args: argparse.Namespace) -> int:
     t0 = time.perf_counter()
     builder.prefetch(args.event, workers)
     data = f"snapshot {snapshot.snapshot_id}, the race-start view (only what was known before the start)"
-    texts = []
+    if args.plot and Path(args.plot).suffix.lower().lstrip(".") not in IMAGE_FORMATS:
+        raise ConfigError(f"--plot writes {' or '.join(IMAGE_FORMATS)}, not {args.plot!r}")
+    texts, panels, facts = [], {}, {}
 
-    def add(ev, template, model: str, tyres: str, built: float, done: float) -> None:
+    def add(ev, inputs, model: str, tyres: str, built: float, done: float) -> None:
+        template = inputs.template
+        panels[tyres] = ev
+        facts.update({"Event": f"{template.event_name} ({args.event})", "Data": data, "Model": model, **_run_facts(inputs),
+                      "Simulations": f"{n:,} per strategy, master seed {seed}"})
         texts.append(render(ev, {
             "event": f"{template.event_name} ({args.event}, {template.n_laps} laps)", "Data": data, "Model": model,
-            "Tyre costs": tyres, "Run time": f"inputs {built:.1f} s, simulations {done:.1f} s ({workers} worker(s))"}))
+            **_run_facts(inputs), "Tyre costs": tyres, "Run time": f"inputs {built:.1f} s, simulations {done:.1f} s ({workers} worker(s))"}))
 
     if args.model:                                    # exactly that model, every rival on its plan (Stage 6a)
         inputs = builder.build(args.model, args.event)
@@ -205,7 +223,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
         t1 = time.perf_counter()
         ev = evaluate(inputs.template, inputs.layers, ([] if args.no_model_plan else [None]) + strategies,
                       n_simulations=n, master_seed=seed, workers=workers, confidence=settings.confidence_level)
-        add(ev, inputs.template, f"{args.model}, engine {MODEL_VERSION}; the other cars run the model's plan", "the model's own",
+        add(ev, inputs, f"{args.model}, engine {MODEL_VERSION}; the other cars run the model's plan", "the model's own",
             t1 - t0, time.perf_counter() - t1)
     else:
         envs = build_environments(builder, args.event, TYRE_CHOICES[args.tyres])
@@ -220,13 +238,20 @@ def cmd_compare(args: argparse.Namespace) -> int:
                 if len(named) != len(strategies) + (not args.no_model_plan):
                     raise ConfigError("two strategies have the same name")
                 ev = evaluate_candidates(pool, k, env.template, named, n, seed, settings.confidence_level)
-                add(ev, env.template, f"v5b (the current model), engine {MODEL_VERSION}; each rival draws its plan and runs the "
+                add(ev, env.inputs, f"v5b (the current model), engine {MODEL_VERSION}; each rival draws its plan and runs the "
                     "contingency rules (D-057)", f"{TYRE_LABEL[k]} (R-27)", t1 - t0, time.perf_counter() - t2)
     text = "\n".join(texts)
     print(text)
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")
         print(f"wrote {args.out}")
+    if args.plot:
+        from f1sim.reporting import charts
+
+        header = [f"- **{k}:** {v}" for k, v in facts.items()]
+        event = facts["Event"].split(" (")[0]
+        ref = next(iter(panels.values())).names[0]
+        print(f"wrote {save(charts.strategies(panels, ref, event, header, False), Path(args.plot), f'Strategies: {event}', header)}")
     return 0
 
 
@@ -283,5 +308,6 @@ def add_commands(sub) -> None:
     p.add_argument("--workers", default="auto")
     p.add_argument("--no-model-plan", action="store_true", help="do not include the model's own plan as the reference")
     p.add_argument("--out", help="also write the report to this Markdown file")
+    p.add_argument("--plot", metavar="FILE", help="also draw the comparison to this PNG or SVG file")
     common(p)
     p.set_defaults(func=cmd_compare)
