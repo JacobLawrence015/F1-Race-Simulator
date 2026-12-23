@@ -125,6 +125,18 @@ def _latest_calendar(cache: RawCache, season: int) -> tuple[list[dict], list[dic
     return out[0], out[1]
 
 
+def missing_history(raw_root: Path) -> str | None:
+    """A warning when the 2023-2025 races are not in the raw cache. The models then use priors instead of the
+    circuit's own Safety Car rates and pit-lane times, so the same snapshot gives different parameters."""
+    try:
+        for season in SEASONS:
+            _latest_calendar(RawCache(raw_root), season)
+    except MissingDataError:
+        return (f"the 2023-2025 race history is not in {raw_root}, so Safety Car rates and the pit-lane time come from priors and "
+                "2026 races, not from this circuit's own past (`f1sim data history` downloads it)")
+    return None
+
+
 def circuit_key_of(raw_root: Path, season: int, meeting_key: int) -> int | None:
     meetings, _ = _latest_calendar(RawCache(raw_root), season)
     for m in meetings:

@@ -898,7 +898,7 @@ Three lists:
 - **What the example shows (R-27):** under the current model's tyre values, finishing on softs is the best of the four. This is the plan the lap-time fits favour and teams avoid. The optimiser in 6b would therefore recommend it, so 6b scores strategies under both sets of tyre costs before anything is recommended.
 
 ### D-057 The strategy optimiser, the race it scores in, and screening storage (Stage 6b)
-- **Date:** 2026-12-23 · **Status:** decided, except the storage format, which awaits your approval · `strategy/environment.py`, `strategy/pool.py`, `strategy/optimiser.py`, `config/optimiser.yaml`, `strategy/report.py`, `cli/strategy_commands.py`; `estimation/models.py`, `engine/race.py`, `experiments/assemble.py`; MATHS.md 16
+- **Date:** 2026-12-23 · **Status:** decided; you approved the storage format the same day (built in D-058) · `strategy/environment.py`, `strategy/pool.py`, `strategy/optimiser.py`, `config/optimiser.yaml`, `strategy/report.py`, `cli/strategy_commands.py`; `estimation/models.py`, `engine/race.py`, `experiments/assemble.py`; MATHS.md 16
 - You asked for 6a to be committed (`b2e921e`), and later said "lets carry on".
 - **The race a strategy is scored in is not the forecast model as it stands.** In model v5b every rival stops on the same lap and none reacts to a Safety Car. For strategy work each rival draws its plan from the plan-choice model (D-054) and runs v4's contingency rules (D-053), and a team's second car queues when both stop on one lap (D-052). The Ferrari reference is the model's common plan with the same rules.
   - `f1sim compare` now uses this race too, so manual and optimised strategies are judged alike. `--model v5b` still runs 6a's version.
@@ -918,13 +918,37 @@ Three lists:
   - **The two-stop edge is not reliable either.** An extra stop costs about 1 s of traffic in the engine, while teams behave as if it costs 34 s beyond the pit loss. This answers R-27's open check: the engine does not reproduce the stop premium.
   - **So nothing found here is a dependable improvement on MEDIUM to HARD with one stop.** What does pay under both sets of costs is reacting to Safety Cars.
 - **Speed.** Building a race fell from about 70 s to 20–35 s (the earlier races are fitted in parallel, with identical parameters). A race whose rivals draw plans runs 22% faster (only the drawn plans are decoded; identical results). The whole example takes about 5 minutes with 8 workers.
-- **Proposed storage for optimiser runs, not built: your approval is needed** (brief 12 asks for summaries, seeds and the configuration hash only). A new record beside experiments, which stay as they are: `data/optimisations/<UTC timestamp>-<event>-<hash>/`:
+- **Storage for optimiser runs, approved 2026-12-23** (brief 12 asks for summaries, seeds and the configuration hash only). A new record beside experiments, which stay as they are: `data/optimisations/<UTC timestamp>-<event>-<hash>/`:
   - `manifest.json`: schema 1; event, snapshot, engine, model and code versions; parameter hashes per set of tyre costs; settings, objective, seeds; each finalist's plans and rules;
   - `screening.parquet`: a row per plan, round and set of tyre costs, with its simulations, mean, paired difference from the best and interval, and whether it was kept, dropped or cut;
   - `final.parquet`: a row per finalist, simulation, car and set of tyre costs, with position, points, status, stops and the time in the pits, on tyres, in traffic and under neutralisations;
   - `report.md`.
 
   Any single race can be run again from the plan, the seed and the simulation index. Expected size: a few MB, against about 72 MB for a named experiment.
+
+### D-058 Reports, one race in detail, history, and stored optimiser runs (Stage 7a)
+- **Date:** 2026-12-23 · **Status:** decided · `strategy/records.py`, `cli/inputs.py`, `cli/report_commands.py`, `reporting/` (`header`, `race`, `aggregate`, `history`, `stats`); `experiments/storage.py`, `data/snapshot.py`, `data/history.py`; MATHS.md 15; CONTRACTS.md 6.5
+- You approved the optimiser-run format and asked for 6b to be committed (`c739711`) and the work to continue.
+- **Stage 7 is split:** 7a is the text reports, `inspect`, history and stored optimiser runs; 7b is graphs and exports. No package is needed: matplotlib and openpyxl are already locked.
+- **`f1sim simulate` runs real races.** `--event` alone is the current model's forecast (v5b). With `--strategy` or `--tyres` it is the race strategies are scored in (D-057), so its races are the ones `f1sim compare` scores; at Mexico City the 1,000 races are identical. Holdout races are refused.
+- **`f1sim inspect` runs the race again** from the manifest and checks its hash, rather than reading the stored laps. That gives every car's time split; the stored tables hold it only for the primary cars. An experiment from an older engine is read from its tables instead.
+- **Where the time went is a sum, not a model.** The gap between two cars is the difference of their starting slots plus the difference of each recorded cause. The code refuses to print a split that does not add up.
+  - **Car and driver pace are one row.** The first version listed them apart and explained a gap by "car pace −63.1 s, driver pace +62.9 s". Two drivers share a car, so the data do not separate the two (MATHS.md 1.2), and such a pair says nothing.
+  - **By segment:** the engine runs whole laps, so segment gains come from telemetry (`f1sim segments explain`), as the reports say.
+- **Percentiles and medians have order-statistic intervals.** Best and worst outcomes are given with how often they came, because more simulations always find more extreme ones.
+- **Experiments are compared simulation by simulation only when they share the race, the cars, the seed, the engine and the uncertainty switch;** otherwise with a Welch interval. The report says which was used and why, and lists what differs in the inputs. It warns when more than the plans differ.
+- **The missing-history warning.** Without the 2023–2025 race history (D-051) in the raw cache, the same snapshot gives different Safety Car rates and pit-lane time, silently. I met this in a copied data folder. The commands now warn.
+- **Stored optimiser runs repeat exactly.** `f1sim optimise` stores by default (`--no-store` skips it). A finalist's race is rebuilt from the snapshot the run names, and refused if the inputs' hashes differ.
+
+### D-059 Experiment schema 4: a slimmer lap table, and the model's name (Stage 7a)
+- **Date:** 2026-12-23 · **Status:** decided; you approved both changes at the 7a checkpoint · `experiments/storage.py`, `experiments/experiment.py`, `cli/inputs.py`; CONTRACTS.md 6.2, 6.3
+- **Four lap columns are no longer stored:** `s1_s`, `s2_s`, `s3_s` (a fixed split of the lap) and `gap_to_leader_s` (the time behind the first car to complete that lap). `read_table` puts them back, so every reader sees the same table.
+  - **Checked first:** they come back bit for bit in all six stored experiments (8.1 million rows). Each column is also checked when it is written, and kept if it would not come back exactly.
+  - **Size:** a real 1,000-race experiment takes 26.9 MB instead of 70.0. All nine tables of the same run in the old and new formats are identical when read. Reading the whole lap table takes 0.12 s instead of 0.07 s.
+  - **Not dropped:** the lap time and the race time at the line. One follows from the other only up to rounding.
+- **`estimation_model` in the manifest** names the model that made the parameters (`v5b`); it is null for the demo. The manifest's `model_version` has always been the engine's label. It is outside `config_hash`, which covers what determines the results.
+- **Older experiments** read as before; nothing stored was rewritten.
+- The regression hashes are of race results, not files, so they are unchanged.
 
 ---
 

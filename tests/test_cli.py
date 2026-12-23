@@ -16,7 +16,7 @@ def test_simulate_demo_end_to_end(tmp_path, capsys):
     assert out.startswith("=" * 100 + f"\n  {BANNER}")
     assert "Seed         11" in out and "6/6 races passed every check" in out
     assert "LEC leclerc" in out and "HAM hamilton" in out and "ferrari combined" in out
-    assert "not modelled in Stage 1" in out
+    assert "not modelled here" in out and "Next: f1sim report" in out
     assert len(list((tmp_path / "experiments").iterdir())) == 1
 
 
@@ -46,8 +46,10 @@ def test_params_show_lists_provenance(capsys):
     (["simulate", "-n", "2"], 2, "--demo"),
     (["simulate", "--demo", "-n", "2", "--set", "pit.lane_loss=3", "--no-store"], 2, "Did you mean: pit.lane_loss_s"),
     (["simulate", "--demo", "-n", "2", "--workers", "0", "--no-store"], 2, "at least 1"),
-    (["inspect"], 1, "Stage 7"),
-    (["inspect"], 1, "Stage 7"),
+    (["export"], 1, "Stage 7"),
+    (["simulate", "--event", "2026-19-rodriguez", "--model", "v5b", "--tyres", "lap-time", "--no-store"], 2, "give one of them"),
+    (["simulate", "--demo", "--model", "v5b", "--no-store"], 2, "need --event"),
+    (["inspect", "nothing-like-this"], 2, "--sim N, or with --pick"),
 ])
 def test_errors_and_planned_commands(argv, code, text, capsys):
     assert main(argv) == code

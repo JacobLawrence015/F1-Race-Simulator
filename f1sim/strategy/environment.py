@@ -31,7 +31,7 @@ from f1sim.strategy.files import CONTINGENCY, CarStrategy, Strategy
 
 TYRES = ("lap_time", "plan_choice")
 TYRE_LABEL = {"lap_time": "lap-time tyre costs", "plan_choice": "plan-choice tyre costs"}
-_MODEL = {"lap_time": "v5b", "plan_choice": "v5"}
+MODEL_OF = {"lap_time": "v5b", "plan_choice": "v5"}
 REFERENCE = "model plan"
 
 
@@ -63,7 +63,7 @@ def build_environments(builder: ModelBuilder, event_id: str, tyres: tuple[str, .
                         f"{queue.source}#queue_buffer_s", evidence=queue.assumed["queue_buffer_s"]["why"]))
     out = {}
     for t in tyres:
-        inputs = builder.build(_MODEL[t], event_id)
+        inputs = builder.build(MODEL_OF[t], event_id)
         layers = _replace(inputs.layers, rivals)
         rules = rival_rules(layers)
         template = inputs.template

@@ -137,6 +137,8 @@ legacy/  the pre-existing scripts, if you approve P-003
 
 **Built in Stage 6b** (D-057): `strategy/environment.py`, `strategy/pool.py`, `strategy/optimiser.py` and `config/optimiser.yaml`; `f1sim optimise`. `simulate_race` can take its random inputs ready drawn, so plans compared on one simulation share them.
 
+**Built in Stage 7a** (D-058): `strategy/records.py` (stored optimiser runs), `reporting/` (`header`, `race`, `aggregate`, `history`), `cli/inputs.py` and `cli/report_commands.py`. `f1sim simulate` runs real races.
+
 Everything else in the layout above is still to come.
 
 This follows the brief's suggested layout with three changes: `estimation/pit`, `estimation/incidents` and `estimation/overtaking` are added because those parameters are estimated from data like the rest; the engine gains `traffic` and `integrity`; FastF1 becomes `fastf1_optional` (proposal P-001).
@@ -196,12 +198,13 @@ Tables use nullable types; parameters use an explicit `Missing(reason)` marker. 
 | `f1sim params show / set / diff` | Inspect parameters with provenance; override; compare with the baseline | 1, 4 |
 | `f1sim grid show / compute / set` | Official, computed and user-modified grids | 2 |
 | `f1sim strategy new / show / validate` | Manual strategies in YAML | 6 |
-| `f1sim simulate` | Run an experiment (`--demo` uses the synthetic dataset) | 1 |
+| `f1sim simulate` | Run an experiment: `--event`, a real race (**since Stage 7a**), or `--demo`, the synthetic dataset | 1, 7 |
 | `f1sim optimise` | Search for strategies | 6 |
 | `f1sim compare` | Paired comparison of strategies | 6 |
-| `f1sim inspect` | One simulated race in detail | 7 |
-| `f1sim report / export` | Reports, graphs, CSV, XLSX, JSON, Parquet | 7 |
-| `f1sim experiments list / show / compare` | History | 7 |
+| `f1sim inspect` | One simulated race in detail. **Implemented in Stage 7a** | 7 |
+| `f1sim report` | Aggregate report (**7a**); graphs in 7b | 7 |
+| `f1sim export` | CSV, XLSX, JSON, Parquet, images (7b) | 7 |
+| `f1sim experiments list / show / compare / reproduce` | History. **Implemented in Stage 7a** | 7 |
 | `f1sim validate backtest` | Backtests and baselines. **Implemented in Stage 3** (`f1sim/validation/`, `f1sim/estimation/`) | 3 |
 | `f1sim segments build / explain` | Circuit segmentation from telemetry; a team's segment-level gain and loss at an event. **Implemented in Stage 4b** | 4 |
 | `f1sim data telemetry` | Freeze OpenF1 car telemetry for chosen sessions. **Implemented in Stage 4a** | 4 |

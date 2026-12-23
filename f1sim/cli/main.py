@@ -1,10 +1,10 @@
 """Command line (component H): a thin layer over the other components (ARCHITECTURE.md section 6).
 
-Implemented: `simulate --demo`, `params show/diff --demo`, `experiments list/reproduce` (Stage 1);
+Implemented: `simulate` and `params show/diff` (the demo in Stage 1, real races since Stage 7a: cli/inputs.py);
 `data freeze/verify` (Stage 1b); `event list/show`, `data snapshot/fetch/status` (Stage 2a); `data import/imports` (Stage 2b);
 `data check-regulations` (Stage 2d); `validate backtest` (Stage 3); `strategy show/validate/create` and
-`compare` (Stage 6a); `optimise` (Stage 6b). The other
-commands of the design exist and say which stage delivers them. Errors exit with the code of
+`compare` (Stage 6a); `optimise` (Stage 6b); `inspect`, `report` and `experiments` (Stage 7a:
+cli/report_commands.py). The other commands of the design exist and say which stage delivers them. Errors exit with the code of
 their class (CONTRACTS.md section 8).
 """
 from __future__ import annotations
@@ -15,15 +15,11 @@ import secrets
 import sys
 from pathlib import Path
 
-import numpy as np
-
 from f1sim import __version__
 from f1sim.errors import ConfigError, F1SimError, IntegrityError
 
 PLANNED = {
     "grid": ("official, computed and user-modified grids", 2),
-    "inspect": ("one simulated race in detail", 7),
-    "report": ("detailed reports and graphs", 7),
     "export": ("CSV, XLSX, JSON and Parquet exports", 7),
 }
 
@@ -43,57 +39,30 @@ def _positive_int(text: str, flag: str) -> int:
     return value
 
 
-def _load_inputs(args: argparse.Namespace):
-    from f1sim.config.layers import load_defaults, parse_override
-    from f1sim.demo import load_demo
-
-    if not args.demo:
-        raise ConfigError("only the synthetic demo can be simulated in Stage 1: add --demo "
-                          "(real 2026 events need the data layer, Stage 2)")
-    settings, defaults = load_defaults()
-    drivers = tuple(d.strip() for d in args.primary_drivers.split(",")) if getattr(args, "primary_drivers", None) else None
-    demo = load_demo(settings, defaults, primary_driver_ids=drivers)
-    baseline = demo.layers.baseline()
-    overrides = [parse_override(text, baseline) for text in (args.set or [])]
-    names = [p.name for p in overrides]
-    if len(names) != len(set(names)):
-        raise ConfigError("the same parameter is set twice with --set")
-    layers = demo.layers.with_overrides(overrides)
-    return settings, demo, _with_scenario(args, layers)
-
-
-def _with_scenario(args: argparse.Namespace, layers):
-    """Apply `--scenario` (D-055); remember its label for the experiment manifest."""
-    from f1sim.experiments.scenarios import apply_scenario, load_scenario
-
-    scenario = load_scenario(getattr(args, "scenario", None) or "normal")
-    layers, changed = apply_scenario(layers, scenario)
-    args.scenario_label = scenario.label + (f"; {len(changed)} parameter(s) changed" if scenario.name != "normal" else "")
-    if scenario.name != "normal" and not changed:
-        print(f"note: scenario {scenario.name} changes nothing here: these inputs have none of its parameters",
-              file=sys.stderr)
-    return layers
-
-
 def cmd_simulate(args: argparse.Namespace) -> int:
+    from f1sim.cli.inputs import load_inputs
     from f1sim.experiments.experiment import run_experiment
     from f1sim.experiments.storage import default_data_dir, experiments_root
     from f1sim.reporting.terminal import render_summary
 
-    settings, demo, layers = _load_inputs(args)
-    n = args.simulations if args.simulations is not None else settings.n_simulations
-    seed = args.seed if args.seed is not None else secrets.randbelow(2**32)
-    if n < 1:
+    if args.simulations is not None and args.simulations < 1:
         raise ConfigError("-n must be at least 1")
-    workers = auto_workers(n) if args.workers == "auto" else _positive_int(args.workers, "--workers")
+    seed = args.seed if args.seed is not None else secrets.randbelow(2**32)
+    given = None if args.workers == "auto" else _positive_int(args.workers, "--workers")
+    inputs = load_inputs(args, workers=given or auto_workers(1000), seed=seed)
+    n = args.simulations if args.simulations is not None else inputs.settings.n_simulations
+    if args.event:
+        print(f"{inputs.template.event_name}: {inputs.describe}\n")
     store_root = None if args.no_store else experiments_root(Path(args.data_dir) if args.data_dir else default_data_dir())
     result = run_experiment(
-        demo.template, layers, n_simulations=n, master_seed=seed, workers=workers, name=args.name,
-        store_root=store_root, sample_parameter_uncertainty=not args.point_estimates,
-        regulation_versions=demo.regulations.issues_in_force, regulation_issues_read=demo.regulations.issues_read,
-        scenario=args.scenario_label,
+        inputs.template, inputs.layers, n_simulations=n, master_seed=seed, workers=given or auto_workers(n),
+        name=args.name or inputs.name, store_root=store_root, sample_parameter_uncertainty=not args.point_estimates,
+        regulation_versions=inputs.regulations.issues_in_force, regulation_issues_read=inputs.regulations.issues_read,
+        scenario=args.scenario_label, estimation_model=inputs.model,
     )
-    print(render_summary(result, demo.template, settings.confidence_level))
+    print(render_summary(result, inputs.template, inputs.settings.confidence_level))
+    if result.path:
+        print(f"\nNext: f1sim report {result.experiment_id}\n      f1sim inspect {result.experiment_id} --pick median")
     if args.strict_integrity and result.manifest["integrity"]["races_with_failures"]:
         raise IntegrityError(f"{result.manifest['integrity']['races_with_failures']} race(s) failed integrity checks")
     return 0
@@ -108,10 +77,12 @@ def _fmt_value(value: object) -> str:
 
 
 def cmd_params_show(args: argparse.Namespace) -> int:
-    _, demo, layers = _load_inputs(args)
-    params = layers.resolve()
+    from f1sim.cli.inputs import load_inputs
+
+    inputs = load_inputs(args, workers=auto_workers(1000))
+    params = inputs.layers.resolve()
     rows = [p for p in params if not args.filter or args.filter in p.name]
-    print(f"{len(rows)} of {len(params)} parameters  (data: {demo.template.dataset_id}; content hash {params.content_hash[:12]})")
+    print(f"{len(rows)} of {len(params)} parameters  (data: {inputs.template.dataset_id}; content hash {params.content_hash[:12]})")
     print(f"{'name':<36} {'value':<26} {'units':<12} {'sd':<7} {'status':<13} {'layer':<9} source")
     for p in rows:
         sd = f"{p.uncertainty.sd:g}" if p.uncertainty else "-"
@@ -120,50 +91,18 @@ def cmd_params_show(args: argparse.Namespace) -> int:
 
 
 def cmd_params_diff(args: argparse.Namespace) -> int:
-    _, demo, layers = _load_inputs(args)
-    diffs = layers.resolve().diff(layers.baseline())
+    from f1sim.cli.inputs import load_inputs
+
+    inputs = load_inputs(args, workers=auto_workers(1000))
+    diffs = inputs.layers.resolve().diff(inputs.layers.baseline())
     if not diffs:
         print("no differences from the baseline (give overrides with --set NAME=VALUE)")
         return 0
-    print(f"{len(diffs)} difference(s) from the baseline ({demo.template.dataset_id}):")
+    print(f"{len(diffs)} difference(s) from the baseline ({inputs.template.dataset_id}):")
     for d in diffs:
         old = f"{_fmt_value(d.baseline.value)} ({d.baseline.status.value}, {d.baseline.layer.value})" if d.baseline else "-"
         new = f"{_fmt_value(d.current.value)} ({d.current.status.value}, {d.current.layer.value})" if d.current else "-"
         print(f"  {d.kind:<8} {d.name}: {old} -> {new}")
-    return 0
-
-
-def cmd_experiments_list(args: argparse.Namespace) -> int:
-    from f1sim.experiments.storage import default_data_dir, list_experiments
-
-    data_dir = Path(args.data_dir) if args.data_dir else default_data_dir()
-    found = list_experiments(data_dir)
-    if not found:
-        print(f"no experiments under {data_dir / 'experiments'}")
-        return 0
-    print(f"{'experiment id':<46} {'event':<20} {'sims':>6} {'seed':>11}  synthetic")
-    for m in found:
-        print(f"{m['experiment_id']:<46} {m['event_id']:<20} {m['n_simulations']:>6} {m['master_seed']:>11}  {m['synthetic']}")
-    return 0
-
-
-def cmd_experiments_reproduce(args: argparse.Namespace) -> int:
-    from f1sim.experiments.experiment import reproduce_race
-    from f1sim.experiments.storage import default_data_dir, find_experiment, read_table
-    from f1sim.models.race import result_hash
-
-    folder = find_experiment(Path(args.data_dir) if args.data_dir else default_data_dir(), args.experiment)
-    result = reproduce_race(folder, args.sim)
-    stored = read_table(folder, "simulations")
-    expected = stored.loc[stored["sim"] == args.sim, "result_hash"].iloc[0]
-    got = result_hash(result)
-    c = result.classification
-    winner = result.car_ids[int(np.nanargmin(c.position))]
-    print(f"experiment {folder.name}, simulation {args.sim}: winner {winner}, {len(result.events)} events")
-    print(f"stored hash      {expected}\nreproduced hash  {got}")
-    if got != expected:
-        raise IntegrityError("the reproduced race differs from the stored one")
-    print("match: the race was reproduced exactly")
     return 0
 
 
@@ -271,24 +210,19 @@ def _planned(name: str):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="f1sim", description="Ferrari 2026 F1 race simulator (Stage 1 skeleton)")
+    parser = argparse.ArgumentParser(prog="f1sim", description="Ferrari 2026 F1 race simulator")
     parser.add_argument("--version", action="version", version=f"f1sim {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    def inputs(p: argparse.ArgumentParser) -> None:
-        p.add_argument("--demo", action="store_true", help="use the labelled synthetic demo dataset")
-        p.add_argument("--set", action="append", metavar="NAME=VALUE", help="override a parameter (repeatable)")
-        p.add_argument("--primary-drivers", metavar="A,B", help="driver ids to report in detail (default from config)")
-        p.add_argument("--scenario", default="normal",
-                       help="clean, normal, high-risk, or a scenario YAML file (default normal; D-055)")
+    from f1sim.cli.inputs import add_arguments as inputs
 
-    p = sub.add_parser("simulate", help="run a Monte Carlo experiment")
+    p = sub.add_parser("simulate", help="run a Monte Carlo experiment on a real 2026 race (--event) or the demo")
     inputs(p)
     p.add_argument("-n", "--simulations", type=int, help="number of simulations (default 1000)")
     p.add_argument("--seed", type=int, help="master seed (default: a random one, printed and stored)")
     p.add_argument("--workers", default="auto",
                    help="worker processes, or auto (1 below 200 simulations, else up to 4); results never depend on it")
-    p.add_argument("--name", default="demo", help="experiment name")
+    p.add_argument("--name", help="experiment name (default: the event and model or strategy)")
     p.add_argument("--data-dir", help="data folder (default: $F1SIM_DATA_DIR or .\\data)")
     p.add_argument("--no-store", action="store_true", help="do not save the experiment")
     p.add_argument("--point-estimates", action="store_true", help="do not sample parameter uncertainty")
@@ -300,21 +234,15 @@ def build_parser() -> argparse.ArgumentParser:
     p = psub.add_parser("show", help="list parameters with value, status, layer and source")
     inputs(p)
     p.add_argument("--filter", help="only names containing this text")
+    p.add_argument("--data-dir")
     p.set_defaults(func=cmd_params_show)
-    p = psub.add_parser("diff", help="show what --set overrides change against the baseline")
+    p = psub.add_parser("diff", help="show what --set, --strategy and --scenario change against the baseline")
     inputs(p)
+    p.add_argument("--data-dir")
     p.set_defaults(func=cmd_params_diff)
 
-    exps = sub.add_parser("experiments", help="stored experiments")
-    esub = exps.add_subparsers(dest="experiments_command", required=True)
-    p = esub.add_parser("list", help="list stored experiments")
-    p.add_argument("--data-dir")
-    p.set_defaults(func=cmd_experiments_list)
-    p = esub.add_parser("reproduce", help="re-simulate one race and compare it with the stored one")
-    p.add_argument("experiment", help="experiment id, unique prefix, or folder")
-    p.add_argument("--sim", type=int, required=True, help="simulation index")
-    p.add_argument("--data-dir")
-    p.set_defaults(func=cmd_experiments_reproduce)
+    from f1sim.cli.report_commands import add_commands as add_report_commands
+    add_report_commands(sub)
 
     data = sub.add_parser("data", help="raw data, snapshots and coverage")
     dsub = data.add_subparsers(dest="data_command", required=True)

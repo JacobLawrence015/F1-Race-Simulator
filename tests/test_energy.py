@@ -117,7 +117,7 @@ def test_experiment_schema_2_and_reading_schema_1(tmp_path, demo):
     from f1sim.experiments.storage import SCHEMA_VERSION, read_table
 
     res = run_experiment(demo.template, demo.layers, n_simulations=2, master_seed=7, store_root=tmp_path, name="e")
-    assert SCHEMA_VERSION == 3 and res.manifest["schema_version"] == 3          # schema 3 since Stage 5a (D-050)
+    assert SCHEMA_VERSION == 4 and res.manifest["schema_version"] == 4          # schema 4 since Stage 7a (D-059)
     laps = read_table(res.path, "laps")
     assert {"soc_mj", "energy_mode", "overtake"} <= set(laps.columns) and laps["soc_mj"].notna().all()
     att = read_table(res.path, "attribution")

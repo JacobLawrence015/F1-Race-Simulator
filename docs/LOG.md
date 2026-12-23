@@ -996,3 +996,41 @@ You said "commit and continue": Stage 5d was committed as `e9df827`. **Stage 6 i
 - **Optimiser runs are not stored** until you approve a format.
 
 **Next step:** your answer on the storage format, then Stage 7: reports, graphs, exports and experiment history.
+
+### Stage 7a: reports, one race in detail, history (at checkpoint)
+
+You approved the optimiser-run format and said "commit and continue". 6b was committed as `c739711`.
+
+**Built** (D-058):
+- **Stored optimiser runs** (`data/optimisations/`), in the approved format; any finalist's race can be run again and is checked against the stored row.
+- **`f1sim simulate --event`:** real races, as the current model's forecast or as the race strategies are scored in.
+- **`f1sim inspect`:** one race in detail: order, events, stints, stops, and where each car lost and gained time against another, by stint. It works on experiments and on optimiser runs.
+- **`f1sim report`:** the aggregate report, every estimate with its interval.
+- **`f1sim experiments list / show / compare`:** history over experiments, optimiser runs and backtests; paired where the random numbers are shared, Welch otherwise.
+
+**Examples** (Mexico City, seed 20261223): `docs/reports/2026-19-rodriguez-race-forecast.md` and `docs/reports/2026-19-rodriguez-simulated-race.md`. The forecast gives Ferrari 26.63 [25.90, 27.36] points, and a win in 41.0% [38.0, 44.1] of simulations.
+
+**Found on the way:**
+- **Car pace and driver pace cancelled out** in the first race report (−63.1 s and +62.9 s). The data do not separate them, so they are one row now.
+- **A data folder without the 2023–2025 race history gives other results, silently:** 13 parameters differed, among them the pit-lane loss (18.85 s against 19.57 s). The commands now warn.
+- **The stored `stints` table misses a tyre change under a red flag.** The reports read stints from the laps and events instead; the table is unchanged.
+- **`f1sim experiments list` crashed** on the first stored backtests, which name one model rather than a list.
+- **The new optimiser-run folder was not git-ignored,** because `.gitignore` names each data folder. It is now; nothing was committed.
+
+**Test evidence:** 340 passed, none skipped or failed. `tests/test_reports.py` adds 17 tests, `tests/test_records.py` 7 and `tests/test_cli.py` 2.
+
+**Repeated:** the 6b optimisation at the same seed gives the published report in every number (168,192 races, 470 s with 6 workers while the tests ran). Stored, it takes 1.2 MB, as `20261223T123617Z-2026-19-rodriguez-4f3a1735`.
+
+**Limitations:**
+- **Intervals cover the number of simulations,** not what the model gets wrong.
+- **No segment gains in a simulated race:** the engine runs whole laps.
+- **An experiment made by an older engine** shows the time split only for the primary cars.
+- **An optimiser run's race takes about 30 s to show,** because its inputs are built again.
+
+**Next step:** Stage 7b: graphs and exports.
+
+**At the checkpoint** you asked for my recommendations on all four questions, the commit, and 7b. So, before the commit:
+- **Experiment schema 4** (D-059): four lap columns are restored on reading instead of stored; a real experiment takes 26.9 MB instead of 70.0, with identical tables. The manifest names the estimation model.
+- **`README.md`:** the status lines are up to date.
+- **Your GitHub edit** to `legacy/README.md` is merged locally after the commit. Nothing is pushed.
+- **Test evidence for the committed tree:** 341 passed, none skipped or failed. `tests/test_experiments.py` gains the slim-table test.

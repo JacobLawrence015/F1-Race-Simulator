@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import secrets
+import sys
 import time
 from pathlib import Path
 
@@ -20,6 +21,8 @@ def _builder(args: argparse.Namespace, seed: int = 0, workers: int = 1):
     snapshot = latest_snapshot(data_dir, args.season)
     builder = ModelBuilder(snapshot, settings, master_seed=seed, workers=workers)
     builder.check_event(args.event)
+    if builder.warning():
+        print(f"warning: {builder.warning()}", file=sys.stderr)
     return settings, snapshot, builder
 
 
@@ -99,7 +102,11 @@ def cmd_strategy_create(args: argparse.Namespace) -> int:
 
 
 def cmd_optimise(args: argparse.Namespace) -> int:
+    from datetime import datetime, timezone
+
     from f1sim.experiments.experiment import MODEL_VERSION
+    from f1sim.paths import default_data_dir
+    from f1sim.strategy import records
     from f1sim.strategy.environment import build_environments
     from f1sim.strategy.files import _tyre_sets, load_strategy, to_yaml
     from f1sim.strategy.optimiser import as_strategy, load_settings, optimise, parse_objective
@@ -129,15 +136,22 @@ def cmd_optimise(args: argparse.Namespace) -> int:
                  manual=manual, settings=options, sets=sets, confidence=settings.confidence_level, progress=print,
                  dry_specs_required=int(first.layers.resolve().get("reg.dry_specs_required").value))
     t2 = time.perf_counter()
+    created = datetime.now(timezone.utc).replace(microsecond=0)
+    run_id = records.new_id(o, created)
     text = render_optimisation(o, {
         "event": f"{t.event_name} ({args.event}, {t.n_laps} laps)",
         "Data": f"snapshot {snapshot.snapshot_id}, the race-start view (only what was known before the start)",
         "Model": f"v5b (the current model), engine {MODEL_VERSION}; each rival draws its plan and runs the contingency rules (D-057)",
         "Tyre sets": "checked against your import" if any(x is not None for x in sets) else "not known: every stint is assumed to have a new set",
         "Run time": f"inputs {t1 - t0:.0f} s, search and evaluation {t2 - t1:.0f} s ({workers} worker(s))",
+        "Stored as": "not stored" if args.no_store else f"`{run_id}`",
     })
     print()
     print(text)
+    if not args.no_store:
+        path = records.store(o, records.optimisations_root(Path(args.data_dir) if args.data_dir else default_data_dir()), text,
+                             created=created, workers=workers, timings_s={"inputs": round(t1 - t0, 2), "search": round(t2 - t1, 2)})
+        print(f"stored in {path}\none of its races: f1sim inspect {run_id} --strategy {o.best(next(iter(envs)))!r} --pick median")
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")
         print(f"wrote {args.out}")
@@ -255,6 +269,7 @@ def add_commands(sub) -> None:
     p.add_argument("--out", help="also write the report to this Markdown file")
     p.add_argument("--save-best", metavar="DIR", help="write the best strategies as strategy files here")
     p.add_argument("--force", action="store_true", help="replace existing files in --save-best")
+    p.add_argument("--no-store", action="store_true", help="do not save the run under <data>/optimisations")
     common(p)
     p.set_defaults(func=cmd_optimise)
 

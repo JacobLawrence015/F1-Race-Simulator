@@ -517,9 +517,13 @@ Rules are evaluated in a fixed order: forced stops (damage, a stop still needed 
 
 - 1,000 simulations by default. Each draws its own parameter set, then its own race randomness (`ARCHITECTURE.md` 5.3, 5.4).
 - **Precision.** With 1,000 independent simulations, a probability near 50% has a standard error of about 1.6 percentage points, and one near 5% about 0.7. Reports show the interval beside every number.
-- **Intervals.** Probabilities: Wilson interval. Means: t-interval, checked against a bootstrap. Percentiles: order-statistic interval.
+- **Intervals.** Probabilities: Wilson interval. Means: t-interval, checked against a bootstrap. Percentiles and medians: order-statistic interval.
+  - **The order-statistic interval.** The number of simulated values below the true q-quantile is Binomial(n, q), whatever the distribution. The interval runs from the l-th to the u-th smallest value, with l and u − 1 the lower and upper 2.5% points of that binomial, so it covers with at least 95%. If l is 0, the lower end does not exist and is reported as missing.
+  - **What intervals cover.** The number of simulations, and nothing else: not a wrong model. Best and worst outcomes have no interval; they are given with the share of simulations that reached them.
 - **Comparing strategies.** Both use the same seeds. The quantity reported is the mean of the per-simulation difference, its confidence interval, and whether the interval excludes zero.
 - **Does pairing help?** Reported every time as the correlation between the paired outcomes and the variance-reduction ratio `(var A + var B) / var(A − B)`. Once two strategies send a car into different traffic, their races diverge and the benefit shrinks. The ratio shows by how much.
+- **Comparing stored experiments** (D-058). Simulation i of two experiments shares its random numbers only when the race, the cars, the master seed, the engine and the uncertainty switch are the same; then the paired difference is used. Otherwise they are independent and the difference of means has a Welch interval.
+- **Where the time went** (D-058). The engine records each lap as a sum of causes, `t = Σ_c a_c`. Over the n laps cars A and B both completed, the gap is exactly `(slot_A − slot_B) + Σ_c Σ_{lap ≤ n} (a_c,A − a_c,B)`: the reference lap cancels. Car and driver pace are shown as one cause (section 1.2). It is bookkeeping, not a causal claim: under a Safety Car every car laps at the queue's pace, so what a car loses in one cause can come back in the neutralisation cause.
 
 ---
 

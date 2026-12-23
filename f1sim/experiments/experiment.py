@@ -48,7 +48,7 @@ def config_hash(spec: RunSpec) -> str:
     }))
 
 
-def _platform() -> dict[str, str]:
+def platform_record() -> dict[str, str]:
     import pyarrow
 
     return {"python": sys.version.split()[0], "numpy": np.__version__, "pandas": pd.__version__,
@@ -59,8 +59,10 @@ def run_experiment(template: RaceTemplate, layers: LayeredParameters, *, n_simul
                    workers: int = 1, name: str = "experiment", store_root: Path | None = None,
                    sample_parameter_uncertainty: bool = True, regulation_versions: dict | None = None,
                    regulation_issues_read: dict | None = None, detail: bool = True,
-                   scenario: str = SCENARIO) -> ExperimentResult:
-    """`scenario` labels the run; the scenario's parameter changes are already in `layers` (experiments.scenarios)."""
+                   scenario: str = SCENARIO, estimation_model: str | None = None) -> ExperimentResult:
+    """`scenario` labels the run; the scenario's parameter changes are already in `layers` (experiments.scenarios).
+    `estimation_model` names the model that made the parameters (`v5b`; None for the demo); `model_version` in the
+    manifest is the engine's."""
     created = datetime.now(timezone.utc).replace(microsecond=0)
     t0 = time.perf_counter()
     params = layers.resolve()
@@ -91,6 +93,7 @@ def run_experiment(template: RaceTemplate, layers: LayeredParameters, *, n_simul
         "event_id": template.event_id,
         "event_name": template.event_name,
         "model_version": MODEL_VERSION,
+        "estimation_model": estimation_model,
         "config_hash": chash,
         "params_hash": params.content_hash,
         "template_hash": template.content_hash(),
@@ -114,7 +117,7 @@ def run_experiment(template: RaceTemplate, layers: LayeredParameters, *, n_simul
         "n_params": len(params),
         "integrity": {"races": int(len(sims)), "races_with_failures": int((sims["integrity_failed"] > 0).sum()),
                       "failed_checks": int(sims["integrity_failed"].sum())},
-        "platform": _platform(),
+        "platform": platform_record(),
         "tables": sorted(frames),
         "timings_s": {"resolve": round(t1 - t0, 4), "simulate": round(t2 - t1, 4), "tabulate": round(t3 - t2, 4)},
     }

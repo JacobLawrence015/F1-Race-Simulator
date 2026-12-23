@@ -421,7 +421,7 @@ Parameter draws (D-022): one stream per parameter, `SeedSequence(master_seed, sp
   "schema_version": 1,
   "experiment_id": "...", "name": "...", "kind": "named",
   "created": "2026-11-11T11:26:49Z",
-  "event_id": "...", "event_name": "...", "model_version": "stage1-skeleton",
+  "event_id": "...", "event_name": "...", "model_version": "stage1-skeleton", "estimation_model": null,
   "config_hash": "...", "params_hash": "...", "template_hash": "...",
   "regulation_versions": {"A": 3, "B": 9, "C": 21, "F": 11},
   "regulation_issues_read": {"A": [3], "B": [9], "C": [16, 17]},
@@ -440,7 +440,7 @@ Parameter draws (D-022): one stream per parameter, `SeedSequence(master_seed, sp
 }
 ```
 
-The values show the format only. `config_hash` covers the template, the parameter hash, the master seed, the simulation count, the sampling switch and the model version, but not the worker count.
+The values show the format only. `config_hash` covers the template, the parameter hash, the master seed, the simulation count, the sampling switch and the model version, but not the worker count. `model_version` is the engine's label; `estimation_model` (schema 4, D-059) names the model that made the parameters, such as `v5b`, and is null for the demo.
 
 ### 6.3 Stored files (one folder per experiment: `<data dir>/experiments/<experiment_id>/`)
 
@@ -449,14 +449,14 @@ The values show the format only. `config_hash` covers the template, the paramete
 - Parquet tables:
   - `simulations`: `sim`, `result_hash`, `integrity_failed`, `failed_checks`;
   - `classification`: `sim`, `car_index`, `position` as nullable Int16, …;
-  - `laps`: `sim`, `car_index`, `lap`, times, `s1_s` to `s3_s`, position, gap, compound, tyre age, fuel and flags, for completed laps only;
+  - `laps`: `sim`, `car_index`, `lap`, times, `s1_s` to `s3_s`, position, gap, compound, tyre age, fuel and flags, for completed laps only. Since schema 4 (D-059), `s1_s` to `s3_s` and `gap_to_leader_s` are not stored; `read_table` restores them exactly;
   - `stints` and `pit_stops`;
   - `events`, with a nullable `car_index`;
   - `attribution`: primary cars only;
   - `params`: the resolved set;
   - `entries`: car index, identifiers and grid slot.
 
-The data folder is `$F1SIM_DATA_DIR`, or `.\data` by default (git-ignored). Optimiser screening runs, which store summaries only, arrive in Stage 6.
+The data folder is `$F1SIM_DATA_DIR`, or `.\data` by default (git-ignored). Optimiser runs store summaries only (section 6.5).
 
 ### 6.4 Functions
 
@@ -488,6 +488,15 @@ def build_race_config(template, values: EngineValues, master_seed, simulation_in
 - `synthetic` and `dataset_id`.
 
 It round-trips through JSON.
+
+### 6.5 Stored optimiser runs (`<data dir>/optimisations/<UTC timestamp>-<event>-<hash>/`; `f1sim/strategy/records.py`, D-057, D-058)
+
+- `manifest.json` (schema 1, `kind: optimisation`): the event, snapshot, engine, model and code versions; `params_hash` and `template_hash` per set of tyre costs; settings, objective, mode; `master_seed`, `final_seed`, `n_simulations`; each finalist's origin, plans and rules per car; the best per set of tyre costs; platform and timings.
+- `screening.parquet`, one row per plan, round and set of tyre costs: `tyres`, `round`, `phase`, `plan_1`, `rules_1`, `plan_2`, `rules_2` (in the order of `primary_car_ids`), `simulations`, `mean`, `difference`, `low`, `high`, `outcome` (kept, dropped or cut).
+- `final.parquet`, one row per finalist, simulation, car and set of tyre costs: `tyres`, `strategy`, `sim`, `car_id`, `position` (nullable), `points`, `status`, `stops`, `pit_s`, `tyre_s`, `traffic_s`, `neutral_s`.
+- `report.md`: the report as printed.
+
+`config_hash` covers everything that determines the results, but not the worker count. No lap is stored: `rebuild(record, data_dir, tyres)` builds the inputs from the snapshot the run names and refuses if their hashes differ; `reproduce(record, env, strategy, sim)` runs the race and checks it against its `final` rows.
 
 ## 7. Other module interfaces
 
@@ -543,7 +552,11 @@ It round-trips through JSON.
 | `strategy.report` | **Implemented (Stage 6a, 6b).** `render(evaluation, header) -> Markdown`; `render_optimisation(optimisation, header) -> Markdown` |
 | `strategy.environment` | **Implemented (Stage 6b, D-057).** `build_environments(builder, event_id, tyres=("lap_time", "plan_choice")) -> {tyres: Environment(tyres, template, layers, inputs, rules, reference)}`: the race strategies are scored in |
 | `strategy.pool` | **Implemented (Stage 6b).** `Plan(stints, rules, start_age, energy)`, one car's strategy; a candidate is one `Plan` per primary car. `RacePool({name: (template, params)}, workers).run(name, seed, candidates, start, stop) -> (data, neutralised)`: the races `strategy.evaluate` runs, with each simulation's draws shared between candidates. `candidate_of`, `plan_of`, `evaluate_candidates` |
-| `strategy.optimiser` | **Implemented (Stage 6b).** `optimise(environments, *, master_seed, n_simulations, workers, weights, mode, manual, settings, dry_specs_required, sets, confidence, progress) -> Optimisation`: `candidates`, `evaluations` per set of tyre costs, `found`, `rounds`, `probe`; `best(tyres)`, `regret(name)`, `robust()`, `front(tyres)`. `load_settings()` (`config/optimiser.yaml`); `parse_objective`; `as_strategy`. Nothing is stored yet (D-057) |
+| `strategy.optimiser` | **Implemented (Stage 6b).** `optimise(environments, *, master_seed, n_simulations, workers, weights, mode, manual, settings, dry_specs_required, sets, confidence, progress) -> Optimisation`: `candidates`, `evaluations` per set of tyre costs, `found`, `rounds`, `probe`; `best(tyres)`, `regret(name)`, `robust()`, `front(tyres)`. `load_settings()` (`config/optimiser.yaml`); `parse_objective`; `as_strategy`. `tested`: every plan of every round. Stored by `strategy.records` (section 6.5) |
+| `cli.inputs` | **Implemented (Stage 7a, D-058).** `load_inputs(args, *, workers, seed) -> RunInputs(settings, template, layers, regulations, name, describe)` for `simulate` and `params`: the demo, or a completed non-holdout race. `on_strategy_race(env, strategy)`: one strategy's race as an experiment's inputs |
+| `reporting.race` | **Implemented (Stage 7a).** `from_experiment(folder, sim) -> RaceView` (run again and checked, or read from the tables of an older engine); `frames_of(result)`; `pick(classification, entries, cars, best, median or worst)`; `RaceView.stints(car)`; `time_split(view, car, against) -> TimeSplit`; `CAUSES`; `render_race(...) -> Markdown` |
+| `reporting.aggregate`, `history`, `stats` | **Implemented (Stage 7a).** `render_aggregate(folder, confidence)`; `render_comparison(folders, confidence)`, `why_not_paired`, `difference`; `wilson`, `mean_interval`, `quantile_interval`, `driver_stats`, `team_stats` |
+| Report CLI | **Implemented (Stage 7a).** `f1sim simulate (--demo or --event ID) [--model M] [--strategy FILE] [--tyres lap-time or plan-choice] [--set NAME=VALUE] [--scenario]`; `f1sim inspect RECORD (--sim N or --pick best, median or worst) [--cars A,B] [--against CAR] [--laps] [--strategy FINALIST] [--tyres] [--out FILE.md]`; `f1sim report RECORD [--out FILE.md]`; `f1sim experiments list [--event]`, `show RECORD`, `compare A B... [--out]`, `reproduce RECORD --sim N`. RECORD is an experiment or an optimiser run. `f1sim optimise --no-store` |
 | Strategy CLI | **Implemented (Stage 6a).** `f1sim strategy create --name N --car DRIVER=STINTS [--event] --out FILE`; `f1sim strategy show FILE`; `f1sim strategy validate FILE --event ID [--model]`; `f1sim compare FILE... --event ID [--tyres both] [--model M] [-n 1000] [--seed] [--workers] [--no-model-plan] [--out FILE.md]`: since Stage 6b in the strategy environment, under both sets of tyre costs; `--model v5b` runs exactly that model, as in 6a. `f1sim optimise --event ID [--manual FILE...] [--objective points] [--mode joint] [--tyres both] [-n 1000] [--seed] [--workers] [--max-stops] [--out FILE.md] [--save-best DIR] [--force]` (6b). Invalid strategies exit 8 (`StrategyValidationError`) |
 | Per-car strategy parameters | **Implemented (Stage 6a).** `policy.car.<car_id>.*` (the fields of `policy.*`; present when `policy.car.<car_id>.min_stint_laps` is) → `RaceConfig.car_policies`; `strategy.energy_modes.<car_id>` (per stint); `strategy.fixed.<car_id>` (keeps the template's plan when others draw from `strategy.menu`) |
 | `estimation.v4` | **Implemented (Stage 5c).** `build_inputs_v4(view, prerace, settings, history, incident_history, stop_history, *, config_v1, config_v2, config, variant) -> V4Inputs`; `VARIANTS` v4, v4b, v4c; `load_v4_config()` (`config/model_v4.yaml`); `StrategyFactsCache`; `plan_model`; `policy_params` |

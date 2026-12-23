@@ -1,4 +1,4 @@
-"""Terminal summary of an experiment (brief section 14, Stage 1 subset).
+"""Terminal summary of an experiment (brief section 14); `f1sim report` gives the full report.
 
 The header always shows: event, data snapshot, regulation versions, seed, scenario, simulation count,
 the share of parameters that are estimated or assumed, and the synthetic-data banner when it applies.
@@ -10,9 +10,10 @@ import math
 from f1sim.demo import BANNER
 from f1sim.experiments.experiment import ExperimentResult
 from f1sim.models.template import RaceTemplate
+from f1sim.reporting.aggregate import models_incidents
 from f1sim.reporting.stats import DriverStats, Estimate, driver_stats, team_stats
 
-NOT_MODELLED = "not modelled in Stage 1"
+NOT_MODELLED = "not modelled here"
 
 
 def _pct(e: Estimate) -> str:
@@ -39,6 +40,7 @@ def render_summary(result: ExperimentResult, template: RaceTemplate, confidence:
     team = team_stats(classification, entries, template.primary_team_id, confidence)
     by_driver = {d.driver_id: d for d in drivers}
     primary = [by_driver[d] for d in template.primary_driver_ids]
+    incidents = models_incidents(frames["params"]["name"])
     counts = m["param_status_counts"]
     n_params = m["n_params"]
     shares = ", ".join(f"{k} {v} ({100 * v / n_params:.0f}%)" for k, v in counts.items() if v)
@@ -77,16 +79,16 @@ def render_summary(result: ExperimentResult, template: RaceTemplate, confidence:
         lines.append(f"{label:<{label_w}}" + "".join(f"{c:<{col_w}}" for c in cells))
 
     row("Mean finishing position", [_num(d.mean_position) for d in primary] + [""])
-    row("Median / best / worst", [f"{_pos(d.median_position)} / {_pos(d.best_position)} / {_pos(d.worst_position)}" for d in primary] + [""])
+    row("Median / best / worst", [f"{_pos(d.median_position.value)} / {_pos(d.best_position)} / {_pos(d.worst_position)}" for d in primary] + [""])
     row("Win probability", [_pct(d.p_win) for d in primary] + [_pct(team.p_win)])
     row("Podium probability", [_pct(d.p_podium) for d in primary] + [_pct(team.p_any_podium) + " any"])
     row("Points probability", [_pct(d.p_points) for d in primary] + [_pct(team.p_both_points) + " both"])
     row("Expected points", [_num(d.expected_points) for d in primary] + [_num(team.constructors_points)])
-    row("10th-percentile points", [f"{d.points_p10:.0f}" for d in primary] + [f"{team.points_p10:.0f}"])
+    row("10th-percentile points", [f"{d.points_p10.value:.0f}" for d in primary] + [f"{team.points_p10.value:.0f}"])
     row("Race time, lead lap (s)", [_num(d.race_time_s, 1) for d in primary] + [""])
-    row("Not classified (DSQ)", [_pct(d.p_not_classified) for d in primary] + [""])
-    row("Retirement probability", [NOT_MODELLED for _ in primary] + [""])
-    row("Both cars finish", ["" for _ in primary] + [NOT_MODELLED])
+    row("Not classified", [_pct(d.p_not_classified) for d in primary] + [_pct(team.p_both_classified) + " both in"])
+    row("Retired or did not start", [_pct(d.p_retired) if incidents else NOT_MODELLED for d in primary]
+        + [_pct(team.p_any_retired) + " any" if incidents else NOT_MODELLED])
 
     lines += ["", "Full grid, by mean finishing position",
               f"{'':3} {'Driver':<5} {'Team':<13} {'Grid':>4} {'Mean pos':>9} {'Win %':>7} {'Podium %':>9} "

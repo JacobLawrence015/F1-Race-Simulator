@@ -119,3 +119,27 @@ def test_experiments_can_be_listed_and_found(demo, tmp_path):
     assert storage.find_experiment(tmp_path, a.experiment_id[:20]) == a.path
     with pytest.raises(ConfigError, match="no experiment"):
         storage.find_experiment(tmp_path, "nope")
+
+
+def test_the_lap_table_is_stored_slim_and_read_back_whole(demo, tmp_path):
+    """Schema 4 (D-059): sector times and the gap to the leader are not stored, and reading restores them bit for bit."""
+    r = run_experiment(demo.template, demo.layers, n_simulations=5, master_seed=3, name="slim", store_root=tmp_path, estimation_model="v5b")
+    left_out = {"s1_s", "s2_s", "s3_s", "gap_to_leader_s"}
+    assert left_out.isdisjoint(pd.read_parquet(r.path / "laps.parquet").columns)
+    back = storage.read_table(r.path, "laps")
+    pd.testing.assert_frame_equal(back, r.frames["laps"], check_exact=True)
+    one = storage.read_table(r.path, "laps", sim=3)                                   # the leader is among one race's rows too
+    pd.testing.assert_frame_equal(one, back[back["sim"] == 3].reset_index(drop=True), check_exact=True)
+    assert storage.read_manifest(r.path)["estimation_model"] == "v5b"
+
+    # a column that would not come back exactly is kept as it is
+    odd = r.frames["laps"].assign(s2_s=r.frames["laps"]["s2_s"] + 1e-9)
+    inputs = storage.read_inputs(r.path)
+    kept = storage.finalize(storage.write_tables(tmp_path, "odd", inputs, {"laps": odd}), {})
+    assert left_out & set(pd.read_parquet(kept / "laps.parquet").columns) == {"s2_s"}
+    pd.testing.assert_frame_equal(storage.read_table(kept, "laps"), odd, check_exact=True)
+
+    # an experiment stored before schema 4 has every column and reads the same
+    full = storage.new_partial(tmp_path, "full")
+    r.frames["laps"].to_parquet(full / "laps.parquet", index=False)
+    pd.testing.assert_frame_equal(storage.read_table(full, "laps"), back, check_exact=True)

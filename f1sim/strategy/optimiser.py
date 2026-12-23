@@ -165,13 +165,29 @@ class Round:
     best_value: float
 
 
+@dataclass(frozen=True)
+class Tested:
+    """One plan in one round: what the optimiser's record keeps (strategy.records)."""
+
+    tyres: str
+    round: int                       # the round's place in `Optimisation.rounds`
+    plans: Candidate
+    simulations: int
+    mean: float                      # the objective, over the round's simulations
+    difference: float                # from the round's best plan, simulation by simulation
+    low: float
+    high: float
+    outcome: str                     # kept, dropped (distinguishably worse) or cut (by the budget)
+
+
 class Search:
     """Candidates' simulations under one set of tyre costs, kept so that none is run twice."""
 
     def __init__(self, pool: RacePool, env: str, seed: int, settings: SearchSettings, weights: dict[str, float],
-                 rounds: list[Round], progress: Callable[[str], None]) -> None:
+                 rounds: list[Round], progress: Callable[[str], None], tested: list[Tested] | None = None) -> None:
         self.pool, self.env, self.seed, self.s, self.weights = pool, env, seed, settings, weights
         self.rounds, self.progress = rounds, progress
+        self.tested = [] if tested is None else tested
         self.data: dict[Candidate, np.ndarray] = {}
 
     def ensure(self, cands: list[Candidate], n: int) -> None:
@@ -191,10 +207,14 @@ class Search:
             return metric(data, name)
         return sum(w * metric(data, m) for m, w in self.weights.items())
 
-    def against(self, x: np.ndarray, best: int) -> tuple[np.ndarray, np.ndarray]:
-        """(distinguishably worse, distinguishably better) than candidate `best`, simulation by simulation (paired t)."""
+    def paired(self, x: np.ndarray, best: int) -> tuple[np.ndarray, np.ndarray]:
+        """(mean, half width) of each candidate's difference from candidate `best`, simulation by simulation (paired t)."""
         d, n = x - x[best], x.shape[1]
-        mean, half = d.mean(axis=1), student_t.ppf(0.5 + self.s.confidence / 2, n - 1) * d.std(axis=1, ddof=1) / np.sqrt(n)
+        return d.mean(axis=1), student_t.ppf(0.5 + self.s.confidence / 2, n - 1) * d.std(axis=1, ddof=1) / np.sqrt(n)
+
+    def against(self, x: np.ndarray, best: int) -> tuple[np.ndarray, np.ndarray]:
+        """(distinguishably worse, distinguishably better) than candidate `best`."""
+        mean, half = self.paired(x, best)
         return mean + half < 0, mean - half > 0
 
     def halve(self, cands: list[Candidate], cars: tuple[int, ...], phase: str, start: int | None = None) -> list[Candidate]:
@@ -215,6 +235,11 @@ class Search:
             cap = max(1, self.s.round_budget_races // (nxt - n)) if nxt > n else len(ranked)
             cut = max(0, len(ranked) - cap)
             text = " / ".join(alive[best][k].text for k in cars)
+            diff, half = self.paired(x, best)
+            stay = set(ranked[:cap])
+            self.tested += [Tested(self.env, len(self.rounds), c, n, float(mean[i]), float(diff[i]), float(diff[i] - half[i]),
+                                   float(diff[i] + half[i]), "kept" if i in stay else "cut" if keep[i] else "dropped")
+                            for i, c in enumerate(alive)]
             self.rounds.append(Round(self.env, phase, n, len(alive), len(ranked) - cut, cut, text, float(mean[best])))
             self.progress(f"  {phase:<24} {n:>4} simulations: {len(alive):>4} -> {len(ranked) - cut:<4}"
                           + (f" ({cut} cut by the budget)" if cut else "") + f" best {text} {mean[best]:.2f}")
@@ -283,6 +308,7 @@ class Optimisation:
     evaluations: dict[str, Evaluation]           # per set of tyre costs
     probe: dict[str, dict[str, float]]           # what one more stop costs in the engine
     races: int
+    tested: tuple[Tested, ...] = ()              # every plan of every round
 
     def value(self, tyres: str, name: str) -> np.ndarray:
         """The objective per simulation of the final evaluation."""
@@ -319,12 +345,12 @@ def _rules(env: Environment, sc, vsc) -> tuple[tuple[str, object], ...]:
 
 
 def _search(pool: RacePool, env: Environment, seed: int, s: SearchSettings, weights, mode: str, dry_specs: int,
-            sets: list[dict[str, int] | None], rounds: list[Round], progress) -> Found:
+            sets: list[dict[str, int] | None], rounds: list[Round], progress, tested: list[Tested]) -> Found:
     t = env.template
     ref: Candidate = tuple(plan_of(c) for c in env.reference.cars)
     dry = tuple(c for c, d in zip(t.compounds, t.compound_is_dry) if d)
     min_stint = int(env.rules["min_stint_laps"])
-    search = Search(pool, env.tyres, seed, s, weights, rounds, progress)
+    search = Search(pool, env.tyres, seed, s, weights, rounds, progress, tested)
     lists, windows = [], []
     by_stops: dict[int, list[Plan]] = {}
     for car in range(len(ref)):
@@ -380,13 +406,14 @@ def optimise(envs: dict[str, Environment], *, master_seed: int, n_simulations: i
         raise ConfigError(f"a strategy cannot be called {EXACT!r}")
     candidates[EXACT] = tuple(dataclasses.replace(p, rules=()) for p in ref)
     rounds: list[Round] = []
+    tested: list[Tested] = []
     found: dict[str, Found] = {}
     seed2 = final_seed(master_seed)
     with RacePool({k: (e.template, e.layers.resolve()) for k, e in envs.items()}, workers) as pool:
         for k, env in envs.items():
             progress(f"{k}:")
             found[k] = _search(pool, env, master_seed, s, weights, mode, dry_specs_required, sets or [None] * len(ref),
-                               rounds, progress)
+                               rounds, progress, tested)
             short = {"lap_time": "L", "plan_choice": "P"}.get(k, k)
             j = 0
             for c in dict.fromkeys((*found[k].pairs, found[k].independent, *found[k].by_stops.values())):
@@ -400,7 +427,7 @@ def optimise(envs: dict[str, Environment], *, master_seed: int, n_simulations: i
             probe[k] = _stop_probe(pool, k, seed2, ref, first.template.n_laps, min(n_simulations, 400))
         races = pool.races
     return Optimisation(envs, s, weights, mode, master_seed, seed2, found, tuple(rounds), candidates,
-                        tuple(m.name for m in manual), evaluations, probe, races)
+                        tuple(m.name for m in manual), evaluations, probe, races, tuple(tested))
 
 
 def _stop_probe(pool: RacePool, env: str, seed: int, ref: Candidate, n_laps: int, n: int) -> dict[str, float]:

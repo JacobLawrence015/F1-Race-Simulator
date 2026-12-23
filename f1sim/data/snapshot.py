@@ -96,6 +96,14 @@ def latest_snapshot(data_dir: Path, season: int) -> Snapshot:
     return found[-1]
 
 
+def snapshot_by_id(data_dir: Path, snapshot_id: str) -> Snapshot:
+    """A particular snapshot, for repeating work that names it."""
+    path = snapshots_root(data_dir, int(snapshot_id.split("@")[0])) / snapshot_id
+    if not (path / "manifest.json").exists():
+        raise MissingDataError(f"snapshot {snapshot_id} is not at {path}")
+    return open_snapshot(path)
+
+
 def build_snapshot(data_dir: Path, season: int, *, lag_hours: float = 0.0, raw_root: Path | None = None,
                    progress=lambda line: None) -> Snapshot:
     """Build and store a snapshot from the raw cache (`<data_dir>/raw` unless `raw_root` is given).

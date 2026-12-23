@@ -13,6 +13,7 @@ from typing import Callable
 
 from f1sim.config.layers import Settings
 from f1sim.data.asof import DataView
+from f1sim.data.history import missing_history
 from f1sim.data.snapshot import Snapshot, holdout_rounds
 from f1sim.errors import ConfigError, LeakageError
 from f1sim.estimation.history import FactsCache, race_facts
@@ -79,6 +80,10 @@ class ModelBuilder:
         self.strategies = StrategyFactsCache()
         self.choices = ChoiceFactsCache(neutral_costs(self.cfg2), self.cfg1.min_stint_laps, self.cfg1.max_stops)
         self.weather = WeatherFactsCache()
+
+    def warning(self) -> str | None:
+        """What a user should know about the data behind every model built here (None: nothing)."""
+        return missing_history(DataView(self.snapshot, self.scoring_at).raw_root)
 
     def check_event(self, event_id: str) -> None:
         if event_id in self.holdout:

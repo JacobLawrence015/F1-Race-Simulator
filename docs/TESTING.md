@@ -96,6 +96,24 @@ Results:
     - The assembled `PitConfig`.
   - **The regression reference** was regenerated for the new engine label only; its result hash is unchanged.
 
+- D-059 (experiment schema 4): 341 passed. `tests/test_experiments.py` adds one test: the four lap columns are not stored, come back bit for bit for the whole table and for one race, and are kept when they would not; an experiment in the old format reads the same.
+
+- Stage 7a: 340 passed, run as five parts side by side in 120 s (`test_validation` in three parts, 19 tests; the real-data and optimiser files, 85; the rest, 236), with an optimisation running.
+  - **`tests/test_reports.py` (17 tests).**
+    - **The percentile interval** covers at least 95% exactly, by the binomial it rests on, and does not invent an end that does not exist.
+    - **The causes add up to the gap** for every pair of cars, stint by stint, in green races and under a Safety Car, VSC, red flag and retirements. Every engine component belongs to exactly one cause.
+    - A tyre change under a red flag starts a stint.
+    - The race report's text; choosing the best, median and worst race.
+    - An older engine's experiment is read from its tables and gives the same time split; a race that no longer matches its hash is refused.
+    - The aggregate report's figures; paired differences equal the mean interval of the differences, unpaired ones equal SciPy's Welch interval.
+    - A missing 2023–2025 race history is reported.
+  - **`tests/test_records.py` (7 tests).**
+    - A stored optimiser run has exactly the approved files; every plan of every round is there; plans and rules survive the round trip.
+    - Its races can be run again. Changed inputs, another engine and altered results are refused.
+    - **`f1sim simulate --strategy` runs the races `f1sim compare` scores,** lap by lap and event by event. The reference plan is not labelled as yours.
+    - Command-line inputs, and the history commands on a folder with all three kinds of record.
+  - **By hand, at Mexico City:** the 1,000 races of `simulate --strategy two_stop` equal the strategy pool's (points and race times). The published 6b optimisation, run again at the same seed and stored, gives the same report in every number.
+
 - Stage 6b: 314 passed, run as three parts side by side (`test_validation` 19 in 204 s; the real-data and optimiser files 47 in 66 s; the rest 248 in 158 s, with an optimisation running).
   - **`tests/test_optimiser.py` (9 tests).**
     - Every legal plan on the grid is enumerated, within the tyre sets available; moving stops keeps stints legal.
