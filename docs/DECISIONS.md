@@ -1033,6 +1033,15 @@ Three lists:
 - **If something breaks:** a fault that stops a race from running may be fixed, is recorded here, and the evaluation then runs. A disappointing score is not a fault. No model changes after the result.
 - **Rehearsed** on Suzuka and Miami, pretending they were held out: the forecast equals the ordinary backtest's, and each stays hidden from the other.
 
+**Result (2026-12-23, added after the evaluation; nothing above was changed).** Backtest `20261223T152904Z-backtest-dc0b97c6`, code `9a62729`, run once. Tables in MODEL_PERFORMANCE.md.
+1. **As well on new races? Yes, and better than expected.** On 6 of 11 metrics the mean is outside the 95% range on the good side; the other 5 are inside. RPS 0.090 against 0.105 to 0.157. The baselines improved too, so these races were easier to predict. That is an explanation found afterwards, not a test.
+2. **Better than the baselines? Yes, in all six races.** RPS is lower by 0.012 than qualifying pace and by 0.024 than grid order.
+3. **Was v7b right? The evidence supports it.** RPS lower by 0.0014 (5 of 6 races), win log loss by 0.008 (6 of 6). Position error is 0.02 worse.
+4. **Favourites underestimated again? Same direction, not proof.** Forecast 46% on average, 4 of 6 won.
+- **Checked because the result was good:** the six forecasts were rebuilt through views that log every read. None of the 437 reads returned a row from after the race start or from another holdout race.
+- **A weakness of question 1:** the range treats the six as if drawn from all 17, but they all come from round 10 on, when there is more history. Against the 8 scored races from round 10 on, RPS is still outside the range (0.104 to 0.150).
+- **The holdout is now used up.** Any later model needs new races for a clean test.
+
 ### D-066 Season lists are refreshed after each race
 - **Date:** 2026-12-23 · **Status:** decided · A data fault found before the holdout was scored, fixed as D-065 allows · `data/freeze.py`, `data/normalise.py`
 - **What happened.** After rounds 21 to 23 were downloaded, the snapshot build stopped with `CrosswalkError`: car 35 (Vandoorne) in Abu Dhabi's first practice matched no driver. Jolpica's season driver list had been stored on 11 November and was never fetched again. No other entry of the season was affected.

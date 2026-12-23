@@ -1090,3 +1090,27 @@ You approved the optimiser-run format and said "commit and continue". 6b was com
 - **One parameter moves at a time,** at one circuit.
 
 **Next step:** Stage 8b, the holdout evaluation.
+
+### Stage 8b: the holdout evaluation (at checkpoint)
+
+8a was committed as `32718a0`. The protocol (D-065) was committed as `e25da76` before the download.
+
+**Download**, with your permission: Las Vegas, Qatar and Abu Dhabi, 190 files (27.5 MB) from OpenF1, Jolpica and fia.com. No failures and no new FIA regulation issue. Then four Jolpica lists (D-066), also with your permission. All 2,454 cached files match their hashes.
+
+**A fault on the way** (D-066): the stored driver list was from November and lacked a stand-in from Abu Dhabi's first practice, so the snapshot could not be built. Season lists are now refreshed after each race. Fixed and committed (`9a62729`) before any result was seen.
+
+**The evaluation**, once, `f1sim validate holdout --final`:
+- **New races:** v7b does better than on the scored races (RPS 0.090 against 0.129). The baselines improved too, so these races were easier.
+- **Baselines:** v7b has the lower RPS than grid order and qualifying pace in all six races.
+- **v7b or v5b:** v7b is ahead on RPS in 5 of 6 races and on win log loss in all six.
+- **Favourites:** forecast 46%, 4 of 6 won. The same direction as before, not proof.
+- **Leak check:** 437 logged reads, none from after a race start or from another holdout race.
+
+**Test evidence:** 396 passed, none skipped or failed, on the new snapshot.
+
+**Limitations:**
+- **Six races** are a sanity check, and these were easier than most.
+- **The holdout is used up.** A later model needs new races for a clean test.
+- **The expected range** came from the whole season, although the holdout races are all from round 10 on.
+
+**Next step:** Stage 8c: performance, README and user guide.

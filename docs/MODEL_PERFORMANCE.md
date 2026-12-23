@@ -12,6 +12,7 @@ Backtest results for each model version. Every modelling change from Stage 3 onw
 - **v5 (D-054)** fits the tyre costs to the plans teams chose (R-26). Its plans are now MEDIUM to HARD, as teams ran them. It passes the keep rule by an RPS margin of 0.000011, far inside its interval, so the forecast is effectively unchanged. Its engine tyre values predict lap times worse than v2's (R-27). **v5b is the current model:** the same, except that the engine keeps v2's lap-time tyre values. You chose it at the checkpoint over v5, which wins the declared tie-break by an RPS margin of 0.000001.
 - **v6 (Stage 5d)** adds weather from the notices race control publishes before the start: the FIA rain risk and Low Grip Conditions. It was not kept: RPS rises by 0.000167. Interlagos, the one race with rain, gets better; Sepang, a damp start the model took for a wet one, gets worse. **v5b is still the current model.**
 - **v7 (Stage 8a)** changes how the pace errors are spread. All three declared variants pass the keep rule and v7b has the lowest RPS, by 0.0002, inside its interval over races. **v7b is the current model:** you chose it at the checkpoint (D-064).
+- **Holdout (Stage 8b): evaluated once.** On six races no model had used, v7b does better than on the 17 scored ones (RPS 0.090 against 0.129) and beats both main baselines in every race. The baselines improved too: these races were easier to predict.
 - v0 is a deliberately minimal starting point (D-038), not a forecasting model anyone should rely on.
 - Nothing in this project may yet be described as accurate.
 
@@ -551,10 +552,71 @@ Exact RPS means, other minus v5b: v7 −0.00007 (better in 11 races of 17), v7b 
 
 ![Calibration of v7b over 17 races](reports/2026-calibration-v7b.png)
 
+## Holdout evaluation (Stage 8b, D-065)
+
+**Run once, on 2026-12-23,** by a protocol committed before rounds 21 to 23 were downloaded (`e25da76`). Rounds 10, 14, 18, 21, 22 and 23, which no model had used.
+- Backtest `20261223T152904Z-backtest-dc0b97c6`, code `9a62729`, snapshot `2026@20261223T152517Z-e53eae63`, engine `stage5d-weather`, seed 20261112, 1,000 simulations per race. Regulations as in force at each race; no new FIA issue since 11 November.
+- Command: `uv run f1sim validate holdout --final`. It refuses to run again.
+
+| Predictor | Position error | Spearman | Brier win | Brier podium | Brier points | Win log loss | RPS |
+|---|---|---|---|---|---|---|---|
+| **simulator v7b** | 1.34 [0.95, 1.90] | 0.935 [0.880, 0.968] | 0.021 [0.014, 0.028] | 0.054 [0.043, 0.071] | 0.097 [0.084, 0.110] | 0.072 [0.057, 0.091] | 0.090 [0.080, 0.103] |
+| simulator v5b | 1.32 [0.95, 1.85] | 0.938 [0.890, 0.968] | 0.023 [0.017, 0.030] | 0.058 [0.047, 0.073] | 0.098 [0.085, 0.112] | 0.080 [0.065, 0.098] | 0.091 [0.081, 0.104] |
+| grid order | 1.80 [1.16, 2.68] | 0.854 [0.720, 0.951] | 0.032 [0.027, 0.038] | 0.062 [0.048, 0.078] | 0.127 [0.090, 0.171] | 0.103 [0.088, 0.122] | 0.114 [0.098, 0.135] |
+| qualifying pace | 1.48 [1.03, 2.09] | 0.921 [0.856, 0.964] | 0.033 [0.028, 0.038] | 0.061 [0.045, 0.080] | 0.104 [0.090, 0.120] | 0.106 [0.091, 0.123] | 0.102 [0.094, 0.114] |
+| long-run pace | 3.99 [3.43, 4.48] | 0.499 [0.353, 0.624] | 0.043 [0.038, 0.048] | 0.111 [0.098, 0.123] | 0.199 [0.169, 0.226] | 0.190 [0.134, 0.273] | 0.154 [0.144, 0.165] |
+
+**1. Does it do as well on new races?** Yes: no metric is worse than expected, and six are better.
+
+| Simulator v7b | 17 scored races | Holdout (6) | 95% range for six such races | Inside |
+|---|---|---|---|---|
+| Position error | 2.32 | 1.34 | 1.70 to 3.06 | better |
+| Spearman | 0.781 | 0.935 | 0.682 to 0.880 | better |
+| Kendall | 0.646 | 0.823 | 0.547 to 0.744 | better |
+| Brier win | 0.025 | 0.021 | 0.013 to 0.039 | yes |
+| Brier podium | 0.065 | 0.054 | 0.043 to 0.092 | yes |
+| Brier points | 0.168 | 0.097 | 0.120 to 0.222 | better |
+| Brier not classified | 0.143 | 0.116 | 0.104 to 0.184 | yes |
+| Log loss win | 0.088 | 0.072 | 0.051 to 0.138 | yes |
+| Log loss podium | 0.206 | 0.179 | 0.145 to 0.308 | yes |
+| Log loss points | 0.536 | 0.317 | 0.391 to 0.691 | better |
+| RPS | 0.129 | 0.090 | 0.105 to 0.157 | better |
+
+- **These races were easier to predict.** Grid order and qualifying pace also did better than their own ranges on RPS and position error. Fewer cars dropped out (3.2 a race against 4.1). Both were noticed afterwards.
+- **So do not read 1.34 as the model's usual position error.** Over all 23 races it is 2.06.
+
+**2. Does it beat the baselines on RPS?** Yes, in every one of the six races.
+
+| RPS | v7b | v5b | Grid order | Qualifying pace |
+|---|---|---|---|---|
+| 10 Belgium | 0.087 | 0.088 | 0.125 | 0.100 |
+| 14 Spain (Madrid) | 0.086 | 0.087 | 0.100 | 0.100 |
+| 18 United States | 0.077 | 0.078 | 0.097 | 0.087 |
+| 21 Las Vegas | 0.121 | 0.121 | 0.162 | 0.129 |
+| 22 Qatar | 0.076 | 0.078 | 0.095 | 0.095 |
+| 23 Abu Dhabi | 0.094 | 0.097 | 0.102 | 0.104 |
+
+- The margin over qualifying pace is 0.012 [0.010, 0.015], against 0.003 on the scored races. It is larger than the scored races suggest for any six (up to 0.006), and I have no tested explanation.
+
+**3. Was the switch to v7b right?** The evidence supports it. RPS is 0.0014 lower [0.001, 0.002] (5 of 6 races) and win log loss 0.008 lower [0.005, 0.011] (6 of 6). Position error is 0.02 higher [0.00, 0.05].
+
+**4. Are favourites underestimated again** (R-28)? The same direction, but not proof.
+
+| Favourite's win | Races | Average forecast | Won | Chance of that many or more if the forecasts were right |
+|---|---|---|---|---|
+| v7b, holdout | 6 | 46% | 4 | 28% |
+| v7b, scored | 17 | 46% | 11 | 8% |
+| v7b, all | 23 | 46% | 15 | 4% |
+
+- The other half of R-28 did not repeat: of 31 cars given 10% or less for points, none scored (1.8% forecast; 9.3% happened on the scored races).
+
+![Calibration of v7b on the six holdout races](reports/2026-holdout-calibration-v7b.png)
+
+**Limits.** Six races are a sanity check. Resampling only six makes intervals too narrow. Lap times are the same under both models, because they differ only in how the pace errors are spread.
+
 ## Not yet run
 
 | Baseline | Status |
 |---|---|
 | Bookmaker probabilities | Only if you supply them (`templates/bookmaker_odds.csv`) |
 | Lap-time, tyre and strategy metrics (MATHS.md 17) | Stage 4 and later: v0 has no tyre or strategy model to score |
-| Reliability diagrams on the holdout races | Stage 8, once; those of the scored races are above |
