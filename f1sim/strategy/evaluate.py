@@ -11,7 +11,8 @@ the two on independent seeds.
   retirement risk (retired or did not start);
 - 10th-percentile points (a bootstrap interval) and the sd of points (consistency).
 
-**For the team:** expected constructors' points (both cars), P(both classified), and their 10th percentile.
+**For the team:** expected constructors' points (both cars) and their 10th percentile, P(either car wins),
+P(either car on the podium) and P(both classified).
 
 **Against the reference** (the first strategy), per simulation: the difference in each car's and the team's
 points, and in win and podium; mean and interval, and whether the interval excludes 0.
@@ -127,7 +128,13 @@ class Evaluation:
             }
         team = self.team_points(s)
         both = self.data[s, :, :, F["classified"]].min(axis=1)
-        out["team"] = {"expected constructors' points": mean_interval(team, z), "P(both classified)": mean_interval(both, z),
+        with np.errstate(invalid="ignore"):
+            first = self.data[s, :, :, F["position"]] == 1
+            podium = self.data[s, :, :, F["position"]] <= 3
+        out["team"] = {"expected constructors' points": mean_interval(team, z),
+                       "P(either car wins)": mean_interval(first.any(axis=1), z),
+                       "P(either car on the podium)": mean_interval(podium.any(axis=1), z),
+                       "P(both classified)": mean_interval(both, z),
                        "points, 10th percentile": quantile_interval(team, 0.1, seed=self.master_seed,
                                                                     confidence=self.confidence),
                        "points sd": Interval(float(np.std(team, ddof=1)), float("nan"), float("nan"))}

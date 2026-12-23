@@ -3,7 +3,7 @@
 Implemented: `simulate --demo`, `params show/diff --demo`, `experiments list/reproduce` (Stage 1);
 `data freeze/verify` (Stage 1b); `event list/show`, `data snapshot/fetch/status` (Stage 2a); `data import/imports` (Stage 2b);
 `data check-regulations` (Stage 2d); `validate backtest` (Stage 3); `strategy show/validate/create` and
-`compare` (Stage 6a). The other
+`compare` (Stage 6a); `optimise` (Stage 6b). The other
 commands of the design exist and say which stage delivers them. Errors exit with the code of
 their class (CONTRACTS.md section 8).
 """
@@ -22,7 +22,6 @@ from f1sim.errors import ConfigError, F1SimError, IntegrityError
 
 PLANNED = {
     "grid": ("official, computed and user-modified grids", 2),
-    "optimise": ("search for strategies", "6b"),
     "inspect": ("one simulated race in detail", 7),
     "report": ("detailed reports and graphs", 7),
     "export": ("CSV, XLSX, JSON and Parquet exports", 7),

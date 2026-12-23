@@ -547,6 +547,23 @@ Everything is driven by the master seed, so a rerun gives the same ranking. Evol
 - **Objectives** per car: P(win), P(podium), P(points), expected points, expected position when classified, P(classified), retirement risk, the 10th percentile of points (a bootstrap interval over simulations) and the sd of points. For the team: constructors' points, P(both classified) and their 10th percentile.
 - **Explanation:** the attribution terms summed over each car's laps and averaged, and the paired points difference in the simulations with a Safety Car, VSC or red flag and in those without.
 
+**As built in Stage 6b (D-057; `strategy/environment.py`, `pool.py`, `optimiser.py`).**
+- **The race strategies are scored in** is the current model with rivals that behave as the 2026 evidence says:
+  - each rival draws its plan per simulation from the plan-choice model (section 14);
+  - each rival runs model v4's contingency rules;
+  - a team's second car waits when both stop on one lap.
+
+  The current model alone would stop every rival on the same lap and let none react to a Safety Car.
+- **Two sets of tyre costs** (R-27), each searched and scored separately: the lap-time fit's (model v5b) and the plan-choice fit's (model v5).
+- **Screening.** Every legal sequence, with stops every 7 laps, runs on the same 16 simulations; the count then doubles to 256.
+- **Dropping a plan.** With d_i = X_i(plan) − X_i(best), a plan is dropped when mean(d) + t × sd(d)/√n < 0, t at 99% with n − 1 degrees of freedom, unless it is distinguishably better than the best on points, wins or podiums. The level is above the report's 95% because the best was itself picked, out of hundreds, for looking good.
+- **The budget.** A round simulates at most 6,000 new races. If more plans are still in, the lowest means are cut, and the report counts them.
+- **Refinement** moves each stop by ±3 laps, then tries nine Safety Car and VSC settings on the best two plans. 256 simulations cannot resolve single laps, so the report gives the **window** of laps not distinguishable from the best plan.
+- **Objective:** a weighted sum of points, P(win) and P(podium), weight 1 on points by default. In joint mode: both cars' points, either car's win, either car on the podium.
+- **The final evaluation uses new random numbers,** from a seed derived from the master seed. This changes step 6 above: on the search's own seeds the winner's result would include the luck it was picked for.
+- **Pareto front:** the finalists that no other one matches or beats on all of expected constructors' points, their 10th percentile, P(either car wins) and P(either car on the podium). It uses point estimates.
+- **The robust choice** is the finalist with the smallest largest regret, regret(s, costs) = best value under those costs − value of s.
+
 ---
 
 ## 17. Validation metrics

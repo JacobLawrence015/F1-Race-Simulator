@@ -1,0 +1,45 @@
+# The strategy optimiser's search settings (Stage 6b; DECISIONS.md D-057; f1sim/strategy/optimiser.py).
+# They set how hard it searches, not what a race is. Chosen from the plan landscape at Mexico City: at 32
+# simulations, about 60 of 552 coarse plans could not be told apart from the best.
+max_stops:
+  value: 2
+  why: the engine's plan set (model_v1.yaml); a third stop is a contingency, not a plan
+coarse_step_laps:
+  value: 7
+  why: spacing of the stop laps screened; refinement then moves each stop by refine_step_laps
+refine_step_laps:
+  value: 3
+  why: half the coarse spacing; finer moves change the points by less than 256 simulations can resolve
+screen_simulations:
+  value: 16
+  why: the first round for every plan; doubled each round
+search_simulations:
+  value: 256
+  why: the last round of each phase
+confidence:
+  value: 0.99
+  why: a plan is dropped only when it is worse than the current best at this confidence; higher than the report's 95% because many plans are compared with a best that was itself picked for looking good
+round_budget_races:
+  value: 6000
+  why: new races per round after the first; if more plans than this allows are still in, the lowest means are cut and the report says how many
+refine_top:
+  value: 4
+  why: plans refined after screening
+rules_top:
+  value: 2
+  why: plans whose contingency rules are searched
+joint_top:
+  value: 4
+  why: plans per car combined into pairs
+distinct_laps:
+  value: 4
+  why: shortlisted plans differ in compounds, or by at least this many laps at some stop
+finalists:
+  value: 3
+  why: best pairs per set of tyre costs taken to the final evaluation, beside the best at each stop count
+safety_car_min_stint_laps:
+  value: [null, 8, 15]
+  why: contingency settings tried; null switches the rule off
+vsc_window_laps:
+  value: [null, 5, 12]
+  why: contingency settings tried; null switches the rule off

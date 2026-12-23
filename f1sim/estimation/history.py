@@ -111,6 +111,12 @@ class FactsCache:
             self._facts[event_id] = race_facts(view, event_id, settings=self.settings)
         return self._facts[event_id]
 
+    def __contains__(self, event_id: str) -> bool:
+        return event_id in self._facts
+
+    def put(self, event_id: str, facts: RaceFacts) -> None:
+        self._facts[event_id] = facts
+
 
 def usable(facts: list[RaceFacts]) -> list[RaceFacts]:
     return [f for f in facts if "linear" in f.fits]

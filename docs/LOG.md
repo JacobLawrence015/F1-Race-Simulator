@@ -964,3 +964,35 @@ You said "commit and continue": Stage 5d was committed as `e9df827`. **Stage 6 i
 - the Pareto front;
 - summary-only storage for screening runs, a new record kind I will describe for your approval;
 - the manual-versus-optimised report under both sets of tyre costs (R-27).
+
+### Stage 6b: the strategy optimiser (at checkpoint)
+
+6a was committed as `b2e921e`. You then said "lets carry on".
+
+**Built** (D-057):
+- **The race strategies are scored in:** rivals that draw varied plans and react to Safety Cars, and double stacks. `f1sim compare` uses it too.
+- **`f1sim optimise`:** screening, successive halving, stop laps, contingency rules, the best at each stop count, pairs, and a final evaluation on new random numbers beside your manual strategies, under both sets of tyre costs. `--save-best` writes strategy files.
+- **The report:** results with paired intervals, every objective, the Pareto front, stop windows, where the time goes, what an extra stop costs, and the search log.
+- **Speed:** earlier races fitted in parallel; rivals' plans decoded only when drawn.
+
+**Example** (`uv run f1sim optimise --event 2026-19-rodriguez --manual templates/strategies/one_stop_early.yaml templates/strategies/two_stop.yaml templates/strategies/soft_finish.yaml -n 1000 --seed 20261223`; `docs/reports/2026-19-rodriguez-strategy-optimisation.md`), in team points against the model's plan:
+- **Lap-time costs:** MEDIUM to about lap 35, then SOFT: +6.70 [6.31, 7.10].
+- **Plan-choice costs:** MEDIUM, then HARD twice: +0.33 [0.07, 0.58].
+- **The two disagree,** and each result leans on a known weakness of the model (D-057). MEDIUM to HARD with one stop is not dependably beaten.
+- **Reacting to Safety Cars and VSCs** is worth about 4 points under both.
+
+**Found on the way:**
+- **One lucky plan can knock out many** after 16 simulations. The threshold now uses the t distribution, and an exhaustive screen on other seeds confirmed nothing better was lost.
+- **My first report called the smallest worst-case loss "robust".** That strategy is 4.3 points worse than the model's plan under one set of costs. The report now gives the losses and no recommendation.
+
+**Test evidence:** 314 passed, none skipped or failed. `tests/test_optimiser.py` adds 9 tests.
+
+**Limitations:**
+- **R-27 decides the answer,** and the engine makes an extra stop too cheap.
+- **Tyre sets are not known** unless you import them; every stint gets a new set.
+- **Pace and energy modes are not searched;** the energy values are assumed, so an optimum in them would mean nothing yet.
+- **Contingency rules** are searched only for Safety Car and VSC stops.
+- **One example race.**
+- **Optimiser runs are not stored** until you approve a format.
+
+**Next step:** your answer on the storage format, then Stage 7: reports, graphs, exports and experiment history.

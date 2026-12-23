@@ -897,6 +897,35 @@ Three lists:
   - **Reproducibility:** the same report with 2 workers as with 4.
 - **What the example shows (R-27):** under the current model's tyre values, finishing on softs is the best of the four. This is the plan the lap-time fits favour and teams avoid. The optimiser in 6b would therefore recommend it, so 6b scores strategies under both sets of tyre costs before anything is recommended.
 
+### D-057 The strategy optimiser, the race it scores in, and screening storage (Stage 6b)
+- **Date:** 2026-12-23 · **Status:** decided, except the storage format, which awaits your approval · `strategy/environment.py`, `strategy/pool.py`, `strategy/optimiser.py`, `config/optimiser.yaml`, `strategy/report.py`, `cli/strategy_commands.py`; `estimation/models.py`, `engine/race.py`, `experiments/assemble.py`; MATHS.md 16
+- You asked for 6a to be committed (`b2e921e`), and later said "lets carry on".
+- **The race a strategy is scored in is not the forecast model as it stands.** In model v5b every rival stops on the same lap and none reacts to a Safety Car. For strategy work each rival draws its plan from the plan-choice model (D-054) and runs v4's contingency rules (D-053), and a team's second car queues when both stop on one lap (D-052). The Ferrari reference is the model's common plan with the same rules.
+  - `f1sim compare` now uses this race too, so manual and optimised strategies are judged alike. `--model v5b` still runs 6a's version.
+- **Both sets of tyre costs are searched and reported** (R-27).
+- **The search** (`f1sim optimise`; settings in `config/optimiser.yaml`):
+  - 552 coarse plans per car, 16 simulations each on common random numbers, doubling to 256;
+  - a plan is dropped only when distinguishably worse than the best at 99%, and no better on points, wins or podiums; a budget cut is counted and reported;
+  - then stop laps, contingency rules, the best at each stop count, and pairs for the two cars.
+- **The final evaluation uses new random numbers.** MATHS.md 16 had planned the same seeds; that would report the luck a plan was picked for.
+- **Checked against an exhaustive screen** at Mexico City. The 12 best of all 552 plans for Leclerc, on a different seed, were run against the plan the search found, 800 simulations on a third seed. None was better under either set of costs; 10 and 12 of the 12 were distinguishably worse.
+- **Example** (Mexico City, 1,000 simulations per finalist, seed 20261223; `docs/reports/2026-19-rodriguez-strategy-optimisation.md`), in team points against the model's plan (MEDIUM to lap 29, then HARD):
+  - **lap-time costs:** one stop finishing on softs, +6.70 [6.31, 7.10];
+  - **plan-choice costs:** MEDIUM then two sets of HARD, +0.33 [0.07, 0.58]. The one-stop soft finishes lose about 9 to 10 points.
+  - **The contingency rules alone** are worth +3.96 and +4.38.
+- **How to read it:**
+  - **The soft-finish gain is suspect.** The rivals plan as real teams did, so the gain assumes all of them are wrong about their tyres.
+  - **The two-stop edge is not reliable either.** An extra stop costs about 1 s of traffic in the engine, while teams behave as if it costs 34 s beyond the pit loss. This answers R-27's open check: the engine does not reproduce the stop premium.
+  - **So nothing found here is a dependable improvement on MEDIUM to HARD with one stop.** What does pay under both sets of costs is reacting to Safety Cars.
+- **Speed.** Building a race fell from about 70 s to 20–35 s (the earlier races are fitted in parallel, with identical parameters). A race whose rivals draw plans runs 22% faster (only the drawn plans are decoded; identical results). The whole example takes about 5 minutes with 8 workers.
+- **Proposed storage for optimiser runs, not built: your approval is needed** (brief 12 asks for summaries, seeds and the configuration hash only). A new record beside experiments, which stay as they are: `data/optimisations/<UTC timestamp>-<event>-<hash>/`:
+  - `manifest.json`: schema 1; event, snapshot, engine, model and code versions; parameter hashes per set of tyre costs; settings, objective, seeds; each finalist's plans and rules;
+  - `screening.parquet`: a row per plan, round and set of tyre costs, with its simulations, mean, paired difference from the best and interval, and whether it was kept, dropped or cut;
+  - `final.parquet`: a row per finalist, simulation, car and set of tyre costs, with position, points, status, stops and the time in the pits, on tyres, in traffic and under neutralisations;
+  - `report.md`.
+
+  Any single race can be run again from the plan, the seed and the simulation index. Expected size: a few MB, against about 72 MB for a named experiment.
+
 ---
 
 ## Assumptions in force

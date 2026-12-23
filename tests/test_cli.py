@@ -46,7 +46,7 @@ def test_params_show_lists_provenance(capsys):
     (["simulate", "-n", "2"], 2, "--demo"),
     (["simulate", "--demo", "-n", "2", "--set", "pit.lane_loss=3", "--no-store"], 2, "Did you mean: pit.lane_loss_s"),
     (["simulate", "--demo", "-n", "2", "--workers", "0", "--no-store"], 2, "at least 1"),
-    (["optimise"], 1, "Stage 6"),
+    (["inspect"], 1, "Stage 7"),
     (["inspect"], 1, "Stage 7"),
 ])
 def test_errors_and_planned_commands(argv, code, text, capsys):

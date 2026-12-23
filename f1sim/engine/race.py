@@ -574,9 +574,10 @@ def _stopped_after_flag(run: _Run) -> bool:
     return any(run.start[i, run.stopped_at[i]] >= run.flag_time for i in cars.tolist())
 
 
-def simulate_race(config: RaceConfig) -> RaceResult:
-    """Simulate one race. Pure and deterministic."""
-    rnd = draw_random_inputs(config)
+def simulate_race(config: RaceConfig, rnd: RandomInputs | None = None) -> RaceResult:
+    """Simulate one race. Pure and deterministic. `rnd` may pass in `draw_random_inputs(config)`, which does not
+    depend on the plans or policies, so races that differ only in those can share it (Stage 6b)."""
+    rnd = draw_random_inputs(config) if rnd is None else rnd
     run = _run_laps(config, rnd, flag_time=None)
     for _ in range(3):
         if not (_contaminated(run) or _stopped_after_flag(run)):

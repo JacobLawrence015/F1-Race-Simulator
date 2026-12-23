@@ -1,4 +1,4 @@
-"""`f1sim strategy show/validate/create` and `f1sim compare` (Stage 6a; DECISIONS.md D-056)."""
+"""`f1sim strategy show/validate/create`, `f1sim compare` and `f1sim optimise` (Stage 6; DECISIONS.md D-056, D-057)."""
 from __future__ import annotations
 
 import argparse
@@ -21,6 +21,17 @@ def _builder(args: argparse.Namespace, seed: int = 0, workers: int = 1):
     builder = ModelBuilder(snapshot, settings, master_seed=seed, workers=workers)
     builder.check_event(args.event)
     return settings, snapshot, builder
+
+
+def _search_workers(text: str) -> int:
+    """Up to 8 processes, leaving two processors free."""
+    import os
+
+    from f1sim.cli.main import _positive_int
+    return max(1, min(8, (os.cpu_count() or 1) - 2)) if text == "auto" else _positive_int(text, "--workers")
+
+
+TYRE_CHOICES = {"both": ("lap_time", "plan_choice"), "lap-time": ("lap_time",), "plan-choice": ("plan_choice",)}
 
 
 def _validated(strategies, inputs, view) -> None:
@@ -87,42 +98,117 @@ def cmd_strategy_create(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_compare(args: argparse.Namespace) -> int:
-    from f1sim.cli.main import _positive_int, auto_workers
-    from f1sim.estimation.models import CURRENT_MODEL
+def cmd_optimise(args: argparse.Namespace) -> int:
     from f1sim.experiments.experiment import MODEL_VERSION
+    from f1sim.strategy.environment import build_environments
+    from f1sim.strategy.files import _tyre_sets, load_strategy, to_yaml
+    from f1sim.strategy.optimiser import as_strategy, load_settings, optimise, parse_objective
+    from f1sim.strategy.report import render_optimisation
+
+    weights = parse_objective(args.objective)
+    options = load_settings(max_stops=args.max_stops)
+    seed = args.seed if args.seed is not None else secrets.randbelow(2**32)
+    workers = _search_workers(args.workers)
+    manual = [load_strategy(f) for f in args.manual or []]
+    settings, snapshot, builder = _builder(args, seed, workers)
+    t0 = time.perf_counter()
+    print(f"building {args.event} from its race-start view")
+    builder.prefetch(args.event, workers)
+    envs = build_environments(builder, args.event, TYRE_CHOICES[args.tyres])
+    first = next(iter(envs.values()))
+    view = builder.view_at(args.event)
+    _validated(manual, first.inputs, view)
+    t = first.template
+    sets = []
+    for i in t.primary_car_indices():
+        have = _tyre_sets(view, t.event_id, t.entries[i].driver_id)
+        sets.append(None if have is None else
+                    {c: int(((have["compound_role"] == c) & have["new"].astype(bool)).sum()) for c in t.compounds})
+    t1 = time.perf_counter()
+    o = optimise(envs, master_seed=seed, n_simulations=args.simulations, workers=workers, weights=weights, mode=args.mode,
+                 manual=manual, settings=options, sets=sets, confidence=settings.confidence_level, progress=print,
+                 dry_specs_required=int(first.layers.resolve().get("reg.dry_specs_required").value))
+    t2 = time.perf_counter()
+    text = render_optimisation(o, {
+        "event": f"{t.event_name} ({args.event}, {t.n_laps} laps)",
+        "Data": f"snapshot {snapshot.snapshot_id}, the race-start view (only what was known before the start)",
+        "Model": f"v5b (the current model), engine {MODEL_VERSION}; each rival draws its plan and runs the contingency rules (D-057)",
+        "Tyre sets": "checked against your import" if any(x is not None for x in sets) else "not known: every stint is assumed to have a new set",
+        "Run time": f"inputs {t1 - t0:.0f} s, search and evaluation {t2 - t1:.0f} s ({workers} worker(s))",
+    })
+    print()
+    print(text)
+    if args.out:
+        Path(args.out).write_text(text, encoding="utf-8")
+        print(f"wrote {args.out}")
+    if args.save_best:
+        folder = Path(args.save_best)
+        folder.mkdir(parents=True, exist_ok=True)
+        picks = {f"best-{k.replace('_', '-')}": o.best(k) for k in envs}
+        if len(envs) > 1:
+            picks["smallest-worst-case"] = o.robust()
+        for label, name in picks.items():
+            st = as_strategy(f"{args.event}-{label}", o.candidates[name], first,
+                             f"{name} of f1sim optimise, seed {seed}, objective {args.objective}")
+            out = folder / f"{st.name}.yaml"
+            if out.exists() and not args.force:
+                raise ConfigError(f"{out} exists; add --force to replace it")
+            out.write_text(to_yaml(st), encoding="utf-8")
+            print(f"wrote {out}")
+    return 0
+
+
+def cmd_compare(args: argparse.Namespace) -> int:
+    from f1sim.experiments.experiment import MODEL_VERSION
+    from f1sim.strategy.environment import TYRE_LABEL, build_environments
     from f1sim.strategy.evaluate import evaluate
     from f1sim.strategy.files import load_strategy
+    from f1sim.strategy.pool import RacePool, candidate_of, evaluate_candidates, plan_of
     from f1sim.strategy.report import render
 
     n = args.simulations
     if n < 2:
         raise ConfigError("-n must be at least 2")
     seed = args.seed if args.seed is not None else secrets.randbelow(2**32)
-    workers = auto_workers(n) if args.workers == "auto" else _positive_int(args.workers, "--workers")
+    workers = _search_workers(args.workers)
     strategies = [load_strategy(f) for f in args.files]
+    if len(strategies) + (not args.no_model_plan) < 2:
+        raise ConfigError("give at least two strategies to compare (the model's plan counts unless --no-model-plan)")
     settings, snapshot, builder = _builder(args, seed, workers)
     t0 = time.perf_counter()
-    inputs = builder.build(args.model, args.event)
-    _validated(strategies, inputs, builder.view_at(args.event))
-    runs = ([None] if not args.no_model_plan else []) + strategies
-    if len(runs) < 2 and not args.allow_single:
-        raise ConfigError("give at least two strategies to compare (the model's plan counts unless --no-model-plan)")
-    t1 = time.perf_counter()
-    ev = evaluate(inputs.template, inputs.layers, runs, n_simulations=n, master_seed=seed, workers=workers,
-                  confidence=settings.confidence_level)
-    t2 = time.perf_counter()
-    header = {
-        "event": f"{inputs.template.event_name} ({args.event}, {inputs.template.n_laps} laps)",
-        "Data": f"snapshot {snapshot.snapshot_id}, the race-start view (only what was known before the start)",
-        "Model": f"{args.model}" + (" (the current model)" if args.model == CURRENT_MODEL else "")
-                 + f", engine {MODEL_VERSION}; the other cars run the model's plan",
-        "Tyre costs": "the engine's lap-time tyre values (R-27: the plans teams chose imply higher wear on softer "
-                      "compounds and a value per stop of track position)" if args.model in ("v5b", "v6", "v6b", "v6c")
-                      else "the model's own",
-        "Run time": f"inputs {t1 - t0:.1f} s, simulations {t2 - t1:.1f} s ({workers} worker(s))",
-    }
-    text = render(ev, header)
+    builder.prefetch(args.event, workers)
+    data = f"snapshot {snapshot.snapshot_id}, the race-start view (only what was known before the start)"
+    texts = []
+
+    def add(ev, template, model: str, tyres: str, built: float, done: float) -> None:
+        texts.append(render(ev, {
+            "event": f"{template.event_name} ({args.event}, {template.n_laps} laps)", "Data": data, "Model": model,
+            "Tyre costs": tyres, "Run time": f"inputs {built:.1f} s, simulations {done:.1f} s ({workers} worker(s))"}))
+
+    if args.model:                                    # exactly that model, every rival on its plan (Stage 6a)
+        inputs = builder.build(args.model, args.event)
+        _validated(strategies, inputs, builder.view_at(args.event))
+        t1 = time.perf_counter()
+        ev = evaluate(inputs.template, inputs.layers, ([] if args.no_model_plan else [None]) + strategies,
+                      n_simulations=n, master_seed=seed, workers=workers, confidence=settings.confidence_level)
+        add(ev, inputs.template, f"{args.model}, engine {MODEL_VERSION}; the other cars run the model's plan", "the model's own",
+            t1 - t0, time.perf_counter() - t1)
+    else:
+        envs = build_environments(builder, args.event, TYRE_CHOICES[args.tyres])
+        _validated(strategies, next(iter(envs.values())).inputs, builder.view_at(args.event))
+        t1 = time.perf_counter()
+        with RacePool({k: (e.template, e.layers.resolve()) for k, e in envs.items()}, workers) as pool:
+            for k, env in envs.items():
+                t2 = time.perf_counter()
+                ref = tuple(plan_of(c) for c in env.reference.cars)
+                named = {} if args.no_model_plan else {env.reference.name: ref}
+                named.update({st.name: candidate_of(st, env.template, ref) for st in strategies})
+                if len(named) != len(strategies) + (not args.no_model_plan):
+                    raise ConfigError("two strategies have the same name")
+                ev = evaluate_candidates(pool, k, env.template, named, n, seed, settings.confidence_level)
+                add(ev, env.template, f"v5b (the current model), engine {MODEL_VERSION}; each rival draws its plan and runs the "
+                    "contingency rules (D-057)", f"{TYRE_LABEL[k]} (R-27)", t1 - t0, time.perf_counter() - t2)
+    text = "\n".join(texts)
     print(text)
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")
@@ -156,15 +242,31 @@ def add_commands(sub) -> None:
     p.add_argument("--force", action="store_true", help="replace an existing file")
     p.set_defaults(func=cmd_strategy_create)
 
+    p = sub.add_parser("optimise", help="search for the Ferrari cars' strategies and compare them with yours (Stage 6b)")
+    p.add_argument("--event", required=True, help="a completed, non-holdout event id")
+    p.add_argument("--manual", nargs="+", metavar="FILE", help="strategy files to evaluate alongside")
+    p.add_argument("--objective", default="points", help="points, win, podium, or weights such as points=1,win=10 (default points)")
+    p.add_argument("--mode", choices=("joint", "independent"), default="joint", help="optimise the two cars together (default) or each on its own")
+    p.add_argument("--tyres", choices=tuple(TYRE_CHOICES), default="both", help="tyre costs to score under (R-27; default both)")
+    p.add_argument("-n", "--simulations", type=int, default=1000, help="simulations per strategy in the final evaluation")
+    p.add_argument("--seed", type=int, help="master seed (default: a random one, printed in the report)")
+    p.add_argument("--workers", default="auto", help="worker processes, or auto (up to 8, leaving 2 free); results never depend on it")
+    p.add_argument("--max-stops", type=int, choices=(1, 2))
+    p.add_argument("--out", help="also write the report to this Markdown file")
+    p.add_argument("--save-best", metavar="DIR", help="write the best strategies as strategy files here")
+    p.add_argument("--force", action="store_true", help="replace existing files in --save-best")
+    common(p)
+    p.set_defaults(func=cmd_optimise)
+
     p = sub.add_parser("compare", help="compare strategies on common random numbers, with paired intervals (Stage 6a)")
     p.add_argument("files", nargs="+", help="strategy files")
     p.add_argument("--event", required=True, help="a completed, non-holdout event id")
-    p.add_argument("--model", default="v5b", help="the model that builds the race (default v5b, the current model)")
+    p.add_argument("--tyres", choices=tuple(TYRE_CHOICES), default="both", help="tyre costs to score under (R-27; default both)")
+    p.add_argument("--model", help="run exactly this model instead, with every rival on its common plan (as in Stage 6a)")
     p.add_argument("-n", "--simulations", type=int, default=1000)
     p.add_argument("--seed", type=int, help="master seed (default: a random one, printed in the report)")
     p.add_argument("--workers", default="auto")
     p.add_argument("--no-model-plan", action="store_true", help="do not include the model's own plan as the reference")
-    p.add_argument("--allow-single", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--out", help="also write the report to this Markdown file")
     common(p)
     p.set_defaults(func=cmd_compare)

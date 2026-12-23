@@ -6,14 +6,16 @@ holdout (P-005, D-037) is excluded from every view.
 """
 from __future__ import annotations
 
+import multiprocessing as mp
 from datetime import datetime
+from functools import partial
 from typing import Callable
 
 from f1sim.config.layers import Settings
 from f1sim.data.asof import DataView
 from f1sim.data.snapshot import Snapshot, holdout_rounds
 from f1sim.errors import ConfigError, LeakageError
-from f1sim.estimation.history import FactsCache
+from f1sim.estimation.history import FactsCache, race_facts
 from f1sim.estimation.prerace import PreRace, read_prerace
 from f1sim.estimation.v0 import build_inputs, load_v0_config
 from f1sim.estimation.v1 import VARIANTS as V1_VARIANTS
@@ -94,6 +96,17 @@ class ModelBuilder:
 
     def earlier(self, event_id: str) -> list[str]:
         return [e for e in self.candidates if self.round_of[e] < self.round_of[event_id]]
+
+    def prefetch(self, event_id: str, workers: int) -> None:
+        """Fit the earlier races in parallel (each takes seconds of cross-validation, independent of the others).
+        The facts are the same as `build` would compute one by one."""
+        todo = [e for e in self.earlier(event_id) if e not in self.facts]
+        if workers < 2 or len(todo) < 2:
+            return
+        fit = partial(race_facts, self.view_at(event_id), settings=self.facts.settings)
+        with mp.get_context("spawn").Pool(min(workers, len(todo))) as pool:
+            for e, facts in zip(todo, pool.imap(fit, todo)):
+                self.facts.put(e, facts)
 
     def _v2_inputs_for(self, event_id: str):
         """Model v2's inputs for an earlier race, from that race's own race-start view (for calibration)."""

@@ -197,15 +197,15 @@ def sampled_plans(template: RaceTemplate, values: EngineValues, comp_index: dict
 
     menu = values["strategy.menu"]
     menu = menu if isinstance(menu, tuple) else (menu,)
-    weights = np.asarray(_floats(values["strategy.menu_weight"]))
+    raw = values["strategy.menu_weight"]
+    weights = np.asarray(raw if isinstance(raw, tuple) else (raw,), dtype=float)
     if len(weights) != len(menu) or np.any(weights < 0) or weights.sum() <= 0:
         raise ConfigError("strategy.menu_weight must give one weight of at least 0 per plan in strategy.menu")
     cum = np.cumsum(weights / weights.sum())
-    decoded = [decode(str(m)) for m in menu]
     out = []
     for car, spec in enumerate(template.strategies):
         u = generator(master_seed, simulation_index, Purpose.RIVAL_POLICY, car).random()
-        plan = decoded[min(int(np.searchsorted(cum, u, side="right")), len(decoded) - 1)]
+        plan = decode(str(menu[min(int(np.searchsorted(cum, u, side="right")), len(menu) - 1)]))
         stops = tuple((end, comp_index[plan[i + 1][0]]) for i, (_, end) in enumerate(plan[:-1]))
         out.append(CarPlan(comp_index[plan[0][0]], spec.start_tyre_age_laps, stops))
     return out

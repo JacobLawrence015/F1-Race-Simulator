@@ -135,6 +135,8 @@ legacy/  the pre-existing scripts, if you approve P-003
 
 **Built in Stage 6a** (D-056): the `strategy` package (`files.py`, `evaluate.py`, `report.py`), `cli/strategy_commands.py`, and `estimation/models.py`, the model dispatch the backtest and the strategy tools share. Example strategies are in `templates/strategies/`.
 
+**Built in Stage 6b** (D-057): `strategy/environment.py`, `strategy/pool.py`, `strategy/optimiser.py` and `config/optimiser.yaml`; `f1sim optimise`. `simulate_race` can take its random inputs ready drawn, so plans compared on one simulation share them.
+
 Everything else in the layout above is still to come.
 
 This follows the brief's suggested layout with three changes: `estimation/pit`, `estimation/incidents` and `estimation/overtaking` are added because those parameters are estimated from data like the rest; the engine gains `traffic` and `integrity`; FastF1 becomes `fastf1_optional` (proposal P-001).

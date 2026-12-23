@@ -251,6 +251,8 @@ def apply_to(strategy: Strategy, template: RaceTemplate, layers: LayeredParamete
         param(f"strategy.fixed.{car}", True, "flag")
         if cs.energy:
             param(f"strategy.energy_modes.{car}", tuple(cs.energy), "mode")
+        if not cs.contingency:                 # followed exactly, even where the race's own rules apply to the others
+            param(f"policy.car.{car}.min_stint_laps", 1, "laps")
         for k, v in cs.contingency.items():
             field_ = CONTINGENCY[k]
             if field_ == "late_compound":
@@ -276,4 +278,23 @@ def strategy_yaml(name: str, cars: dict[str, str], *, event: str | None = None, 
     lines.append("cars:")
     for car, stints in cars.items():
         lines += [f"  {car}:", f"    stints: {stints}"]
+    return "\n".join(lines) + "\n"
+
+
+def to_yaml(strategy: Strategy) -> str:
+    """The file text of a strategy built in code (the optimiser's), readable by `load_strategy`."""
+    names = {v: k for k, v in ENERGY.items()}
+    lines = [f"name: {strategy.name}", f"description: {strategy.description}"]
+    if strategy.event:
+        lines.append(f"event: {strategy.event}")
+    lines.append("cars:")
+    for cs in strategy.cars:
+        lines += [f"  {cs.car}:", f"    stints: {cs.text}"]
+        if cs.start_tyre_age_laps:
+            lines.append(f"    start_tyre_age_laps: {cs.start_tyre_age_laps}")
+        if cs.energy:
+            lines.append(f"    energy: [{', '.join(names[m] for m in cs.energy)}]")
+        if cs.contingency:
+            lines.append("    contingency:")
+            lines += [f"      {k}: {str(v).lower() if isinstance(v, bool) else v}" for k, v in cs.contingency.items()]
     return "\n".join(lines) + "\n"

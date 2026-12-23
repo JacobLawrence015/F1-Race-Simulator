@@ -96,6 +96,17 @@ Results:
     - The assembled `PitConfig`.
   - **The regression reference** was regenerated for the new engine label only; its result hash is unchanged.
 
+- Stage 6b: 314 passed, run as three parts side by side (`test_validation` 19 in 204 s; the real-data and optimiser files 47 in 66 s; the rest 248 in 158 s, with an optimisation running).
+  - **`tests/test_optimiser.py` (9 tests).**
+    - Every legal plan on the grid is enumerated, within the tyre sets available; moving stops keeps stints legal.
+    - Objectives and their weights; an unclassified car is never a win or a podium.
+    - **The pool runs exactly the evaluator's races,** with 1 and 2 workers, for any range of simulations.
+    - A plan without contingency rules ignores the race's.
+    - **Halving** keeps plans that cannot be told apart from the best, and a worse one that wins more; it runs no simulation twice; a budget cut is recorded.
+    - **An optimisation is the same with 1 and 2 workers,** is judged on a seed the search never used, and its best plan survives a round trip through a strategy file.
+    - The Pareto front, the regrets and the smallest worst case, on planted values.
+  - **By hand, at Mexico City:** the full run gives the same report with 6 workers as with 8; an exhaustive screen finds nothing better than the search (D-057); parallel fitting gives the parameters of the serial build.
+
 - Stage 6a: 305 passed in 187 s.
   - **`tests/test_strategy.py` (9 tests).**
     - Stints in both forms, and bad ones refused.
