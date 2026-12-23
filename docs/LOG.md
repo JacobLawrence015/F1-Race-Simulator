@@ -1151,3 +1151,9 @@ You approved the optimiser-run format and said "commit and continue". 6b was com
 **Test evidence:** 413 passed, none skipped or failed.
 
 **Decided by you:** the six kinds of import that no model uses are fine for version 1.0. They are stored with their source, and the user guide says that they change no result.
+
+### Version 1.0.0
+
+Every stage of the brief is done. On your word the version number went from 0.1.0 to 1.0.0, tagged `v1.0.0` and pushed to GitHub. Only the number changed: no model, setting or package.
+
+**Known weaknesses in this version:** too few passes (R-25), the disagreement about tyre wear (R-27) and favourites that may be underestimated (R-28).

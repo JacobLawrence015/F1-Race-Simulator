@@ -1,6 +1,6 @@
 [project]
 name = "f1sim"
-version = "0.1.0"
+version = "1.0.0"
 description = "Ferrari 2026 Formula 1 race simulator and strategy analysis: lap-by-lap engine, Monte Carlo, backtesting"
 requires-python = ">=3.13"
 dependencies = [
