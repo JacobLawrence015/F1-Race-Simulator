@@ -54,9 +54,12 @@ def completed_rounds(calendar: Any, now: datetime, min_age: timedelta) -> list[d
 
 def plan(calendar: Any, now: datetime, min_age: timedelta) -> list[PlannedRequest]:
     season = races(calendar)[0]["season"]
-    out = [PlannedRequest(SOURCE, f"{BASE}/{season}/{what}.json", f"{season} {what}", what, paged=True)
+    done = completed_rounds(calendar, now, min_age)
+    # These lists grow during a season (a practice stand-in joins the drivers), so a copy older than the last race is stale.
+    last = max((race_start(r) + timedelta(hours=3) for r in done), default=None)
+    out = [PlannedRequest(SOURCE, f"{BASE}/{season}/{what}.json", f"{season} {what}", what, paged=True, fresh_after=last)
            for what in ("drivers", "constructors", "circuits")]
-    for r in completed_rounds(calendar, now, min_age):
+    for r in done:
         paths = ROUND_PATHS + (("sprint.json",) if "Sprint" in r else ())
         for path in paths:
             out.append(PlannedRequest(SOURCE, f"{BASE}/{season}/{r['round']}/{path}",

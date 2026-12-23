@@ -332,7 +332,9 @@ def _perturbed(snap: Snapshot, after: pd.Timestamp) -> Snapshot:
         if name in schema.TABLES and "available_from" in frame.columns:
             late = frame["available_from"] > after
             if name == "results":
-                frame.loc[late, "position"] = frame.loc[late, "position"][::-1].to_numpy()
+                # every car gets a position (each session upside down), so that the ones now marked classified have one
+                upside_down = frame.loc[late].groupby("session_id").cumcount(ascending=False) + 1
+                frame.loc[late, "position"] = upside_down.astype(frame["position"].dtype)
                 frame.loc[late, "classified"] = ~frame.loc[late, "classified"].astype(bool)
             for col in ("lap_time_s", "stationary_time_s", "q1_s", "q2_s", "q3_s"):
                 if col in frame.columns:

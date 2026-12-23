@@ -66,11 +66,17 @@ class Reader:
     def __init__(self, cache: RawCache, built: Built) -> None:
         self.cache, self.built = cache, built
 
-    def _get(self, source: str, url: str) -> tuple[Any, str] | None:
-        if not self.cache.has(source, url):
+    def _get(self, source: str, url: str, *, newest: bool = False) -> tuple[Any, str] | None:
+        """`newest`: prefer a later dated version (the season lists, D-066)."""
+        entry = self.cache.latest(source, url) if newest else None
+        if entry is not None:
+            self.built.raw_used[f"{source} {entry.url}@{entry.retrieved_at}"] = entry.sha256
+        elif self.cache.has(source, url):
+            entry = self.cache.meta(source, url)
+            self.built.raw_used[f"{source} {entry.url}"] = entry.sha256
+        else:
             return None
-        body, entry = self.cache.read(source, url)
-        self.built.raw_used[f"{source} {entry.url}"] = entry.sha256
+        body = self.cache.read_entry(entry)
         if entry.http_status != 200:
             return [], entry.retrieved_at          # cached "no results" answer
         return json.loads(body.decode("utf-8")), entry.retrieved_at
@@ -111,12 +117,12 @@ class Reader:
 
     def jolpica(self, path: str) -> tuple[list[dict], str] | None:
         """All pages of a Jolpica path (for example '2026/20/laps.json'), or None if not cached."""
-        first = self._get("jolpica", jol.page_url(f"{jol.BASE}/{path}", 0))
+        first = self._get("jolpica", jol.page_url(f"{jol.BASE}/{path}", 0), newest=True)
         if first is None:
             return None
         pages, retrieved = [first[0]["MRData"]], first[1]
         for offset in range(jol.PAGE, jol.total(first[0]), jol.PAGE):
-            nxt = self._get("jolpica", jol.page_url(f"{jol.BASE}/{path}", offset))
+            nxt = self._get("jolpica", jol.page_url(f"{jol.BASE}/{path}", offset), newest=True)
             if nxt is None:
                 raise MissingDataError(f"Jolpica {path}: page at offset {offset} is not cached")
             pages.append(nxt[0]["MRData"])

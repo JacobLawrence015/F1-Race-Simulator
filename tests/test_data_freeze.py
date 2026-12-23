@@ -14,6 +14,7 @@ import pytest
 from f1sim.cli.main import main
 from f1sim.data.freeze import run_freeze
 from f1sim.data.http import PoliteFetcher, TransientError
+from f1sim.data.normalise import Built, Reader
 from f1sim.data.raw_cache import RawCache, Response, canonical_url
 from f1sim.data.sources import jolpica, openf1
 from f1sim.errors import ConfigError, SourceError, ValidationError
@@ -229,6 +230,34 @@ def test_freeze_downloads_resumes_and_reruns_offline(tmp_path):
     assert offline.complete and offline.content_hash == second.content_hash
     assert offline.sources["openf1"].requests_made == 0
     assert (tmp_path / "raw" / "freeze").is_dir() and offline.index_path.endswith("-offline.json")
+
+
+def test_season_lists_are_refreshed_once_a_race_has_finished_since(tmp_path, monkeypatch):
+    """D-066: the driver list stored in November lacked a stand-in who first drove in the last practice of the year."""
+    clock = [NOW]
+    monkeypatch.setattr("f1sim.data.freeze.utc_now", lambda: clock[0])
+    server = FakeServer()
+    freeze(tmp_path, server)
+    lists = [jolpica.page_url(f"{jolpica.BASE}/2026/{w}.json", 0) for w in ("drivers", "constructors", "circuits")]
+    clock[0], n = NOW + timedelta(days=5), len(server.calls)
+    freeze(tmp_path, server, now=clock[0])                                     # no race since: only Gamma's later sessions are new
+    assert not set(server.calls[n:]) & set(lists)
+    clock[0], n = NOW + timedelta(days=12), len(server.calls)                  # Delta has been run
+    dry = freeze(tmp_path, server, now=clock[0], dry_run=True)
+    assert set(lists) <= set(dry.sources["jolpica"].not_cached) and not set(server.calls[n:]) & set(lists)
+    clock[0] += timedelta(minutes=1)
+    report = freeze(tmp_path, server, now=clock[0])
+    assert report.complete and [server.calls[n:].count(u) for u in lists] == [1, 1, 1]
+    cache = RawCache(tmp_path / "raw")
+    old, new = cache.meta("jolpica", lists[0]), cache.newest("jolpica", lists[0])
+    assert old.path != new.path and old.path.exists() and new.retrieved_at > old.retrieved_at        # the first copy is kept
+    built = Built()
+    assert Reader(cache, built).jolpica("2026/drivers.json")[1] == new.retrieved_at and any("@" in k for k in built.raw_used)
+    clock[0] += timedelta(minutes=1)
+    n = len(server.calls)
+    freeze(tmp_path, server, now=clock[0])
+    assert not set(server.calls[n:]) & set(lists)
+    assert freeze(tmp_path, None, now=clock[0], offline=True).complete
 
 
 def test_offline_rerun_reports_what_is_missing(tmp_path):

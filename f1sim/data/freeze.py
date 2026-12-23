@@ -2,7 +2,9 @@
 
 Online: refresh each source's calendar (kept as a dated version), plan the requests for every completed
 session or round, and download whatever is not cached yet. Already-cached entries are never fetched
-again, so a rerun resumes an interrupted freeze and later adds sessions that have completed since.
+again, so a rerun resumes an interrupted freeze and later adds sessions that have completed since. The
+season's driver, team and circuit lists are fetched again once a race has finished since the stored copy,
+which is kept (D-066).
 
 Offline: no network client is created. The newest cached calendar gives the plan, and the run reports
 anything in it that is not cached. Either way an index file lists every entry with its SHA-256. A
@@ -115,10 +117,14 @@ class _Worker:
                 "sha256": entry.sha256, "bytes": entry.bytes, "retrieved_at": entry.retrieved_at,
                 "file": entry.path.relative_to(self.cache.root).as_posix()}
 
-    def ensure(self, url: str, label: str, kind: str) -> CacheEntry | None:
+    def ensure(self, url: str, label: str, kind: str, fresh_after: datetime | None = None) -> CacheEntry | None:
         r = self.report
-        if self.cache.has(self.source, url):
-            entry = self.cache.meta(self.source, url)
+        if fresh_after is None:
+            entry = self.cache.meta(self.source, url) if self.cache.has(self.source, url) else None
+        else:
+            entry = self.cache.newest(self.source, url)
+        stale = entry is not None and fresh_after is not None and parse_utc(entry.retrieved_at) < fresh_after
+        if entry is not None and (not stale or self.mode == "offline"):
             r.already_cached += 1
         elif self.fetcher is None:
             r.not_cached.append(url)
@@ -132,7 +138,7 @@ class _Worker:
             if response.status != 200 and not self.no_data(response.status, response.body):
                 r.failures.append(f"{url}: HTTP {response.status}")
                 return None
-            entry = self.cache.put(self.source, url, response, utc_now())
+            entry = self.cache.put(self.source, url, response, utc_now(), versioned=stale)
             r.downloaded += 1
         if entry.http_status != 200:
             r.no_data += 1
@@ -147,11 +153,11 @@ class _Worker:
             if not req.paged:
                 self.ensure(req.url, req.label, req.kind)
             else:
-                first = self.ensure(jolpica.page_url(req.url, 0), req.label, req.kind)
+                first = self.ensure(jolpica.page_url(req.url, 0), req.label, req.kind, req.fresh_after)
                 if first is not None:
                     n = jolpica.total(json.loads(self.cache.read_entry(first).decode("utf-8")))
                     for offset in range(jolpica.PAGE, n, jolpica.PAGE):
-                        self.ensure(jolpica.page_url(req.url, offset), req.label, req.kind)
+                        self.ensure(jolpica.page_url(req.url, offset), req.label, req.kind, req.fresh_after)
             if k % 25 == 0 or k == len(requests):
                 self.progress(f"[{self.source}] {k}/{len(requests)} planned requests: {r.downloaded} downloaded, "
                               f"{r.already_cached} already cached, {len(r.failures)} failed, {len(r.not_cached)} not cached")

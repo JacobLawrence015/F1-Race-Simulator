@@ -140,6 +140,10 @@ class RawCache:
                 return self._entry(meta, meta_path.with_name(meta_path.name.removesuffix(".meta.json") + ".json.gz"))
         return None
 
+    def newest(self, source: str, url: str) -> CacheEntry | None:
+        """The newest copy of `url`: its latest dated version, otherwise the plain entry, or None."""
+        return self.latest(source, url) or (self.meta(source, url) if self.has(source, url) else None)
+
     def read_entry(self, entry: CacheEntry) -> bytes:
         """The cached body, after checking its size and SHA-256 against the sidecar."""
         with gzip.open(entry.path, "rb") as fh:

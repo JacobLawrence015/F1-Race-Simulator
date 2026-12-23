@@ -1033,6 +1033,14 @@ Three lists:
 - **If something breaks:** a fault that stops a race from running may be fixed, is recorded here, and the evaluation then runs. A disappointing score is not a fault. No model changes after the result.
 - **Rehearsed** on Suzuka and Miami, pretending they were held out: the forecast equals the ordinary backtest's, and each stays hidden from the other.
 
+### D-066 Season lists are refreshed after each race
+- **Date:** 2026-12-23 · **Status:** decided · A data fault found before the holdout was scored, fixed as D-065 allows · `data/freeze.py`, `data/normalise.py`
+- **What happened.** After rounds 21 to 23 were downloaded, the snapshot build stopped with `CrosswalkError`: car 35 (Vandoorne) in Abu Dhabi's first practice matched no driver. Jolpica's season driver list had been stored on 11 November and was never fetched again. No other entry of the season was affected.
+- **What changed.** The driver, team and circuit lists are fetched again when a race has finished since the stored copy. The old copy is kept as a dated version, and a build reads the newest.
+- **Checked.** The refreshed list has Vandoorne. For the 20 earlier races the new snapshot differs from the old one only in record-keeping: snapshot id, retrieval date, and how some stand-ins were matched (to the same drivers). Round 20 reproduces its stored backtest exactly.
+- **A test was repaired too.** The test that scrambles later races left some cars classified without a position, depending on the row order. It now gives every scrambled car a position.
+- **What did not change.** The models, their settings and the protocol of D-065. No holdout result was seen: the error names a driver in a practice session.
+
 ---
 
 ## Assumptions in force
