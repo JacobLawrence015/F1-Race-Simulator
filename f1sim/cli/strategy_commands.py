@@ -81,11 +81,12 @@ def cmd_strategy_show(args: argparse.Namespace) -> int:
 
 
 def cmd_strategy_validate(args: argparse.Namespace) -> int:
+    from f1sim.estimation.models import CURRENT_MODEL
     from f1sim.strategy.files import load_strategy
 
     st = load_strategy(args.file)
     _, _, builder = _builder(args)
-    inputs = builder.build(args.model, args.event)
+    inputs = builder.build(args.model or CURRENT_MODEL, args.event)
     _validated([st], inputs, builder.view_at(args.event))
     print(f"{st.name}: valid for {args.event} ({inputs.template.n_laps} laps, compounds "
           f"{', '.join(inputs.template.compounds)})")
@@ -117,7 +118,7 @@ def cmd_optimise(args: argparse.Namespace) -> int:
     from f1sim.experiments.experiment import MODEL_VERSION
     from f1sim.paths import default_data_dir
     from f1sim.strategy import records
-    from f1sim.strategy.environment import build_environments
+    from f1sim.strategy.environment import TYRE_LABEL, build_environments
     from f1sim.strategy.files import _tyre_sets, load_strategy, to_yaml
     from f1sim.strategy.optimiser import as_strategy, load_settings, optimise, parse_objective
     from f1sim.strategy.report import render_optimisation
@@ -151,7 +152,7 @@ def cmd_optimise(args: argparse.Namespace) -> int:
     text = render_optimisation(o, {
         "event": f"{t.event_name} ({args.event}, {t.n_laps} laps)",
         "Data": f"snapshot {snapshot.snapshot_id}, the race-start view (only what was known before the start)",
-        "Model": f"v5b (the current model), engine {MODEL_VERSION}; each rival draws its plan and runs the contingency rules (D-057)",
+        "Model": f"{' and '.join(f'{e.model} ({TYRE_LABEL[k]})' for k, e in envs.items())}, engine {MODEL_VERSION}; each rival draws its plan and runs the contingency rules (D-057)",
         **_run_facts(first.inputs),
         "Tyre sets": "checked against your import" if any(x is not None for x in sets) else "not known: every stint is assumed to have a new set",
         "Run time": f"inputs {t1 - t0:.0f} s, search and evaluation {t2 - t1:.0f} s ({workers} worker(s))",
@@ -238,7 +239,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
                 if len(named) != len(strategies) + (not args.no_model_plan):
                     raise ConfigError("two strategies have the same name")
                 ev = evaluate_candidates(pool, k, env.template, named, n, seed, settings.confidence_level)
-                add(ev, env.inputs, f"v5b (the current model), engine {MODEL_VERSION}; each rival draws its plan and runs the "
+                add(ev, env.inputs, f"{env.model}, engine {MODEL_VERSION}; each rival draws its plan and runs the "
                     "contingency rules (D-057)", f"{TYRE_LABEL[k]} (R-27)", t1 - t0, time.perf_counter() - t2)
     text = "\n".join(texts)
     print(text)
@@ -268,7 +269,7 @@ def add_commands(sub) -> None:
     p = ssub.add_parser("validate", help="check a strategy against a race and its regulations")
     p.add_argument("file")
     p.add_argument("--event", required=True, help="a completed, non-holdout event id")
-    p.add_argument("--model", default="v5b", help="the model that builds the race (default v5b, the current model)")
+    p.add_argument("--model", help="the model that builds the race (default: the current model)")
     common(p)
     p.set_defaults(func=cmd_strategy_validate)
     p = ssub.add_parser("create", help="write a strategy file")

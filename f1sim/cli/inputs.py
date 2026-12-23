@@ -1,6 +1,6 @@
 """What `f1sim simulate` and `f1sim params` work on: the demo, or a completed 2026 race (DECISIONS.md D-058).
 
-`--event ID` alone builds the current model's forecast of the race (v5b; `--model` picks another), from the
+`--event ID` alone builds the current model's forecast of the race (`--model` picks another), from the
 race-start view. `--strategy FILE` or `--tyres` instead builds the race strategies are scored in (D-057): rivals
 draw their plans and react to Safety Cars, under one set of tyre costs. `--model` with `--strategy` keeps
 exactly that model's race. Holdout races are refused.
@@ -37,7 +37,7 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     race = p.add_mutually_exclusive_group()
     race.add_argument("--demo", action="store_true", help="use the labelled synthetic demo dataset")
     race.add_argument("--event", metavar="ID", help="a completed, non-holdout 2026 race, for example 2026-19-rodriguez")
-    p.add_argument("--model", help="with --event: run exactly this model (default v5b, the current model)")
+    p.add_argument("--model", help="with --event: run exactly this model (default: the current model)")
     p.add_argument("--strategy", metavar="FILE", help="a strategy file for the primary team's cars")
     p.add_argument("--tyres", choices=tuple(TYRES),
                    help="with --event: the race strategies are scored in, under these tyre costs (R-27; the default with "
@@ -87,7 +87,7 @@ def on_strategy_race(env, strategy=None) -> tuple[RaceTemplate, LayeredParameter
 def _event_inputs(args: argparse.Namespace, workers: int, seed: int) -> tuple[Settings, RaceTemplate, LayeredParameters, RegulationSet, str, str, str]:
     from f1sim.data.snapshot import latest_snapshot
     from f1sim.estimation.models import CURRENT_MODEL, ModelBuilder
-    from f1sim.strategy.environment import MODEL_OF, TYRE_LABEL, build_environments
+    from f1sim.strategy.environment import TYRE_LABEL, build_environments
     from f1sim.strategy.files import apply_to, load_strategy
 
     if args.model and args.tyres:
@@ -106,9 +106,9 @@ def _event_inputs(args: argparse.Namespace, workers: int, seed: int) -> tuple[Se
         if strategy is not None:
             _validated(strategy, env.template, env.layers, view)
         template, layers = on_strategy_race(env, strategy)
-        return (settings, template, layers, env.inputs.regulations, strategy.name if strategy else f"{MODEL_OF[key]}-varied-rivals",
-                f"the race strategies are scored in: model {MODEL_OF[key]} ({TYRE_LABEL[key]}), rivals draw their plans and run the "
-                f"contingency rules (D-057)", MODEL_OF[key])
+        return (settings, template, layers, env.inputs.regulations, strategy.name if strategy else f"{env.model}-varied-rivals",
+                f"the race strategies are scored in: model {env.model} ({TYRE_LABEL[key]}), rivals draw their plans and run the "
+                f"contingency rules (D-057)", env.model)
     model = args.model or CURRENT_MODEL
     inputs = builder.build(model, args.event)
     template, layers = inputs.template, inputs.layers

@@ -973,7 +973,50 @@ Three lists:
 - **What it changes, measured:** of 24,000 races at Mexico City (three seeds, four strategies, both sets of tyre costs), 1,232 need a re-run, 141 of them a second one, and one race comes out differently: the one that had failed.
 - **The engine label stays `stage5d-weather`,** because the stored records still hold: all 1,000 races of the stored experiment give the same hash, and all 28,000 of the stored optimiser run the same rows.
 - **The current model stays v5b.** The two backtests behind that choice (`20261116T203518Z-backtest-1b217485`, `20261117T130440Z-backtest-94ec9b51`; 17 races, 1,000 simulations, v2, v5 and v6 with their variants) were repeated: every forecast, metric and outcome is identical.
-- **What cannot settle.** If the retiring car itself starts its last lap between the two flag times, each time leads to the other. The limit then ends the search and the integrity checks judge the race. None of the 24,000 did this; a test covers it.
+- **What cannot settle.** If the retiring car itself starts its last lap between the two flag times, each time leads to the other. None of the 24,000 did this, so at first the limit ended the search and the integrity checks judged the race.
+- **Amended in Stage 8a.** One of the 130,000 races of a sensitivity run did it and failed check 11. Such a race is now run once more with the later flag, and the car between the two times finishes its lap instead of retiring. The later flag then stands, and the car queues like the others.
+- **What the amendment changes, measured.** Of 379,000 races run again, three take the new path: the one that failed, and one each at Miami and Montreal in the first v7 backtest. No stored result changes: both v7 backtests, the stored experiment (1,000 race hashes) and the stored optimiser run (28,000 races) are identical. The engine label stays. The backtests of v1 to v6 were not repeated for this; v5b's own rows are among those that were.
+
+### D-062 Stage 8 split; the calibration review and model v7
+- **Date:** 2026-12-23 · **Status:** variants declared before any result · `estimation/v7.py`, `config/model_v7.yaml`, `models/params.py`; MATHS.md 1.5
+- **Stage 8 is split:** 8a is the calibration review and the sensitivity analysis, on the 17 scored races; 8b the holdout evaluation, once, after rounds 21 to 23 are frozen with your permission; 8c performance, README and user guide. The model has to be final before 8b, so 8a comes first.
+- **Why look at pace.** R-28 rests on 14 forecasts. The pace errors behind the forecasts are 184 team and 344 driver observations, so they can show a cause that 17 winners cannot.
+- **What the errors show** (walk-forward, 17 scored races, holdout untouched):
+  - Models v1 to v6 use the root mean square of the earlier errors as the sd of a normal: 0.61% of the lap for teams and 0.48% for drivers over all 17. A robust sd is 0.44% and 0.27%. Excess kurtosis is 7.4 and 9.3 (normal: 0).
+  - The errors are largest for the slowest quarter of the teams (0.91%), against 0.36% to 0.59% for the others.
+  - Interlagos, wet, has 1.60% for teams and 1.53% for drivers. It would widen every later forecast.
+- **Hypothesis:** a few large misses, mostly by slow cars and in one wet race, make the model too unsure about the front of the field.
+- **Declared variants (D-045), before any result.** All are model v5b with only the distribution of the pace errors changed; the point estimates are the same. The scale is estimated walk-forward with the priors of v1.
+  - **v7:** Student-t with 4 degrees of freedom, one scale for the teams and one for the drivers. The tails stay; they stop widening the centre.
+  - **v7b:** v7 with separate scales for the faster and the slower half of the teams by predicted pace, each shrunk toward the common one.
+  - **v7c:** a normal with a robust sd (1.4826 x the median absolute error). It ignores the tails.
+- **Rule:** D-045 against v5b (RPS falls, position error rises by no more than 0.05). If several pass, the lowest RPS. Win and points calibration are reported but do not decide.
+- **Caution.** The hypothesis comes from the same 17 races that test it. Only the holdout gives a clean test.
+- **Result** (`20261223T135001Z-backtest-3e7c2404`; details in MODEL_PERFORMANCE.md). RPS against v5b: v7 −0.00007, v7b −0.00021, v7c −0.00012; position error −0.01, +0.01 and −0.01. All pass, and **the rule picks v7b.** A second seed gives v7b −0.00028. The interval over races includes zero.
+- **The hypothesis holds only in part.** The favourite's average win forecast rises from 42% to 46%, and favourites won 65% of the races. Most of the gap has another cause, or is luck.
+- **You chose v7b** at the checkpoint (D-064).
+
+### D-063 Sensitivity analysis: one parameter at a time, on the same random numbers
+- **Date:** 2026-12-23 · **Status:** built; step sizes set before any real race was run · `validation/sensitivity.py`, `config/sensitivity.yaml`, `reporting/sensitivity.py`, `f1sim sensitivity`; MATHS.md 18
+- **What it answers.** Brief 8 wants the report to list the estimates that materially change the outcome. The outcome is Ferrari's expected points, or with `--strategy` the points that strategy gains over the model's plan.
+- **The problem.** Only car pace, driver pace and retirement rates have a standard deviation from the data. Pit loss, tyre wear, passing, Safety Cars and fuel have none.
+- **Decision.** Those move by a judgement: 20% if estimated, 50% if assumed, with exceptions and their reasons in `config/sensitivity.yaml`. Every table and graph marks a judged step.
+- **Why not leave them out:** the advice may rest on exactly these. A judged step with a label says more than silence.
+- **What it cannot say.** A judged step's effect depends on the step. A large effect means "check this number first", not "this number is wrong".
+- **Moved together:** a parameter of the other teams or drivers moves for all of them at once, which keeps the table short. Their errors are independent, so moving all of them the same way overstates them; the report says so. Car pace is moved team by team, because single rivals decide places.
+- **Not built:** pairs of parameters, and a full variance decomposition. Both need many times the races.
+- **Result at Mexico City** with v7b (reports in `docs/reports/`; v5b gave the same order at the top):
+  - *Ferrari's expected points* (27.0) depend first on car pace: one sd of Ferrari's own (0.31 s a lap) is worth +4.4 or −6.0 points, and one of Mercedes' −2.3 or +1.9. Tyre wear of Ferrari against the others comes next (20%: +3.1 or −4.2).
+  - *What the soft finish gains* (+0.46 [−0.29, +1.22]) depends first on how often a faster car gets past, `overtake.p_max`: it is assumed, and halving it costs the plan 3.2 points. Next is the wear of the hard tyre (20%: −2.8 or +2.2). Either is enough to change the sign, so the engine cannot yet say whether the soft finish pays.
+  - Pit-lane loss moves neither by more than 0.11 points, because every plan here stops once.
+
+### D-064 Model v7b is the current model
+- **Date:** 2026-12-23 · **Status:** decided; your choice at the Stage 8a checkpoint ("yes, switch to v7b") · `estimation/models.py`, `estimation/v7.py`, `strategy/environment.py`, `strategy/records.py`
+- **Forecasts:** `CURRENT_MODEL` is v7b (D-062). It has v5b's point values; only the spread of the pace errors differs.
+- **Strategies** are scored with the same spread under both sets of tyre costs: v7b for the lap-time costs, and **v7d**, v7b's spread on model v5, for the plan-choice costs. v7d is not a forecast candidate.
+- **Stored runs keep their own models.** An optimiser run names its models, and `inspect`, `plot` and `export` now build its race with those instead of today's. The run of 7b, made with v5b and v5, was rebuilt and matches its hashes.
+- **For the holdout (Stage 8b), declared now:** v7b is the model under test, and v5b is scored beside it. If v5b does better there, that is reported; the model is not changed after seeing the holdout.
+- **The Mexico City examples** in `docs/reports/` were run again with v7b at the same seeds.
 
 ---
 

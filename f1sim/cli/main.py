@@ -84,7 +84,7 @@ def cmd_params_show(args: argparse.Namespace) -> int:
     print(f"{len(rows)} of {len(params)} parameters  (data: {inputs.template.dataset_id}; content hash {params.content_hash[:12]})")
     print(f"{'name':<36} {'value':<26} {'units':<12} {'sd':<7} {'status':<13} {'layer':<9} source")
     for p in rows:
-        sd = f"{p.uncertainty.sd:g}" if p.uncertainty else "-"
+        sd = "-" if not p.uncertainty else f"{p.uncertainty.sd:g}" + (" (t4 scale)" if p.uncertainty.kind == "t4" else "")
         print(f"{p.name:<36} {_fmt_value(p.value):<26} {p.units:<12} {sd:<7} {p.status.value:<13} {p.layer.value:<9} {p.source}")
     return 0
 
@@ -244,6 +244,8 @@ def build_parser() -> argparse.ArgumentParser:
     add_report_commands(sub)
     from f1sim.cli.export_commands import add_commands as add_export_commands
     add_export_commands(sub)
+    from f1sim.cli.sensitivity_commands import add_commands as add_sensitivity_commands
+    add_sensitivity_commands(sub)
 
     data = sub.add_parser("data", help="raw data, snapshots and coverage")
     dsub = data.add_subparsers(dest="data_command", required=True)

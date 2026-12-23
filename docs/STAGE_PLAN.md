@@ -28,7 +28,11 @@ Version 1, 2026-11-10. The brief's Section 17 stays the base. This file records 
   - 6b (the optimiser, `f1sim optimise`; the race strategies are scored in; the Pareto front; the manual-versus-optimised report under both sets of tyre costs; D-057): done; you approved the storage format and said "commit and continue" (commit `c739711`). **Stage 6 is complete.**
 - Stage 7 is split (D-058):
   - 7a (stored optimiser runs; real races in `f1sim simulate`; `f1sim inspect`, `f1sim report`, `f1sim experiments list/show/compare`; experiment schema 4, D-059): done; you approved my four recommendations and the commit (commit `bab663f`).
-  - 7b (`f1sim plot`, `f1sim export`, `f1sim segments map`, calibration graphs, D-060; an engine fix found on the way, D-061): done, 2026-12-23; you said "commit, delete the duplicate and continue". **Stage 7 is complete.**
+  - 7b (`f1sim plot`, `f1sim export`, `f1sim segments map`, calibration graphs, D-060; an engine fix found on the way, D-061): done, 2026-12-23; you said "commit, delete the duplicate and continue" (commit `82036b9`). **Stage 7 is complete.**
+- Stage 8 is split (D-062):
+  - 8a (calibration review: the three v7 variants; `f1sim sensitivity`, D-063): done, 2026-12-23; you said "yes, switch to v7b, commit and continue" (D-064). **v7b is the current model.**
+  - 8b (rounds 21 to 23 frozen, with your permission; the holdout evaluated once, with the final model).
+  - 8c (performance, README, user guide).
 
 ## 1. Decisions needed from you
 

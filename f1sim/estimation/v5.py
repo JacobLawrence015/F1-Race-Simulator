@@ -20,7 +20,7 @@ through race k's own view (`estimation.tyre_choice`, MATHS.md 14):
 
 All three use the lane loss above, in the engine and in the plan.
 
-**v5b is the current model** (D-054): it forecasts the same as v5, which wins the declared tie-break by an RPS
+**v5b was the current model** until v7b, which builds on it (D-054, D-064): it forecasts the same as v5, which wins the declared tie-break by an RPS
 margin of 0.000001, and keeps v2's lap-time accuracy. Your choice at the checkpoint.
 """
 from __future__ import annotations

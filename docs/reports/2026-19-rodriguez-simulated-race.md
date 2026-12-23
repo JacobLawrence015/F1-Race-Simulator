@@ -1,118 +1,124 @@
-<!-- Written by: uv run f1sim inspect ID --pick median, on the experiment of the race forecast (Stage 7a, D-058). -->
+<!-- Written by: uv run f1sim inspect ID --pick median, on the experiment of the race forecast (Stage 7a, D-058; again with v7b in Stage 8a, D-064). -->
 
-# Simulated race 889: Mexico City Grand Prix
+# Simulated race 931: Mexico City Grand Prix
 
 - **Event:** Mexico City Grand Prix (`2026-19-rodriguez`), official grid
 - **Data snapshot:** `2026@20261112T160030Z-6be25813`
-- **Model:** v5b
+- **Model:** v7b
 - **Regulations in force:** Section A Issue 03, Section B Issue 09, Section C Issue 21, Section F Issue 11
 - **Simulations:** 1,000, master seed 20261223, parameter uncertainty sampled
 - **Scenario:** normal: the model as estimated, with no change (normal.yaml, sha256 3269616f65b5)
 - **Parameters:** 149, of which 88% are estimated or assumed (18 measured, 101 estimated, 30 assumed)
 - **Plans:** v5b-medium-hard (22 cars)
 - **Integrity:** 1,000 of 1,000 races passed every check
-- **Experiment:** `20261223T124442Z-2026-19-rodriguez-v5b-3c52101e`, engine stage5d-weather, code git:c739711 with uncommitted changes
-- **This race:** simulation 889, run again from the manifest; it matches the stored result hash
+- **Experiment:** `20261223T143511Z-2026-19-rodriguez-v7b-4c55d460`, engine stage5d-weather, code git:82036b9 with uncommitted changes
+- **This race:** simulation 931, run again from the manifest; it matches the stored result hash
 
 ## Finishing order
 
 | Pos | Driver | Team | Grid | Laps | Time or gap | Stops | Tyres (laps) | Fastest lap | Points | Status |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | ANT | mercedes | 4 | 71 | 1:39:15.20 | 1 | M29 H42 | 1:19.502 | 25 | finished |
-| 2 | HAM | ferrari | 1 | 71 | +14.527 s | 1 | M29 H42 | 1:19.771 | 18 | finished |
-| 3 | VER | red_bull | 5 | 71 | +18.488 s | 1 | M29 H42 | 1:20.413 | 15 | finished |
-| 4 | RUS | mercedes | 2 | 71 | +28.640 s | 1 | M29 H42 | 1:19.789 | 12 | finished |
-| 5 | NOR | mclaren | 6 | 71 | +30.300 s | 1 | M29 H42 | 1:20.066 | 10 | finished |
-| 6 | LEC | ferrari | 3 | 71 | +47.169 s | 1 | M29 H42 | 1:20.355 | 8 | finished |
-| 7 | HAD | red_bull | 7 | 71 | +57.337 s | 1 | M29 H42 | 1:20.740 | 6 | finished |
-| 8 | LAW | rb | 22 | 70 | +1 lap | 1 | M29 H41 | 1:21.062 | 4 | lapped |
-| 9 | GAS | alpine | 9 | 70 | +1 lap | 1 | M29 H41 | 1:21.286 | 2 | lapped |
-| 10 | HUL | audi | 10 | 70 | +1 lap | 1 | M29 H41 | 1:21.294 | 1 | lapped |
-| 11 | PIA | mclaren | 12 | 70 | +1 lap | 1 | M29 H41 | 1:21.517 | 0 | lapped |
-| 12 | BOR | audi | 13 | 70 | +1 lap | 1 | M29 H41 | 1:21.004 | 0 | lapped |
-| 13 | LIN | rb | 8 | 70 | +1 lap | 1 | M29 H41 | 1:21.747 | 0 | lapped |
-| 14 | COL | alpine | 11 | 70 | +1 lap | 1 | M29 H41 | 1:21.738 | 0 | lapped |
-| 15 | BEA | haas | 14 | 70 | +1 lap | 1 | M29 H41 | 1:21.930 | 0 | lapped |
-| 16 | SAI | williams | 15 | 70 | +1 lap | 1 | M29 H41 | 1:22.212 | 0 | lapped |
-| 17 | ALO | aston_martin | 17 | 69 | +2 laps | 1 | M29 H40 | 1:22.155 | 0 | lapped |
-| 18 | HIR | haas | 18 | 69 | +2 laps | 1 | M29 H40 | 1:22.887 | 0 | lapped |
-| 19 | PER | cadillac | 20 | 69 | +2 laps | 1 | M29 H40 | 1:22.380 | 0 | lapped |
-| 20 | STR | aston_martin | 19 | 69 | +2 laps | 1 | M29 H40 | 1:23.216 | 0 | lapped |
-| 21 | BOT | cadillac | 21 | 68 | +3 laps | 1 | M29 H39 | 1:23.691 | 0 | lapped |
-| – | ALB | williams | 16 | 9 | retired | 0 | M9 | 1:23.988 | 0 | retired |
+| 1 | ANT | mercedes | 4 | 71 | 1:41:54.65 | 1 | M29 H42 | 1:18.746 | 25 | finished |
+| 2 | RUS | mercedes | 2 | 71 | +8.224 s | 1 | M29 H42 | 1:19.393 | 18 | finished |
+| 3 | HAM | ferrari | 1 | 71 | +9.384 s | 1 | M29 H42 | 1:20.015 | 15 | finished |
+| 4 | LEC | ferrari | 3 | 71 | +10.554 s | 1 | M29 H42 | 1:20.208 | 12 | finished |
+| 5 | LIN | rb | 8 | 71 | +50.997 s | 1 | M29 H42 | 1:20.575 | 10 | finished |
+| 6 | HUL | audi | 10 | 71 | +56.468 s | 1 | M29 H42 | 1:20.316 | 8 | finished |
+| 7 | LAW | rb | 22 | 71 | +63.102 s | 1 | M29 H42 | 1:20.374 | 6 | finished |
+| 8 | BOR | audi | 13 | 71 | +79.138 s | 1 | M29 H42 | 1:19.883 | 4 | finished |
+| 9 | GAS | alpine | 9 | 71 | +81.174 s | 1 | M29 H42 | 1:20.881 | 2 | finished |
+| 10 | COL | alpine | 11 | 70 | +1 lap | 1 | M29 H41 | 1:21.097 | 1 | lapped |
+| 11 | PIA | mclaren | 12 | 70 | +1 lap | 1 | M29 H41 | 1:21.564 | 0 | lapped |
+| 12 | BEA | haas | 14 | 70 | +1 lap | 1 | M29 H41 | 1:21.686 | 0 | lapped |
+| 13 | ALB | williams | 16 | 70 | +1 lap | 1 | M29 H41 | 1:21.590 | 0 | lapped |
+| 14 | SAI | williams | 15 | 70 | +1 lap | 1 | M29 H41 | 1:22.120 | 0 | lapped |
+| 15 | PER | cadillac | 20 | 70 | +1 lap | 1 | M29 H41 | 1:21.490 | 0 | lapped |
+| 16 | STR | aston_martin | 19 | 70 | +1 lap | 1 | M29 H41 | 1:22.210 | 0 | lapped |
+| 17 | HIR | haas | 18 | 69 | +2 laps | 1 | M29 H40 | 1:23.299 | 0 | lapped |
+| – | ALO | aston_martin | 17 | 60 | retired | 1 | M29 H31 | 1:22.266 | 0 | retired |
+| – | VER | red_bull | 5 | 60 | retired | 1 | M29 H31 | 1:20.283 | 0 | retired |
+| – | NOR | mclaren | 6 | 53 | retired | 1 | M29 H24 | 1:20.417 | 0 | retired |
+| – | BOT | cadillac | 21 | 46 | retired | 1 | M29 H17 | 1:22.722 | 0 | retired |
+| – | HAD | red_bull | 7 | 45 | retired | 1 | M29 H16 | 1:20.356 | 0 | retired |
 
 ## What happened
 
 | Lap | Race time | Event |
 |---|---|---|
-| 6 | 0:06:52.33 | Safety Car out |
-| 10 | 0:14:34.68 | Safety Car in |
-| 10 | 0:14:49.68 | ALB retires |
-| 11 | 0:15:57.04 | Safety Car out |
-| 12 | 0:17:53.09 | Safety Car in |
-| 71 | 1:39:15.20 | ANT takes the chequered flag |
+| 2 | 0:01:21.26 | Safety Car out |
+| 8 | 0:12:52.94 | Safety Car in |
+| 46 | 1:05:15.51 | HAD retires |
+| 47 | 1:08:35.04 | BOT retires |
+| 54 | 1:16:08.65 | NOR retires |
+| 59 | 1:21:21.89 | Safety Car out |
+| 61 | 1:25:52.69 | VER retires |
+| 61 | 1:28:08.42 | ALO retires |
+| 63 | 1:28:57.45 | Safety Car in |
+| 69 | 1:36:56.72 | Virtual Safety Car |
+| 71 | 1:40:34.63 | VSC ends |
+| 71 | 1:41:54.65 | ANT takes the chequered flag |
 
-66 passes on track and 21 pit stops.
+49 passes on track and 22 pit stops.
 
-## LEC (leclerc): P6 from P3
+## LEC (leclerc): P4 from P3
 
-- **Position:** P3 on the grid, P3 after lap 1; best P3, worst P7.
-- **On track:** passed HAD; passed by VER, ANT, NOR, HAD.
+- **Position:** P3 on the grid, P3 after lap 1; best P3, worst P4.
+- **On track:** passed nobody; passed by ANT.
 
 | Stint | Tyre | Laps | Age at start | Median lap (no pit laps) | Fastest lap | Laps in traffic |
 |---|---|---|---|---|---|---|
-| 1 | MEDIUM | 1–29 | 0 | 1:22.668 | 1:22.084 | 11 |
-| 2 | HARD | 30–71 | 0 | 1:21.332 | 1:20.355 | 3 |
+| 1 | MEDIUM | 1–29 | 0 | 1:22.229 | 1:21.667 | 2 |
+| 2 | HARD | 30–71 | 0 | 1:21.030 | 1:20.208 | 0 |
 
 | Stop at the end of lap | Tyres | Pit lane (s) | Stationary (s) | Position on that lap | Three laps later |
 |---|---|---|---|---|---|
-| 29 | MEDIUM to HARD | 18.85 | 2.55 | P7 | P7 |
+| 29 | MEDIUM to HARD | 18.85 | 2.55 | P4 | P4 |
 
-**Against ANT: 47.169 s behind after 71 laps.** LEC lost most in car and driver pace (+50.9 s), traffic (+2.2 s), and gained most in lap-to-lap variation (-4.9 s), Safety Car, VSC and red flag (-0.8 s).
+**Against ANT: 10.554 s behind after 71 laps.** LEC lost most in car and driver pace (+99.6 s), and gained most in Safety Car, VSC and red flag (-77.8 s), lap-to-lap variation (-11.0 s).
 
 | Cause (s; positive is time lost) | LEC | ANT | Difference | laps 1–29 | laps 30–71 |
 |---|---|---|---|---|---|
 | starting slot | 0.50 | 0.75 | -0.25 |  |  |
-| car and driver pace | -43.81 | -94.71 | +50.91 | +20.79 | +30.12 |
+| car and driver pace | -67.38 | -166.98 | +99.59 | +40.68 | +58.91 |
 | tyre compound | -1.29 | -1.29 | +0.00 | +0.00 | +0.00 |
 | tyre wear | 64.81 | 64.81 | +0.00 | +0.00 | +0.00 |
 | fuel load | 116.19 | 116.19 | +0.00 | +0.00 | +0.00 |
-| lap-to-lap variation | -0.54 | 4.35 | -4.89 | +0.39 | -5.28 |
-| traffic | 8.14 | 5.91 | +2.23 | -0.71 | +2.93 |
-| Safety Car, VSC and red flag | 169.58 | 170.35 | -0.77 | -0.77 | +0.00 |
+| lap-to-lap variation | -3.56 | 7.42 | -10.98 | -3.78 | -7.20 |
+| traffic | 1.83 | 1.75 | +0.07 | +0.07 | +0.00 |
+| Safety Car, VSC and red flag | 325.32 | 403.15 | -77.83 | -7.17 | -70.66 |
 | pit lane | 18.85 | 18.85 | +0.00 | +0.00 | +0.00 |
 | stationary in the pits | 2.55 | 2.60 | -0.05 | -0.05 | +0.00 |
-| **Gap** |  |  | **+47.17** | +19.65 | +27.77 |
+| **Gap** |  |  | **+10.55** | +29.76 | -18.95 |
 
-## HAM (hamilton): P2 from P1
+## HAM (hamilton): P3 from P1
 
-- **Position:** P1 on the grid, P1 after lap 1; best P1, worst P3.
-- **On track:** passed VER x2; passed by ANT, VER x2.
+- **Position:** P1 on the grid, P2 after lap 1; best P2, worst P3.
+- **On track:** passed nobody; passed by RUS, ANT.
 
 | Stint | Tyre | Laps | Age at start | Median lap (no pit laps) | Fastest lap | Laps in traffic |
 |---|---|---|---|---|---|---|
-| 1 | MEDIUM | 1–29 | 0 | 1:22.245 | 1:21.232 | 6 |
-| 2 | HARD | 30–71 | 0 | 1:20.931 | 1:19.771 | 1 |
+| 1 | MEDIUM | 1–29 | 0 | 1:21.998 | 1:21.397 | 0 |
+| 2 | HARD | 30–71 | 0 | 1:21.011 | 1:20.015 | 1 |
 
 | Stop at the end of lap | Tyres | Pit lane (s) | Stationary (s) | Position on that lap | Three laps later |
 |---|---|---|---|---|---|
-| 29 | MEDIUM to HARD | 18.85 | 2.55 | P3 | P2 |
+| 29 | MEDIUM to HARD | 18.85 | 2.55 | P3 | P3 |
 
-**Against ANT: 14.527 s behind after 71 laps.** HAM lost most in car and driver pace (+25.0 s), and gained most in lap-to-lap variation (-3.8 s), Safety Car, VSC and red flag (-3.0 s), traffic (-2.9 s).
+**Against ANT: 9.384 s behind after 71 laps.** HAM lost most in car and driver pace (+92.8 s), and gained most in Safety Car, VSC and red flag (-71.8 s), lap-to-lap variation (-9.2 s), traffic (-1.6 s).
 
 | Cause (s; positive is time lost) | HAM | ANT | Difference | laps 1–29 | laps 30–71 |
 |---|---|---|---|---|---|
 | starting slot | 0.00 | 0.75 | -0.75 |  |  |
-| car and driver pace | -69.70 | -94.71 | +25.02 | +10.22 | +14.80 |
+| car and driver pace | -74.18 | -166.98 | +92.80 | +37.90 | +54.90 |
 | tyre compound | -1.29 | -1.29 | +0.00 | +0.00 | +0.00 |
 | tyre wear | 64.81 | 64.81 | +0.00 | +0.00 | +0.00 |
 | fuel load | 116.19 | 116.19 | +0.00 | +0.00 | +0.00 |
-| lap-to-lap variation | 0.56 | 4.35 | -3.79 | +2.17 | -5.96 |
-| traffic | 3.00 | 5.91 | -2.91 | -3.45 | +0.54 |
-| Safety Car, VSC and red flag | 167.37 | 170.35 | -2.98 | -2.98 | +0.00 |
+| lap-to-lap variation | -1.82 | 7.42 | -9.24 | -0.74 | -8.50 |
+| traffic | 0.20 | 1.75 | -1.55 | -1.75 | +0.20 |
+| Safety Car, VSC and red flag | 331.33 | 403.15 | -71.82 | -9.68 | -62.15 |
 | pit lane | 18.85 | 18.85 | +0.00 | +0.00 | +0.00 |
 | stationary in the pits | 2.55 | 2.60 | -0.05 | -0.05 | +0.00 |
-| **Gap** |  |  | **+14.53** | +5.90 | +9.38 |
+| **Gap** |  |  | **+9.38** | +25.69 | -15.55 |
 
 ## How to read this
 
@@ -125,8 +131,8 @@
 
 Drawn by `uv run f1sim plot ID --pick median` (Stage 7b, D-060).
 
-![Position by lap](2026-19-rodriguez-race-889-positions.png)
+![Position by lap](2026-19-rodriguez-race-931-positions.png)
 
-![Gap to the leader by lap](2026-19-rodriguez-race-889-gaps.png)
+![Gap to the leader by lap](2026-19-rodriguez-race-931-gaps.png)
 
-![Tyres by lap](2026-19-rodriguez-race-889-stints.png)
+![Tyres by lap](2026-19-rodriguez-race-931-stints.png)

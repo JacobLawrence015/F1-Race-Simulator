@@ -31,14 +31,17 @@ from f1sim.estimation.v5 import VARIANTS as V5_VARIANTS
 from f1sim.estimation.v5 import ChoiceFactsCache, build_inputs_v5, load_v5_config, neutral_costs
 from f1sim.estimation.v6 import VARIANTS as V6_VARIANTS
 from f1sim.estimation.v6 import build_inputs_v6, load_v6_config
+from f1sim.estimation.v7 import BASE as V7_BASE
+from f1sim.estimation.v7 import VARIANTS as V7_VARIANTS
+from f1sim.estimation.v7 import load_v7_config, with_pace_errors
 from f1sim.estimation.weather import WeatherFactsCache
 import numpy as np
 
 from f1sim.models.params import parse_utc
 
 MODELS = ("v0",) + tuple(V1_VARIANTS) + tuple(V2_VARIANTS) + tuple(V3_VARIANTS) + tuple(V4_VARIANTS) + \
-    tuple(V5_VARIANTS) + tuple(V6_VARIANTS)
-CURRENT_MODEL = "v5b"    # D-054: your choice at the checkpoint; v6 was not kept (D-055)
+    tuple(V5_VARIANTS) + tuple(V6_VARIANTS) + tuple(V7_VARIANTS)
+CURRENT_MODEL = "v7b"    # D-064: your choice at the Stage 8a checkpoint; before it v5b (D-054)
 
 ViewFactory = Callable[..., DataView]
 
@@ -71,6 +74,7 @@ class ModelBuilder:
         self.round_of = dict(zip(ev["event_id"], ev["round"].astype(int)))
         self.cfg0, self.cfg1, self.cfg2 = load_v0_config(), load_v1_config(), load_v2_config()
         self.cfg3, self.cfg4, self.cfg5, self.cfg6 = load_v3_config(), load_v4_config(), load_v5_config(), load_v6_config()
+        self.cfg7 = load_v7_config()
         self._pre: dict[str, PreRace] = {}
         self.facts = FactsCache()
         self.incidents = IncidentFactsCache()
@@ -130,6 +134,8 @@ class ModelBuilder:
             return build_inputs(view, pre, s, config=self.cfg0)
         earlier = self.earlier(event_id)
         history = [self.facts.get(view, e) for e in earlier]       # earlier races, through race k's view
+        if model in V7_VARIANTS:
+            return with_pace_errors(self.build(V7_BASE[model], event_id, view=view, pre=pre), history, config_v1=self.cfg1, config=self.cfg7, variant=model)
         if model in V6_VARIANTS:
             return build_inputs_v6(view, pre, s, history, [self.incidents.get(view, e) for e in earlier],
                                    [self.choices.get(view, e) for e in earlier], [self.weather.get(view, e) for e in earlier],
@@ -164,5 +170,5 @@ class ModelBuilder:
             "v3": {"assumed": c.cfg3.assumed, "priors": c.cfg3.priors, "delays": list(c.cfg3.default_delays)},
             "v4": {"assumed": c.cfg4.assumed, "priors": c.cfg4.priors},
             "v5": {"assumed": c.cfg5.assumed, "priors": c.cfg5.priors},
-            "v6": {"assumed": c.cfg6.assumed},
+            "v6": {"assumed": c.cfg6.assumed}, "v7": {"assumed": c.cfg7.assumed},
         }

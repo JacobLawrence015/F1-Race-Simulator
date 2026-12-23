@@ -52,7 +52,16 @@ LAYER_RANK = {Layer.DEFAULT: 0, Layer.ESTIMATED: 1, Layer.OVERRIDE: 2}
 
 # Uncertainty kinds supported so far. The others named in CONTRACTS.md (lognormal, beta, interval,
 # empirical) are added with the estimators that need them.
-UNCERTAINTY_KINDS = ("normal",)
+UNCERTAINTY_KINDS = ("normal", "t4")
+
+
+def t4_deviate(z: float) -> float:
+    """The Student-t deviate, 4 degrees of freedom, at the same probability as the standard normal deviate `z`."""
+    u = 0.5 * math.erfc(abs(z) / math.sqrt(2.0))
+    if u == 0.0:
+        raise ConfigError(f"normal deviate {z!r} is out of range")
+    a = math.sqrt(4.0 * u * (1.0 - u))
+    return math.copysign(2.0 * math.sqrt(max(0.0, math.cos(math.acos(min(1.0, a)) / 3.0) / a - 1.0)), z)
 
 
 @dataclass(frozen=True)
@@ -68,7 +77,8 @@ class Missing:
 
 @dataclass(frozen=True)
 class Uncertainty:
-    """Uncertainty of a numeric parameter. `normal`: value + sd * standard normal deviate."""
+    """Uncertainty of a numeric parameter. `normal`: value + sd * standard normal deviate.
+    `t4`: value + sd * Student-t deviate with 4 degrees of freedom; `sd` is then its scale (D-062)."""
 
     kind: str
     sd: float | None = None
@@ -80,11 +90,11 @@ class Uncertainty:
             raise ConfigError(
                 f"uncertainty kind {self.kind!r} is not supported yet (supported: {', '.join(UNCERTAINTY_KINDS)})"
             )
-        if self.kind == "normal":
+        if self.kind in ("normal", "t4"):
             if not _is_real(self.sd) or not math.isfinite(self.sd) or self.sd < 0:
-                raise ConfigError(f"normal uncertainty needs a finite sd >= 0, got {self.sd!r}")
+                raise ConfigError(f"{self.kind} uncertainty needs a finite sd >= 0, got {self.sd!r}")
             if self.low is not None or self.high is not None:
-                raise ConfigError("normal uncertainty takes sd only, not low/high")
+                raise ConfigError(f"{self.kind} uncertainty takes sd only, not low/high")
             object.__setattr__(self, "sd", float(self.sd))
 
     def to_dict(self) -> dict[str, Any]:
@@ -337,7 +347,8 @@ class ResolvedParameterSet:
         )
 
     def to_engine_values(self, draw: Mapping[str, float] | None = None) -> EngineValues:
-        """Point values (`draw=None`), or one sample: value + sd * draw[name] for each uncertain parameter."""
+        """Point values (`draw=None`), or one sample: value + sd * deviate for each uncertain parameter.
+        `draw` holds standard normal deviates; a `t4` parameter turns its own into a Student-t deviate."""
         values: dict[str, object] = {}
         missing: dict[str, str] = {}
         uncertain = set(self.uncertain_names()) if draw is not None else set()
@@ -349,7 +360,8 @@ class ResolvedParameterSet:
             if name in uncertain:
                 if name not in draw:
                     raise ConfigError(f"parameter draw has no deviate for {name!r}")
-                value = float(value) + param.uncertainty.sd * float(draw[name])
+                z = float(draw[name])
+                value = float(value) + param.uncertainty.sd * (t4_deviate(z) if param.uncertainty.kind == "t4" else z)
             values[name] = value
         return EngineValues(values, missing)
 

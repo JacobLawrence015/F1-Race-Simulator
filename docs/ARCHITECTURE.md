@@ -141,6 +141,8 @@ legacy/  the pre-existing scripts, if you approve P-003
 
 **Built in Stage 7b** (D-060): `reporting/style.py` (the look and the facts every graph shares), `reporting/charts.py`, `reporting/export.py`, `validation/calibration.py` and `cli/export_commands.py`; `f1sim segments map`.
 
+**Built in Stage 8a** (D-062, D-063): `estimation/v7.py` and `config/model_v7.yaml` (the distribution of the pace errors); `validation/sensitivity.py`, `config/sensitivity.yaml`, `reporting/sensitivity.py` and `cli/sensitivity_commands.py`. In `engine/race.py`, a race whose flag time cannot settle is resolved (D-061, amended).
+
 Everything else in the layout above is still to come.
 
 This follows the brief's suggested layout with three changes: `estimation/pit`, `estimation/incidents` and `estimation/overtaking` are added because those parameters are estimated from data like the rest; the engine gains `traffic` and `integrity`; FastF1 becomes `fastf1_optional` (proposal P-001).
@@ -208,6 +210,7 @@ Tables use nullable types; parameters use an explicit `Missing(reason)` marker. 
 | `f1sim plot` | Graphs of a record or of one race. **Implemented in Stage 7b** | 7 |
 | `f1sim export` | A record or one race as CSV, XLSX, JSON, Parquet, report and images. **Implemented in Stage 7b** | 7 |
 | `f1sim experiments list / show / compare / reproduce` | History. **Implemented in Stage 7a** | 7 |
+| `f1sim sensitivity` | Which estimates change the team's points or a strategy's gain. **Implemented in Stage 8a** | 8 |
 | `f1sim validate backtest` | Backtests and baselines. **Implemented in Stage 3** (`f1sim/validation/`, `f1sim/estimation/`) | 3 |
 | `f1sim segments build / explain / map` | Circuit segmentation from telemetry; a team's segment-level gain and loss at an event. **Implemented in Stage 4b**; the graph in Stage 7b | 4, 7 |
 | `f1sim data telemetry` | Freeze OpenF1 car telemetry for chosen sessions. **Implemented in Stage 4a** | 4 |

@@ -121,7 +121,7 @@ def _inputs(a: Loaded, b: Loaded) -> list[str]:
         lines.append(f"- **These differences are not the effect of the plans alone:** {len(shared)} other inputs changed too, such as "
                      f"`{shared[0]}`. `f1sim compare` runs strategies in one and the same race.")
     lines += [f"- **Parameters:** {len(values)} differ" + (f"; the first {SHOWN} are:" if len(values) > SHOWN else ":"), ""]
-    show = lambda p: "–" if p is None else value_text(p.value) + (f" ± {p.uncertainty.sd:.3g}" if p.uncertainty and p.uncertainty.sd else "")  # noqa: E731
+    show = lambda p: "–" if p is None else value_text(p.value) + (f" ± {p.uncertainty.sd:.3g}" + (" (t4 scale)" if p.uncertainty.kind == "t4" else "") if p.uncertainty and p.uncertainty.sd else "")  # noqa: E731
     return lines + table(["Parameter", a.label, b.label], [[f"`{d.name}`", show(d.baseline), show(d.current)] for d in values[:SHOWN]])
 
 

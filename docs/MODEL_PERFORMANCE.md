@@ -4,13 +4,14 @@ Backtest results for each model version. Every modelling change from Stage 3 onw
 
 ## Status
 
-**Version 6, 2026-11-17.** Model v0 and three baselines were backtested on the 17 completed non-holdout 2026 races in Stage 3. Model v1 and two declared variants followed in Stage 4a, and model v2 (retirements and neutralisations) with two more in Stage 5a.
+**Version 7, 2026-12-23.** Model v0 and three baselines were backtested on the 17 completed non-holdout 2026 races in Stage 3. Model v1 and two declared variants followed in Stage 4a, and model v2 (retirements and neutralisations) with two more in Stage 5a.
 - v1 is better than v0 on probabilities, but still behind the plain qualifying-pace baseline on RPS.
 - v2 is better than v1 on RPS, entirely through retirements. It is the first model ahead of the qualifying-pace baseline on RPS, by 0.003 [0.001, 0.004]; its finishing order is no better.
 - **v3 (Stage 5b)** adds per-circuit pit loss, stationary-time spread and delays, double stacks and a calibrated pass rate. It was not kept: it does not lower RPS.
 - **v4 (Stage 5c)** adds strategy contingency rules and plans that differ between cars. It was not kept either.
 - **v5 (D-054)** fits the tyre costs to the plans teams chose (R-26). Its plans are now MEDIUM to HARD, as teams ran them. It passes the keep rule by an RPS margin of 0.000011, far inside its interval, so the forecast is effectively unchanged. Its engine tyre values predict lap times worse than v2's (R-27). **v5b is the current model:** the same, except that the engine keeps v2's lap-time tyre values. You chose it at the checkpoint over v5, which wins the declared tie-break by an RPS margin of 0.000001.
 - **v6 (Stage 5d)** adds weather from the notices race control publishes before the start: the FIA rain risk and Low Grip Conditions. It was not kept: RPS rises by 0.000167. Interlagos, the one race with rain, gets better; Sepang, a damp start the model took for a wet one, gets worse. **v5b is still the current model.**
+- **v7 (Stage 8a)** changes how the pace errors are spread. All three declared variants pass the keep rule and v7b has the lowest RPS, by 0.0002, inside its interval over races. **v7b is the current model:** you chose it at the checkpoint (D-064).
 - v0 is a deliberately minimal starting point (D-038), not a forecasting model anyone should rely on.
 - Nothing in this project may yet be described as accurate.
 
@@ -486,6 +487,69 @@ The first three totals match by construction: every race has one winner, three p
 - **Points forecasts of 10% or less** (106): 2.0% forecast, 9.4% happened. Difference +7 points [+3, +12].
 - **The grid and qualifying-pace baselines show the same two gaps,** so part of it may be this season rather than this model.
 - **These two groups were picked after seeing the graph,** so the intervals make them look surer than they are. It is a question for Stage 8 (R-28), not a result.
+
+## Model v7 (Stage 8a, the distribution of the pace errors, D-062) and the variants tried
+
+**Backtest `20261223T135001Z-backtest-3e7c2404`**, run 2026-12-23:
+- **Models.** Three declared variants of v5b that change only how the pace errors are spread (MATHS.md 1.5): v7 (Student-t), v7b (Student-t, with separate scales for the faster and slower half of the teams) and v7c (normal with a robust sd). The paired columns compare against v5b.
+- **Code** is commit `82036b9` plus the uncommitted Stage 8a work. The snapshot, seed, simulations, bootstrap and races are the same as for the earlier models.
+- **Command:**
+
+  ```powershell
+  uv run f1sim validate backtest -n 1000 --seed 20261112 --models v7,v7b,v7c,v5b --markdown
+  ```
+
+- **v5b and the baselines reproduce** their earlier rows.
+- **Keep rule** (D-045): RPS must fall on the paired comparison, and position error must not rise by more than 0.05. If several pass, the lowest RPS (D-062).
+
+| Predictor | position error | Spearman | Kendall | Brier win | Brier podium | Brier points | Brier not classified | log loss win | RPS |
+|---|---|---|---|---|---|---|---|---|---|
+| simulator v7 | 2.31 [1.95, 2.68] | 0.782 [0.731, 0.836] | 0.647 [0.595, 0.702] | 0.025 [0.018, 0.032] | 0.065 [0.053, 0.078] | 0.169 [0.145, 0.196] | 0.143 [0.122, 0.164] | 0.087 [0.067, 0.109] | 0.129 [0.116, 0.143] |
+| **simulator v7b** | 2.32 [1.96, 2.68] | 0.781 [0.731, 0.836] | 0.646 [0.594, 0.700] | 0.025 [0.019, 0.032] | 0.065 [0.053, 0.079] | 0.168 [0.144, 0.195] | 0.143 [0.122, 0.164] | 0.088 [0.068, 0.112] | 0.129 [0.116, 0.143] |
+| simulator v7c | 2.31 [1.95, 2.68] | 0.782 [0.731, 0.836] | 0.648 [0.596, 0.702] | 0.025 [0.018, 0.032] | 0.065 [0.053, 0.078] | 0.169 [0.144, 0.197] | 0.143 [0.122, 0.164] | 0.086 [0.066, 0.110] | 0.129 [0.116, 0.143] |
+| simulator v5b | 2.31 [1.96, 2.68] | 0.782 [0.731, 0.835] | 0.647 [0.596, 0.701] | 0.026 [0.020, 0.033] | 0.066 [0.054, 0.078] | 0.168 [0.144, 0.195] | 0.143 [0.122, 0.164] | 0.091 [0.072, 0.113] | 0.129 [0.116, 0.143] |
+| grid order | 2.57 [2.15, 3.02] | 0.731 [0.662, 0.801] | 0.595 [0.524, 0.666] | 0.029 [0.025, 0.034] | 0.071 [0.059, 0.083] | 0.185 [0.158, 0.210] | 0.154 [0.133, 0.175] | 0.113 [0.083, 0.162] | 0.139 [0.127, 0.152] |
+| qualifying pace | 2.34 [1.99, 2.71] | 0.782 [0.732, 0.835] | 0.640 [0.587, 0.695] | 0.029 [0.025, 0.033] | 0.069 [0.058, 0.080] | 0.167 [0.143, 0.193] | 0.154 [0.133, 0.175] | 0.094 [0.084, 0.106] | 0.132 [0.119, 0.145] |
+| long-run pace | 4.96 [4.56, 5.40] | 0.196 [0.062, 0.313] | 0.149 [0.050, 0.237] | 0.044 [0.041, 0.048] | 0.119 [0.107, 0.134] | 0.275 [0.241, 0.319] | 0.154 [0.133, 0.175] | 0.220 [0.168, 0.282] | 0.192 [0.174, 0.214] |
+
+Paired differences, other minus simulator v5b, by race. (P) means v5b is better and (O) the other is better, where the interval excludes zero.
+
+| Other minus simulator v5b | position error | Spearman | Kendall | Brier win | Brier podium | Brier points | Brier not classified | log loss win | RPS |
+|---|---|---|---|---|---|---|---|---|---|
+| simulator v7 | -0.01 [-0.02, 0.00] | +0.000 [-0.001, 0.002] | -0.000 [-0.003, 0.002] | -0.001 [-0.002, -0.000] (O) | -0.001 [-0.002, 0.001] | +0.001 [-0.000, 0.002] | +0.000 [0.000, 0.000] | -0.004 [-0.006, -0.002] (O) | -0.000 [-0.000, 0.000] |
+| simulator v7b | +0.01 [-0.01, 0.02] | -0.000 [-0.002, 0.001] | -0.001 [-0.004, 0.001] | -0.001 [-0.002, -0.000] (O) | -0.001 [-0.002, 0.001] | +0.000 [-0.001, 0.001] | +0.000 [0.000, 0.000] | -0.003 [-0.005, -0.000] (O) | -0.000 [-0.001, 0.000] |
+| simulator v7c | -0.01 [-0.02, 0.00] | +0.000 [-0.001, 0.002] | +0.001 [-0.002, 0.003] | -0.001 [-0.002, -0.000] (O) | -0.001 [-0.003, 0.001] | +0.001 [-0.000, 0.003] | +0.000 [0.000, 0.000] | -0.005 [-0.007, -0.002] (O) | -0.000 [-0.001, 0.000] |
+| grid order | +0.26 [0.10, 0.46] (P) | -0.050 [-0.095, -0.016] (P) | -0.052 [-0.087, -0.022] (P) | +0.003 [-0.002, 0.007] | +0.005 [0.001, 0.009] (P) | +0.017 [0.002, 0.035] (P) | +0.011 [0.006, 0.016] (P) | +0.022 [-0.002, 0.058] | +0.010 [0.005, 0.017] (P) |
+| qualifying pace | +0.03 [-0.03, 0.10] | +0.000 [-0.004, 0.006] | -0.008 [-0.014, 0.000] | +0.003 [-0.001, 0.007] | +0.003 [-0.001, 0.006] | -0.001 [-0.006, 0.004] | +0.011 [0.007, 0.016] (P) | +0.004 [-0.010, 0.016] | +0.003 [0.001, 0.004] (P) |
+| long-run pace | +2.65 [2.18, 3.17] (P) | -0.586 [-0.716, -0.466] (P) | -0.498 [-0.594, -0.409] (P) | +0.018 [0.011, 0.026] (P) | +0.053 [0.036, 0.074] (P) | +0.107 [0.076, 0.148] (P) | +0.011 [0.006, 0.016] (P) | +0.130 [0.071, 0.198] (P) | +0.063 [0.050, 0.079] (P) |
+
+Exact RPS means, other minus v5b: v7 −0.00007 (better in 11 races of 17), v7b −0.00021 (13 of 17), v7c −0.00012 (10 of 17).
+
+**Component metrics** are identical for all four models: the point estimates of pace do not change.
+
+**A second seed** (20261224, `20261223T135612Z-backtest-74e41d02`, v7b against v5b): RPS −0.00028, 14 of 17 races; position error +0.02 [−0.01, +0.06]. The differences by race correlate at 0.98 between the seeds, so the gain is not simulation noise. Over both seeds it is −0.00025 [−0.00055, +0.00013], resampling races.
+
+**Under the rule:**
+- **All three pass, and v7b has the lowest RPS.** The gain is small, and its interval over races includes zero. One race goes clearly the other way: Montreal, +0.002.
+- **Win forecasts improve for all three.** Win Brier falls by about 0.001 and win log loss by 0.003 to 0.005, with intervals that exclude zero at the first seed. At the second seed v7b's win log loss interval includes zero.
+- **v7c is worse on points log loss** (+0.008 [0.002, 0.014]): without tails it is too sure about cars outside the points. That is the case for keeping the tails.
+
+- **You chose v7b** at the checkpoint (2026-12-23). **Model v7b is the current model.**
+
+**Calibration of the two groups of R-28** (reported, not part of the rule):
+
+| Model | Win forecasts above 30%: forecast | happened | n | Favourite: forecast | won | Points forecasts of 10% or less: forecast | happened |
+|---|---|---|---|---|---|---|---|
+| v5b | 45.5% | 78.6% | 14 | 42.0% | 64.7% | 2.0% | 9.4% |
+| v7 | 47.2% | 75.0% | 16 | 45.5% | 64.7% | 1.9% | 9.3% |
+| v7b | 47.3% | 75.0% | 16 | 45.6% | 64.7% | 2.3% | 9.3% |
+| v7c | 45.9% | 63.2% | 19 | 47.1% | 64.7% | 1.8% | 9.0% |
+
+- **The gap mostly remains.** The favourite's average forecast rises by 3 to 5 points, against a gap of 23. So a few large pace errors explain only a small part of it.
+- **The low points forecasts do not move.** Cars given 10% or less still score about four times as often as forecast.
+- **The rest may be luck.** The favourite won 11 of the 17 races. If v5b's probabilities were right, 11 or more would happen in 4% of such seasons, and with v7b's in 8%. The holdout is the only clean test.
+
+![Calibration of v7b over 17 races](reports/2026-calibration-v7b.png)
 
 ## Not yet run
 

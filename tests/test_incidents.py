@@ -336,7 +336,10 @@ def test_a_flag_that_cannot_settle_still_ends():
     a = _run_laps(cfg, rnd, flag_time=None).flag_time
     b = _run_laps(cfg, rnd, flag_time=a).flag_time
     assert a < b and _run_laps(cfg, rnd, flag_time=b).flag_time == a
-    raise_on_failure(simulate_race(cfg, rnd))
+    res = simulate_race(cfg, rnd)                               # the later flag holds, and that car finishes its lap
+    raise_on_failure(res)
+    leader_end = res.laps.cumulative_time_s[0, -1]
+    assert leader_end == b and res.laps.cumulative_time_s[4, -2] < b and not [e for e in res.events if e.kind == "RETIREMENT"]
 
 
 def test_a_red_flag_restart_keeps_lapped_cars_lapped():

@@ -1,4 +1,4 @@
-"""Model v6 (DECISIONS.md D-055): model v5b, the current model, plus weather from the notices before the start.
+"""Model v6 (DECISIONS.md D-055): model v5b plus weather from the notices before the start.
 
 Everything of model v5b is kept. On top (`estimation.weather`, MATHS.md 13):
 - **The start.** If the last grip notice before the start declared Low Grip Conditions, the race starts on a

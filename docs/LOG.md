@@ -1064,3 +1064,29 @@ You approved the optimiser-run format and said "commit and continue". 6b was com
 - **Intervals cover the number of simulations,** not what the model gets wrong.
 
 **Next step:** Stage 8: evaluation on the holdout races, calibration, sensitivity analysis and the user guide.
+
+### Stage 8a: calibration review and sensitivity analysis (at checkpoint)
+
+7b was committed as `82036b9`. The duplicate experiment `20261223T122855Z-2026-19-rodriguez-v5b-3c52101e` was deleted, after a check that all nine of its tables equal the one kept.
+
+**Calibration review** (D-062):
+- **The question** (R-28): why do favourites win more often than forecast?
+- **The idea:** the pace errors have a few very large misses, mostly by slow cars and at wet Interlagos, and these widen the forecast of every car.
+- **Three variants were declared before any result.** All pass the keep rule. The rule picks v7b: RPS −0.0002, 13 of 17 races better, and 14 of 17 with a second seed. The interval over races includes zero.
+- **The idea explains little of the gap.** The favourite's average forecast rises from 42% to 46%; favourites won 65%. Under v7b's own numbers that happens in 8% of seasons.
+- **You chose v7b** at the checkpoint (D-064). The strategy races use its spread too, stored runs keep the models they were made with, and the Mexico City examples were run again.
+
+**Sensitivity analysis** (D-063), `f1sim sensitivity`, at Mexico City:
+- **Ferrari's expected points** rest on car pace, its own first, then on Ferrari's tyre wear against the others.
+- **The soft finish** rests on the assumed pass chance and on hard-tyre wear. Either can change the sign of its gain.
+
+**Found on the way:** an engine fault that D-061 had left open. In one of 130,000 races the flag time flipped between two values for ever. Fixed; no stored result changes.
+
+**Test evidence:** 389 passed, none skipped or failed.
+
+**Limitations:**
+- **The variants were tested on the races that suggested them.** Only the holdout is a clean test.
+- **Most step sizes are judgements,** because pit loss, tyre wear and passing have no stated uncertainty.
+- **One parameter moves at a time,** at one circuit.
+
+**Next step:** Stage 8b, the holdout evaluation.

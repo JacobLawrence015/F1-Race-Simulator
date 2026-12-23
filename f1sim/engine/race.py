@@ -290,7 +290,9 @@ def _schedule(track: np.ndarray, code: int, start: int, length: int) -> None:
             track[lap] = code
 
 
-def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) -> _Run:
+def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None, last_stop: float | None = None) -> _Run:
+    """One pass. With `flag_time`, cars that have taken the flag no longer race. `last_stop`: no car retires on a lap it
+    started at or after this time (default: the flag)."""
     n, laps = config.cars.n, config.n_laps
     idx = np.arange(n)
     remaining = [list(plan.stops) for plan in config.plans]      # planned stops still to come: (lap, compound)
@@ -365,7 +367,7 @@ def _run_laps(config: RaceConfig, rnd: RandomInputs, flag_time: float | None) ->
                 hazard = np.clip(hazard * (1.0 + (wx.hazard_factor - 1.0) * float(wet[lap])), 0.0, 1.0)
             fails = alive & (rnd.reliability_u[:, lap + 1] < hazard)
             if flag_time is not None:
-                fails &= t_prev < flag_time            # a car that has taken the flag no longer races
+                fails &= t_prev < (flag_time if last_stop is None else last_stop)     # a car that has taken the flag no longer races
             for i in np.flatnonzero(fails).tolist():
                 alive[i] = False
                 out.stopped_at[i] = lap
@@ -590,6 +592,10 @@ def simulate_race(config: RaceConfig, rnd: RandomInputs | None = None) -> RaceRe
         # was given is the flag it finds (at most three times; the integrity checks confirm the result, D-061).
         given = run.flag_time
         run = _run_laps(config, rnd, flag_time=given)
+    if given is not None and run.flag_time != given:
+        # Two flag times lead to each other: a car that starts its last lap between them retires only if the flag is
+        # the later one, and that retirement makes it the earlier one. It finishes the lap instead, so the later holds.
+        run = _run_laps(config, rnd, flag_time=max(given, run.flag_time), last_stop=min(given, run.flag_time))
     result = _assemble(config, run)
     return replace(result, integrity=check_integrity(config, result))
 

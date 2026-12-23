@@ -1,0 +1,29 @@
+# How far `f1sim sensitivity` moves each estimated or assumed parameter (MATHS.md 18; DECISIONS.md D-063).
+#
+# A parameter with a stated uncertainty moves by one standard deviation. Most have none, so their steps are
+# judgements, written here to be seen and changed. `steps` and `skip` match a full name, or a prefix ending in ".".
+default_relative:
+  estimated: 0.2       # from data, without a stated uncertainty
+  assumed: 0.5         # no data behind it
+steps:
+  pace.reference_lap_s: {relative: 0.01, why: a lap time is known to about 1%}
+  tyre.MEDIUM.offset_s: {absolute: 0.2, why: a relative step means nothing for a value near 0}
+  tyre.SOFT.offset_s: {absolute: 0.2, why: a relative step means nothing for a value near 0}
+  tyre.deg_multiplier.: {relative: 0.2, why: the spread between teams in the season profiles (D-049) is of this order}
+  pit.lane_loss_s: {absolute: 1.0, why: about the gap between the sources for one circuit (D-058)}
+  incident.sc_ratio: {absolute: 0.1, why: a ratio of lap times; half of it would be faster than racing}
+  incident.vsc_ratio: {absolute: 0.1, why: as the Safety Car ratio}
+  incident.sc_catchup_ratio: {absolute: 0.05, why: must stay between 1 and the Safety Car ratio}
+  incident.sc_laps: {absolute: 1, why: every observed duration one lap shorter or longer}
+  incident.vsc_laps: {absolute: 1, why: every observed duration one lap shorter or longer}
+  overtake.pass_bonus: {absolute: 0.1, why: its value is 0}
+skip:
+  fuel.start_mass_kg: only its product with the time per kg matters, and that moves with fuel.time_per_kg_s
+  fuel.burn_kg_per_lap: only its product with the time per kg matters, and that moves with fuel.time_per_kg_s
+  tyre.HARD.offset_s: the zero the other compounds are measured from
+  tyre.HARD.deg_form: a choice of curve, not a number
+  tyre.MEDIUM.deg_form: a choice of curve, not a number
+  tyre.SOFT.deg_form: a choice of curve, not a number
+  reg.: a rule, not an estimate of performance
+  strategy.: a plan, not an estimate
+  policy.car.: the primary cars' own rules, which are your decision

@@ -1,0 +1,8 @@
+# Model v7 (DECISIONS.md D-062): model v5b with another distribution for the pace errors (f1sim/estimation/v7.py).
+# The point estimates and every other parameter are model v5b's. The scales use the priors of model_v1.yaml.
+model_version: v7
+assumed:
+  group_weight:
+    value: 22
+    units: errors
+    why: variant v7b only; pulls the scales of the two halves toward the common one, with the weight v1 gives its priors (two races of team errors)

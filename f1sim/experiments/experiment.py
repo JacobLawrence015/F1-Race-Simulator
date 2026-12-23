@@ -61,7 +61,7 @@ def run_experiment(template: RaceTemplate, layers: LayeredParameters, *, n_simul
                    regulation_issues_read: dict | None = None, detail: bool = True,
                    scenario: str = SCENARIO, estimation_model: str | None = None) -> ExperimentResult:
     """`scenario` labels the run; the scenario's parameter changes are already in `layers` (experiments.scenarios).
-    `estimation_model` names the model that made the parameters (`v5b`; None for the demo); `model_version` in the
+    `estimation_model` names the model that made the parameters (such as `v7b`; None for the demo); `model_version` in the
     manifest is the engine's."""
     created = datetime.now(timezone.utc).replace(microsecond=0)
     t0 = time.perf_counter()

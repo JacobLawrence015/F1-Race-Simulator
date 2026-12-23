@@ -35,7 +35,7 @@ from f1sim.models.params import canonical_json, format_utc, sha256_text
 from f1sim.models.race import RaceResult
 from f1sim.models.seeding import parameter_deviates
 from f1sim.paths import code_version
-from f1sim.strategy.environment import MODEL_OF, REFERENCE, Environment
+from f1sim.strategy.environment import REFERENCE, Environment
 from f1sim.strategy.evaluate import FEATURES, F, Evaluation, summarise
 from f1sim.strategy.optimiser import EXACT, Optimisation
 from f1sim.strategy.pool import Candidate, Plan, configure
@@ -122,7 +122,7 @@ def store(o: Optimisation, root: Path, report: str, *, created: datetime, worker
         "schema_version": SCHEMA_VERSION, "kind": KIND, "optimisation_id": run_id, "created": format_utc(created),
         "event_id": t.event_id, "event_name": t.event_name, "n_laps": t.n_laps, "synthetic": t.synthetic,
         "data_snapshot_id": t.dataset_id, "engine_version": MODEL_VERSION,
-        "model_versions": {k: MODEL_OF.get(k, k) for k in envs}, "code_version": commit, "code_dirty": dirty,
+        "model_versions": {k: e.model for k, e in envs.items()}, "code_version": commit, "code_dirty": dirty,
         "config_hash": config_hash(o), "params_hash": {k: e.layers.resolve().content_hash for k, e in envs.items()},
         "template_hash": {k: e.template.content_hash() for k, e in envs.items()},
         "objective": o.weights, "mode": o.mode, "settings": dataclasses.asdict(o.settings),
@@ -226,7 +226,7 @@ def rebuild(record: Record, data_dir: Path, tyres: str, workers: int = 1) -> Env
     builder = ModelBuilder(snapshot_by_id(data_dir, m["data_snapshot_id"]), settings, master_seed=m["master_seed"], workers=workers)
     builder.check_event(m["event_id"])
     builder.prefetch(m["event_id"], workers)
-    env = build_environments(builder, m["event_id"], (tyres,))[tyres]
+    env = build_environments(builder, m["event_id"], (tyres,), m["model_versions"])[tyres]
     check_environment(record, env)
     return env
 

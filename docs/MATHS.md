@@ -78,6 +78,19 @@ Team and driver terms are random effects with estimated variances, which is what
 
 **Segment-type profile.** Telemetry gives speed about every 0.27 s. Integrating speed gives distance; the time between two distances is a segment time. One lap is too coarse (a 150 m segment spans only six samples), so segment times are averaged over all representative laps of a stint. `car(g, type)` is the team's average fractional gap to the field median in each segment type, pooled over events, with a bootstrap interval. The four type effects are then scaled so that they add up to the team's lap-level offset.
 
+### 1.5 The distribution of the pace errors (D-062)
+
+A team's or driver's race pace is predicted before the race. Its error e is known afterwards, as a fraction of the lap. Each earlier race gives such errors, predicted from the races before it.
+
+- **Models v1 to v6:** e ~ Normal(0, s²), where s² is the mean square of the earlier errors, pooled with a prior.
+- **Variants v7 and v7b:** e = s × T, with T Student-t with 4 degrees of freedom. s is the maximum of the likelihood times a scaled inverse chi-square prior, found by the EM steps
+  - weight of each error: `w = 5 / (4 + e² / s²)`, so a large miss counts little;
+  - new scale: `s² = (Σ w e² + W s₀²) / (n + W)`, with the prior scale s₀ worth W = 22 errors.
+- **v7b** does this separately for the faster and the slower half of the teams, with the common scale as the prior.
+- **Variant v7c:** Normal with s = 1.4826 × the median of |e|, pooled in the same way.
+
+A simulation draws z from a standard normal in every variant, and the t variants use the Student-t value at the same probability. So the variants share their random numbers.
+
 ---
 
 ## 2. Circuit segmentation
@@ -561,7 +574,7 @@ Everything is driven by the master seed, so a rerun gives the same ranking. Evol
   - a team's second car waits when both stop on one lap.
 
   The current model alone would stop every rival on the same lap and let none react to a Safety Car.
-- **Two sets of tyre costs** (R-27), each searched and scored separately: the lap-time fit's (model v5b) and the plan-choice fit's (model v5).
+- **Two sets of tyre costs** (R-27), each searched and scored separately: the lap-time fit's (model v7b) and the plan-choice fit's (model v7d; D-064).
 - **Screening.** Every legal sequence, with stops every 7 laps, runs on the same 16 simulations; the count then doubles to 256.
 - **Dropping a plan.** With d_i = X_i(plan) − X_i(best), a plan is dropped when mean(d) + t × sd(d)/√n < 0, t at 99% with n − 1 degrees of freedom, unless it is distinguishably better than the best on points, wins or podiums. The level is above the report's 95% because the best was itself picked, out of hundreds, for looking good.
 - **The budget.** A round simulates at most 6,000 new races. If more plans are still in, the lowest means are cut, and the report counts them.
@@ -617,6 +630,14 @@ Baselines that give only an order are turned into probabilities using the freque
 ## 18. Sensitivity analysis
 
 For the parameters that are `estimated` or `assumed`, each is moved by plus and minus one standard deviation with all random numbers held fixed, and the change in Ferrari's expected points and finishing positions is recorded. A parameter is listed in the report as "matters" if the change exceeds twice the Monte Carlo standard error of the paired difference. This is how the report names the estimates you should check first.
+
+**As built** (`f1sim sensitivity`, D-063):
+- **Steps.** One standard deviation where a parameter has one; for a Student-t spread (1.5), the point as unlikely as one sd of a normal, 1.14 scales. The others move by a stated judgement: 20% if estimated, 50% if assumed, with exceptions in `config/sensitivity.yaml`. The report marks them.
+- **What moves together.** A parameter that exists per team or driver moves alone for Ferrari and its drivers, and together for all the others. Car pace moves alone for every team.
+- **Everything else is held,** including each simulation's draw of the other parameters, so the change is paired. A step moves the centre of a parameter's distribution; the parameter is still drawn around it.
+- **By chance.** About 1 in 22 changes with no real effect pass the twice-the-standard-error test. The report states how many to expect.
+- **With a strategy,** the outcome is the points it gains over the model's plan, so the table names the estimates the advice rests on.
+- **Limit.** One parameter moves at a time, so effects that need two together are not seen.
 
 ---
 

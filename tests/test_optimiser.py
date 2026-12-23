@@ -30,7 +30,7 @@ def env(demo):
     layers = LayeredParameters(demo.layers.defaults + params, demo.layers.estimated, demo.layers.overrides)
     r = rival_rules(layers)
     cars = tuple(CarStrategy(c, (("MEDIUM", 30), ("HARD", None)), contingency=dict(r)) for c in ("ferrari:leclerc", "ferrari:hamilton"))
-    return Environment("lap_time", demo.template, layers, SimpleNamespace(fit=None), r, Strategy(REFERENCE, "", None, cars, "", ""))
+    return Environment("lap_time", demo.template, layers, SimpleNamespace(fit=None), r, Strategy(REFERENCE, "", None, cars, "", ""), "test")
 
 
 def test_every_legal_plan_on_the_grid():
