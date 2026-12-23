@@ -186,6 +186,8 @@ Results:
 
 Real-data tests read the local raw cache, are skipped with a printed reason where it is absent, and use only non-holdout rounds. The performance budget is 30 s, because run time on the laptop varies by up to about 2.5 times (LOG.md). The download tests use a fake transport and never touch the network (section 1). Markers: `integration`, `regression`, `performance`, `needs_pyarrow`, `windows`. Since P-002 (option C), tests run where the software lives, so section 2's split between the two places no longer applies.
 
+- After Stage 8c, the holdout opened (D-069): 413 passed, none skipped or failed.
+  - **`tests/test_holdout.py` (2 more tests).** Madrid is built without reading a row of Spa or of any other holdout race, and later races learn from the same races as before. Without the `opened` line the holdout is closed.
 - Stage 8c: 411 passed, none skipped or failed, run as six parts side by side in 92 s.
   - **`tests/test_grid.py` (7 tests).** Moves keep the other cars in order; pit-lane starters go behind in qualifying order; only the grid of a run changes; bad input gives a clear error; a comparison of two runs names the grid that changed (D-068).
   - **`tests/test_docs.py` (7 tests).** Every command in the README, the user guide and the template notes parses, every link in them leads somewhere, and the guide says what each kind of import does.

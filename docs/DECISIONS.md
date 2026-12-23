@@ -1089,6 +1089,18 @@ Three lists:
 - **Not on `optimise` and `compare`.** A stored optimiser run is rebuilt from the model, not from a stored grid, so a changed grid would be lost without a word.
 - **Checked:** the official grid gives the same parameters and results as before; a wrong driver, a repeated place and a place off the grid each give a clear error (`tests/test_grid.py`).
 
+### D-069 The six holdout races can be forecast, and still teach the model nothing
+- **Date:** 2026-12-23 · **Status:** decided by you at the 8c checkpoint · `config/holdout.yaml` (`opened`), `estimation/models.py` (`opened_races`)
+- **Why.** The holdout was scored once (D-065) and is used up, so refusing rounds 10, 14, 18, 21, 22 and 23 no longer protected a test. It only kept you from choosing them.
+- **Open:** `simulate`, `params`, `sensitivity`, `compare`, `optimise` and `strategy validate`, and `inspect` on their stored runs.
+- **Unchanged:**
+  - *No model learns from them.* Each is forecast from the earlier races outside the holdout, and stays hidden from every other race. So every published number stays valid.
+  - *`validate backtest` refuses them,* and the final evaluation cannot be run a second time.
+  - *Segments and profiles leave them out,* because their telemetry was never downloaded.
+- **The cost:** a forecast of a late race knows less than it could. Letting the model learn from the six would change every later forecast, so it would be a new model version with its own backtest.
+- **A later season's holdout is closed** until its file carries an `opened` line.
+- **Checked:** for all six races, the parameters equal the final evaluation's (12 of 12 sets), and `simulate` at its seeds gives the same forecasts (2,313 of 2,313 probabilities).
+
 ---
 
 ## Assumptions in force

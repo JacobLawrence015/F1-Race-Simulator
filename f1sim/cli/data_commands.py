@@ -73,7 +73,7 @@ def cmd_event_show(args: argparse.Namespace) -> int:
     print(f"race start {e.race_start:%Y-%m-%d %H:%M} UTC · format {e.format} · holdout {'yes' if e.holdout else 'no'} · "
           f"snapshot {view.snapshot_id}")
     if e.holdout:
-        print("holdout race (P-005): row counts only; its results are not shown")
+        print("holdout race (P-005): it can be forecast (D-069), but no model learns from it")
     if pd.notna(e.lap_length_m):
         print(f"lap {e.lap_length_m:.0f} m · scheduled laps {e.scheduled_laps} (FIA circuit map and RACE-01/02)")
     grids = view.table("grids", event_id=args.event_id)

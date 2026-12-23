@@ -32,7 +32,7 @@ Version 1, 2026-11-10. The brief's Section 17 stays the base. This file records 
 - Stage 8 is split (D-062):
   - 8a (calibration review: the three v7 variants; `f1sim sensitivity`, D-063): done, 2026-12-23; you said "yes, switch to v7b, commit and continue" (D-064). **v7b is the current model.**
   - 8b (rounds 21 to 23 frozen, with your permission; the holdout evaluated once, with the final model, by the protocol of D-065): done, 2026-12-23; you said "yes, commit and start 8c" (commit `4e1fc85`). v7b beats the baselines on all six races.
-  - 8c (performance, D-067; the starting grid, D-068; README and user guide): at its checkpoint, 2026-12-23.
+  - 8c (performance, D-067; the starting grid, D-068; README and user guide): done, 2026-12-23; you said "yes, commit and open the six held-back races" (commit `b8d7d8f`). The races are open since (D-069). **Stage 8 is complete.**
 
 ## 1. Decisions needed from you
 

@@ -37,7 +37,7 @@ class RunInputs:
 def add_arguments(p: argparse.ArgumentParser) -> None:
     race = p.add_mutually_exclusive_group()
     race.add_argument("--demo", action="store_true", help="use the labelled synthetic demo dataset")
-    race.add_argument("--event", metavar="ID", help="a completed, non-holdout 2026 race, for example 2026-19-rodriguez")
+    race.add_argument("--event", metavar="ID", help="a completed 2026 race, for example 2026-19-rodriguez")
     p.add_argument("--model", help="with --event: run exactly this model (default: the current model)")
     p.add_argument("--strategy", metavar="FILE", help="a strategy file for the primary team's cars")
     p.add_argument("--tyres", choices=tuple(TYRES),
@@ -88,7 +88,7 @@ def on_strategy_race(env, strategy=None) -> tuple[RaceTemplate, LayeredParameter
 
 def _event_inputs(args: argparse.Namespace, workers: int, seed: int) -> tuple[Settings, RaceTemplate, LayeredParameters, RegulationSet, str, str, str, object]:
     from f1sim.data.snapshot import latest_snapshot
-    from f1sim.estimation.models import CURRENT_MODEL, ModelBuilder
+    from f1sim.estimation.models import CURRENT_MODEL, ModelBuilder, opened_races
     from f1sim.strategy.environment import TYRE_LABEL, build_environments
     from f1sim.strategy.files import apply_to, load_strategy
 
@@ -96,7 +96,8 @@ def _event_inputs(args: argparse.Namespace, workers: int, seed: int) -> tuple[Se
         raise ConfigError("--model runs exactly that model and --tyres the race strategies are scored in: give one of them")
     settings, _ = load_defaults()
     strategy = load_strategy(args.strategy) if args.strategy else None
-    builder = ModelBuilder(latest_snapshot(_data_dir(args), args.season), settings, master_seed=seed, workers=workers)
+    snapshot = latest_snapshot(_data_dir(args), args.season)
+    builder = ModelBuilder(snapshot, settings, master_seed=seed, workers=workers, reveal=opened_races(snapshot))
     builder.check_event(args.event)
     if builder.warning():
         print(f"warning: {builder.warning()}", file=sys.stderr)

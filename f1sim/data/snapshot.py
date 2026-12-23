@@ -41,6 +41,12 @@ def holdout_rounds(season: int) -> set[int]:
     return set(raw["rounds"]) if int(raw["season"]) == season else set()
 
 
+def holdout_opened(season: int) -> bool:
+    """Whether the commands may forecast the season's holdout races (D-069)."""
+    raw = yaml.safe_load(HOLDOUT_FILE.read_text(encoding="utf-8"))
+    return int(raw["season"]) == season and bool(raw.get("opened"))
+
+
 def _content_hash(frames: dict[str, pd.DataFrame]) -> str:
     h = hashlib.sha256()
     for name in sorted(frames):

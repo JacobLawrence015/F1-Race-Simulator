@@ -1,6 +1,7 @@
 """Stage 8b: the one-shot holdout evaluation (D-065), rehearsed on ordinary scored races that pretend to be held out.
 
-Nothing here builds, scores or prints a race of the real holdout. The real-data tests are skipped without the local snapshot."""
+No test scores a race of the real holdout. Since the holdout was opened to the commands (D-069), one is built here, to show
+that it stays hidden from every other race's model. The real-data tests are skipped without the local snapshot."""
 from __future__ import annotations
 
 import json
@@ -29,7 +30,7 @@ REAL = {"2026-10-spa", "2026-14-madring", "2026-18-americas"}
 def pretend(monkeypatch):
     true = models.holdout_event_ids
     fake = lambda snapshot, at: true(snapshot, at) | set(PRETEND)  # noqa: E731
-    for module in (models, backtest, h):
+    for module in (models, backtest):
         monkeypatch.setattr(module, "holdout_event_ids", fake)
     return latest_snapshot(ROOT / "data", 2026), load_defaults()[0]
 
@@ -131,3 +132,42 @@ def test_the_expected_range_covers_new_races_as_often_as_it_says():
 def test_the_protocol_names_the_current_model_last():
     p = h.load_protocol()
     assert p.models == ("v5b", "v7b") and p.models[-1] == models.CURRENT_MODEL and p.simulations == 1000 and p.seed == 20261112
+
+
+# --- the holdout opened to the commands, after it was scored (D-069) ----------------------------------
+
+HELD = ("2026-10-spa", "2026-14-madring", "2026-18-americas", "2026-21-vegas", "2026-22-losail", "2026-23-yas_marina")
+
+
+@needs_data
+@pytest.mark.integration
+def test_an_opened_race_is_built_and_no_model_learns_from_it():
+    snapshot, settings = latest_snapshot(ROOT / "data", 2026), load_defaults()[0]
+    opened = models.opened_races(snapshot)
+    assert opened == tuple(e for e in HELD if e in opened) and REAL <= set(opened)
+    Tracing.reads = []
+    b = models.ModelBuilder(snapshot, settings, master_seed=1, view_factory=Tracing, reveal=opened)
+    b.check_event("2026-14-madring")
+    inputs = b.build("v7b", "2026-14-madring")
+    assert inputs.template.event_id == "2026-14-madring" and len(inputs.template.grid) == b.prerace("2026-14-madring").n == 21
+    start = b.start_of["2026-14-madring"].to_pydatetime()
+    seen = set().union(*(ev for _, ev in Tracing.reads))
+    assert all(as_of <= start for as_of, _ in Tracing.reads) and seen & set(HELD) == {"2026-14-madring"}     # not Spa, four rounds earlier
+    assert not set(b.earlier("2026-20-interlagos")) & set(HELD) and not set(b.candidates) & set(HELD)
+    plain = models.ModelBuilder(snapshot, settings, master_seed=1)
+    assert b.earlier("2026-20-interlagos") == plain.earlier("2026-20-interlagos")                             # opening teaches the model nothing
+    with pytest.raises(LeakageError, match="holdout"):
+        plain.check_event("2026-14-madring")
+
+
+@needs_data
+@pytest.mark.integration
+def test_the_holdout_stays_closed_until_its_file_says_opened(monkeypatch, tmp_path):
+    from f1sim.data import snapshot as snap
+
+    text = snap.HOLDOUT_FILE.read_text(encoding="utf-8")
+    assert snap.holdout_opened(2026) and not snap.holdout_opened(2027)
+    closed = tmp_path / "holdout.yaml"
+    closed.write_text("\n".join(line for line in text.splitlines() if not line.startswith("opened:")), encoding="utf-8")
+    monkeypatch.setattr(snap, "HOLDOUT_FILE", closed)
+    assert not snap.holdout_opened(2026) and models.opened_races(latest_snapshot(ROOT / "data", 2026)) == ()

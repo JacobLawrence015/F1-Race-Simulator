@@ -20,7 +20,7 @@ def _view(args: argparse.Namespace) -> DataView:
     now = datetime.now(timezone.utc)
     hold = holdout_event_ids(snap, now)
     if args.event_id in hold:
-        raise ConfigError(f"{args.event_id} is in the frozen holdout (D-037): it was held back to test the finished model and cannot be chosen")
+        raise ConfigError(f"{args.event_id} is in the frozen holdout (D-037): its telemetry is not downloaded")
     return DataView(snap, now, exclude_events=hold)
 
 

@@ -13,13 +13,13 @@ from f1sim.errors import ConfigError, StrategyValidationError
 def _builder(args: argparse.Namespace, seed: int = 0, workers: int = 1):
     from f1sim.config.layers import load_defaults
     from f1sim.data.snapshot import latest_snapshot
-    from f1sim.estimation.models import ModelBuilder
+    from f1sim.estimation.models import ModelBuilder, opened_races
     from f1sim.paths import default_data_dir
 
     settings, _ = load_defaults()
     data_dir = Path(args.data_dir) if args.data_dir else default_data_dir()
     snapshot = latest_snapshot(data_dir, args.season)
-    builder = ModelBuilder(snapshot, settings, master_seed=seed, workers=workers)
+    builder = ModelBuilder(snapshot, settings, master_seed=seed, workers=workers, reveal=opened_races(snapshot))
     builder.check_event(args.event)
     if builder.warning():
         print(f"warning: {builder.warning()}", file=sys.stderr)
@@ -268,7 +268,7 @@ def add_commands(sub) -> None:
     p.set_defaults(func=cmd_strategy_show)
     p = ssub.add_parser("validate", help="check a strategy against a race and its regulations")
     p.add_argument("file")
-    p.add_argument("--event", required=True, help="a completed, non-holdout event id")
+    p.add_argument("--event", required=True, help="the id of a completed race")
     p.add_argument("--model", help="the model that builds the race (default: the current model)")
     common(p)
     p.set_defaults(func=cmd_strategy_validate)
@@ -283,7 +283,7 @@ def add_commands(sub) -> None:
     p.set_defaults(func=cmd_strategy_create)
 
     p = sub.add_parser("optimise", help="search for the Ferrari cars' strategies and compare them with yours (Stage 6b)")
-    p.add_argument("--event", required=True, help="a completed, non-holdout event id")
+    p.add_argument("--event", required=True, help="the id of a completed race")
     p.add_argument("--manual", nargs="+", metavar="FILE", help="strategy files to evaluate alongside")
     p.add_argument("--objective", default="points", help="points, win, podium, or weights such as points=1,win=10 (default points)")
     p.add_argument("--mode", choices=("joint", "independent"), default="joint", help="optimise the two cars together (default) or each on its own")
@@ -301,7 +301,7 @@ def add_commands(sub) -> None:
 
     p = sub.add_parser("compare", help="compare strategies on common random numbers, with paired intervals (Stage 6a)")
     p.add_argument("files", nargs="+", help="strategy files")
-    p.add_argument("--event", required=True, help="a completed, non-holdout event id")
+    p.add_argument("--event", required=True, help="the id of a completed race")
     p.add_argument("--tyres", choices=tuple(TYRE_CHOICES), default="both", help="tyre costs to score under (R-27; default both)")
     p.add_argument("--model", help="run exactly this model instead, with every rival on its common plan (as in Stage 6a)")
     p.add_argument("-n", "--simulations", type=int, default=1000)

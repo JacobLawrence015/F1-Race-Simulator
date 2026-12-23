@@ -14,7 +14,7 @@ from typing import Callable
 from f1sim.config.layers import Settings
 from f1sim.data.asof import DataView
 from f1sim.data.history import missing_history
-from f1sim.data.snapshot import Snapshot, holdout_rounds
+from f1sim.data.snapshot import Snapshot, holdout_opened, holdout_rounds
 from f1sim.errors import ConfigError, LeakageError
 from f1sim.estimation.history import FactsCache, race_facts
 from f1sim.estimation.prerace import PreRace, read_prerace
@@ -58,9 +58,26 @@ def holdout_event_ids(snapshot: Snapshot, at: datetime) -> set[str]:
     return flagged | set(ev.loc[ev["round"].isin(rounds), "event_id"])
 
 
+def holdout_races(snapshot: Snapshot) -> tuple[list[str], list[str]]:
+    """The completed holdout races, and those still without data, in round order."""
+    at = parse_utc(snapshot.manifest["created"])
+    held = holdout_event_ids(snapshot, at)
+    ev = DataView(snapshot, at, exclude_events=held).table("events").sort_values("round")        # the schedule only
+    ev = ev[ev["event_id"].isin(held)]
+    done = ev["completed"].fillna(False).astype(bool)
+    return list(ev.loc[done, "event_id"]), list(ev.loc[~done, "event_id"])
+
+
+def opened_races(snapshot: Snapshot) -> tuple[str, ...]:
+    """The holdout races a command may forecast (`ModelBuilder(reveal=...)`): the completed ones, once the holdout has been
+    opened (D-069). They stay hidden from each other and from every other race's model."""
+    return tuple(holdout_races(snapshot)[0]) if holdout_opened(int(snapshot.manifest["season"])) else ()
+
+
 class ModelBuilder:
-    """Builds `build(model, event_id)` for the completed non-holdout races of a snapshot. `reveal` names holdout races for
-    the final evaluation (D-065): each may be built, from the earlier non-holdout races; it stays hidden from the others."""
+    """Builds `build(model, event_id)` for the completed non-holdout races of a snapshot. `reveal` names holdout races that
+    may be built too, for the final evaluation (D-065) or since they were opened (`opened_races`, D-069): each from the earlier
+    non-holdout races, and hidden from the others."""
 
     def __init__(self, snapshot: Snapshot, settings: Settings, *, master_seed: int = 0, workers: int = 1,
                  view_factory: ViewFactory = DataView, reveal: tuple[str, ...] = ()) -> None:
@@ -95,7 +112,7 @@ class ModelBuilder:
         if event_id in self.reveal:
             return
         if event_id in self.holdout:
-            raise LeakageError(f"{event_id} is in the frozen holdout (P-005, D-037): it was held back to test the finished model and cannot be chosen")
+            raise LeakageError(f"{event_id} is in the frozen holdout (P-005, D-037) and is not open in snapshot {self.snapshot.snapshot_id}")
         if event_id not in self.candidates:
             raise ConfigError(f"{event_id} is not a completed race in snapshot {self.snapshot.snapshot_id}")
 

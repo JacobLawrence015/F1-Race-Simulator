@@ -216,14 +216,15 @@ def rebuild(record: Record, data_dir: Path, tyres: str, workers: int = 1) -> Env
     """The race the run was scored in, built again from the snapshot it names and checked against its hashes."""
     from f1sim.config.layers import load_defaults
     from f1sim.data.snapshot import snapshot_by_id
-    from f1sim.estimation.models import ModelBuilder
+    from f1sim.estimation.models import ModelBuilder, opened_races
     from f1sim.strategy.environment import build_environments
 
     m = record.manifest
     if tyres not in m["params_hash"]:
         raise ConfigError(f"this run was scored under {', '.join(m['params_hash'])} costs, not {tyres}")
     settings, _ = load_defaults()
-    builder = ModelBuilder(snapshot_by_id(data_dir, m["data_snapshot_id"]), settings, master_seed=m["master_seed"], workers=workers)
+    snapshot = snapshot_by_id(data_dir, m["data_snapshot_id"])
+    builder = ModelBuilder(snapshot, settings, master_seed=m["master_seed"], workers=workers, reveal=opened_races(snapshot))
     builder.check_event(m["event_id"])
     builder.prefetch(m["event_id"], workers)
     env = build_environments(builder, m["event_id"], (tyres,), m["model_versions"])[tyres]

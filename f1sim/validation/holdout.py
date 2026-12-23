@@ -22,9 +22,8 @@ from f1sim.config.layers import Settings, read_yaml
 from f1sim.data.asof import DataView
 from f1sim.data.snapshot import Snapshot
 from f1sim.errors import ConfigError
-from f1sim.estimation.models import ModelBuilder, holdout_event_ids, race_seed
+from f1sim.estimation.models import ModelBuilder, holdout_races, race_seed
 from f1sim.experiments.storage import read_table
-from f1sim.models.params import parse_utc
 from f1sim.paths import code_version
 from f1sim.validation.backtest import BacktestResult, outcome_of, run_backtest, simulator_forecast
 
@@ -47,16 +46,6 @@ def load_protocol(path: Path | None = None) -> Protocol:
         return Protocol(tuple(raw["models"]), int(raw["seed"]), int(raw["simulations"]), str(raw["reference"]), int(raw["bootstrap"]))
     except (KeyError, TypeError, ValueError) as exc:
         raise ConfigError(f"{path.name}: malformed ({exc})") from None
-
-
-def holdout_races(snapshot: Snapshot) -> tuple[list[str], list[str]]:
-    """The completed holdout races, and those still without data, in round order."""
-    at = parse_utc(snapshot.manifest["created"])
-    held = holdout_event_ids(snapshot, at)
-    ev = DataView(snapshot, at, exclude_events=held).table("events").sort_values("round")        # the schedule only
-    ev = ev[ev["event_id"].isin(held)]
-    done = ev["completed"].fillna(False).astype(bool)
-    return list(ev.loc[done, "event_id"]), list(ev.loc[~done, "event_id"])
 
 
 def check(snapshot: Snapshot, settings: Settings, protocol: Protocol, races: list[str], *, workers: int, simulations: int = 20,

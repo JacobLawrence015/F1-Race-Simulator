@@ -1139,3 +1139,15 @@ You approved the optimiser-run format and said "commit and continue". 6b was com
 - **`--grid` does not work on `compare` and `optimise`.**
 
 **Next step:** your decision on those points; then version 1.0.
+
+### After Stage 8c: the six holdout races opened (D-069)
+
+8c was committed as `b8d7d8f`. You asked for the six held-back races to be opened.
+
+- **They can now be chosen** in `simulate`, `params`, `sensitivity`, `compare`, `optimise` and `strategy validate`. All 23 races of the season can be forecast.
+- **The model still learns nothing from them,** so every published number stays valid. `validate backtest` still refuses them.
+- **Checked on all six:** `simulate` and `compare` run, the parameters equal the final evaluation's, and so do all 2,313 forecast probabilities. The optimiser was run at Madrid and Abu Dhabi, and a race of each stored run repeats exactly.
+
+**Test evidence:** 413 passed, none skipped or failed.
+
+**Decided by you:** the six kinds of import that no model uses are fine for version 1.0. They are stored with their source, and the user guide says that they change no result.

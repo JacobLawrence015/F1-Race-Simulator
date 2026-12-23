@@ -4,3 +4,6 @@
 season: 2026
 rounds: [10, 14, 18, 21, 22, 23]
 decision: P-005
+# Since the final evaluation (D-065) the commands may forecast these races (D-069). No model learns from them, and a
+# backtest still refuses them. Without this line they are closed.
+opened: 2026-12-23

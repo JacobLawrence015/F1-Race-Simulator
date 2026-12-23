@@ -63,7 +63,7 @@ uv run f1sim grid show --event 2026-19-rodriguez
 - `event show` lists the race's sessions and how much data each has.
 - `grid show` puts qualifying beside the official grid and the one computed from qualifying and the penalties.
 
-**Six races cannot be chosen:** Spa, Madrid, Austin, Las Vegas, Qatar and Abu Dhabi. They were held back to test the finished model, and the commands still refuse them. That leaves 17.
+**Six races are marked `HOLDOUT`:** Spa, Madrid, Austin, Las Vegas, Qatar and Abu Dhabi. They were held back to test the finished model. You can forecast them like any other race, but the model never learns from them. So a forecast of Abu Dhabi does not know what happened in Las Vegas and Qatar, which a real one would have. `validate backtest` leaves these six out, and [section 11](#11-where-a-car-gains-and-loses) has no telemetry for them.
 
 ## 3. Forecast it
 
@@ -243,7 +243,7 @@ uv run f1sim profiles drivers
 - **Weather is not in the current model.** It treats every race as dry.
 - **Energy deployment, car set-up and team orders are not modelled.**
 
-Score the current model and the one before it on the 17 open races yourself:
+Score the current model and the one before it on the other 17 races yourself:
 
 ```powershell
 uv run f1sim validate backtest --models v5b,v7b --seed 20261112
@@ -283,7 +283,7 @@ Most of a forecast's 18 seconds goes on estimating the model from the earlier ra
 
 ## 15. When something goes wrong
 
-- **"in the frozen holdout":** the race is one of the six in section 2.
+- **"in the frozen holdout":** the race is one of the six in section 2, and this command leaves them out.
 - **No snapshot, or missing data:** run `uv run f1sim data snapshot`, and `uv run f1sim data freeze` first if nothing has been downloaded.
 - **A parameter is not known:** list the names with `uv run f1sim params show --event 2026-19-rodriguez`.
 - **An older run cannot be read or reproduced exactly:** its report says which code and data it used.

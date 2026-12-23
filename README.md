@@ -14,7 +14,7 @@ A Monte Carlo race simulator and strategy-analysis tool for the 2026 Formula 1 s
 ## Status
 
 - All planned stages (0 to 8) are built: the engine, the models, the strategy optimiser, reporting with graphs and exports, the evaluation on held-out races, and the [user guide](docs/USER_GUIDE.md).
-- 411 automated tests pass.
+- 413 automated tests pass.
 - The current model is v7b. Every model version and its backtest results are in [`docs/MODEL_PERFORMANCE.md`](docs/MODEL_PERFORMANCE.md), including the versions that were not kept. On six races held out from all modelling, scored once, it beat grid order and qualifying pace every time. Six races are a sanity check: the model is not yet accurate enough to rely on.
 
 ## How it is built
