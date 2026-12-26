@@ -35,8 +35,8 @@ Version 1, 2026-11-10. The brief's Section 17 stays the base. This file records 
   - 8c (performance, D-067; the starting grid, D-068; README and user guide): done, 2026-12-23; you said "yes, commit and open the six held-back races" (commit `b8d7d8f`). The races are open since (D-069). **Stage 8 is complete.**
 - Stage 9, the what-if page (D-070), is new work after the brief's stages. You approved its plan on 2026-12-23. It has three steps:
   - 9a (behind the page: the prepared races, the answers and the local server, `f1sim app`): done, 2026-12-23; you said "yes, commit and build the page" (commit `ede6b25`).
-  - 9b (the page itself, by the approved mock-up): done and at its checkpoint, 2026-12-26.
-  - 9c (examples from real grid drops, user guide, README; version 1.1.0): next.
+  - 9b (the page itself, by the approved mock-up): done, 2026-12-26; you said "yes, commit and start step 3" (commit `a5d909e`).
+  - 9c (examples from real grid drops, user guide, README): done and at its checkpoint, 2026-12-26. Version 1.1.0 waits for your word.
 
 ## 1. Decisions needed from you
 

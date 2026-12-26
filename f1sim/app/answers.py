@@ -23,6 +23,7 @@ from f1sim.reporting.history import difference
 
 KEPT = 64         # questions whose simulated races stay in memory, about 0.35 MB each
 WORTH_SAYING = 0.095      # places or points: a clear but smaller change is not worth a sentence
+DROP = 3          # places lost between qualifying and the start that make a good example
 
 
 def _per_race(runs: Runs, car: int, team: list[int]) -> dict[str, np.ndarray]:
@@ -75,8 +76,13 @@ class Answers:
         self._lock = Lock()
 
     def overview(self) -> dict[str, Any]:
-        """What can be asked: the races, and the starters of each in their real order."""
-        return {"model": CURRENT_MODEL, "races": [race.page for race in self.races.values()]}
+        """What can be asked: the races, and the starters of each in their real order. The examples are the real grid drops,
+        the biggest first: what if that driver had started where they qualified?"""
+        drops = [(start - who["qualifying"], who["qualifying"], race_id, who["driver"]) for race_id, race in self.races.items()
+                 for start, who in enumerate(race.page["starters"], 1) if who["qualifying"] and start - who["qualifying"] >= DROP]
+        return {"model": CURRENT_MODEL, "races": [race.page for race in self.races.values()],
+                "examples": [{"race": race_id, "driver": driver, "place": place}
+                             for _, place, race_id, driver in sorted(drops, key=lambda d: (-d[0], d[1]))]}
 
     def ask(self, race_id: str, driver: str, place: int, n: int | None = None, stop: Callable[[], bool] = lambda: False) -> dict[str, Any] | None:
         """The forecast before and after moving `driver` to `place`, from `n` simulated races of the moved start (default: all).

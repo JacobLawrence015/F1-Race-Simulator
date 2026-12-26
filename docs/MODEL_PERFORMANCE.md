@@ -614,6 +614,24 @@ Exact RPS means, other minus v5b: v7 −0.00007 (better in 11 races of 17), v7b 
 
 **Limits.** Six races are a sanity check. Resampling only six makes intervals too narrow. Lap times are the same under both models, because they differ only in how the pace errors are spread.
 
+## Real grid drops (Stage 9c)
+
+**Does the model charge the right price for a low start?** Measured on 2026-12-26 for the what-if page (D-070). No model was changed.
+- Model v7b, code `a5d909e`, snapshot `2026@20261223T152517Z-e53eae63`, engine `stage5d-weather`, seed 1, 1,000 simulations per race from the official grid. Regulations as in force at each race. All 23 completed races, the six holdout races included.
+- **The cars:** 29 starters began at least three places below where they qualified, all after penalties, in 13 races. 22 of them had new power unit parts. 27 were classified.
+- **The measure:** the real finishing place minus the average place forecast for the car when it finishes. Fewer cars dropped out than forecast, which moves everyone back, so the dropped cars are compared with all other finishers. A minus means that they did better. 95% intervals from resampling whole races.
+
+| Dropped cars against the other finishers | Cars | In places | In ranks among the finishers |
+|---|---|---|---|
+| All 23 races | 27 | −0.94 [−1.83, +0.24] | −1.35 [−2.26, −0.15] |
+| The 17 scored races | 18 | −1.20 [−2.07, +0.04] | −1.48 [−2.65, +0.25] |
+| The 6 holdout races | 9 | −0.41 [−2.15, +2.49] | −1.09 [−2.22, +0.78] |
+
+- **Reading:** dropped cars finished about one place higher than the model expected. That is what a cost of a low start that is too high would look like, and it fits R-25 (too few passes in the engine). It is not proof: five of the six intervals include zero. Within the 13 races alone it is −1.13 places [−2.08, +0.08].
+- **Another explanation is the new engine parts,** which the model does not know about. With them the difference is −1.30 places [−2.18, −0.13] (21 cars), without them +0.29 [−1.41, +2.15] (6 cars). I made this split after seeing the first result, and six cars are few.
+- **For the page:** the real gain from a better start may be smaller than it says.
+- If a model change follows, it has to be declared and measured on the 17 scored races alone.
+
 ## Not yet run
 
 | Baseline | Status |

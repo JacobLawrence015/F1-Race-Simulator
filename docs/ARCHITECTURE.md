@@ -149,10 +149,10 @@ legacy/  the pre-existing scripts, if you approve P-003
 
 **Built in Stage 8c** (D-067, D-068): `cli/grid_commands.py`; the speed work, which changes no result; [`USER_GUIDE.md`](USER_GUIDE.md), whose commands `tests/test_docs.py` checks.
 
-**Built in Stages 9a and 9b** (D-070): the `app` package and `cli/app_commands.py`.
+**Built in Stages 9a to 9c** (D-070): the `app` package and `cli/app_commands.py`.
 - `app/pool.py`: worker processes that stay open between questions.
 - `app/races.py`: the prepared races and when they are out of date.
-- `app/answers.py`: one answer from two sets of simulated races.
+- `app/answers.py`: one answer from two sets of simulated races, and the examples from real grid drops.
 - `app/server.py`: the local web server.
 - `app/page.html`: the page. One file that loads nothing from elsewhere: it asks the server and draws the answer.
 

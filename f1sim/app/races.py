@@ -98,12 +98,15 @@ def _names(builder: ModelBuilder) -> tuple[dict[str, str], dict[str, str]]:
 def _page(builder: ModelBuilder, template: RaceTemplate, drivers: dict[str, str], teams: dict[str, str]) -> dict[str, Any]:
     event = builder.events.set_index("event_id").loc[template.event_id]
     qualifying = _qualifying(builder.view_at(template.event_id), template.event_id)
+    pre = builder.prerace(template.event_id)
+    pit_lane = {d for d, there in zip(pre.driver_ids, pre.pit_lane_start) if there}         # they stand behind the grid
     by_car = {e.car_id: e for e in template.entries}
     return {
         "race": template.event_id, "round": int(event["round"]),
         **{k: str(event[k]) for k in ("name", "circuit_name", "locality", "country")},
         "starters": [{"driver": e.driver_id, "code": e.driver_code, "name": drivers.get(e.driver_id, e.driver_id.split("_")[-1].capitalize()),
-                      "team": e.team_id, "team_name": teams.get(e.team_id, e.team_id), "qualifying": qualifying.get(e.driver_id)}
+                      "team": e.team_id, "team_name": teams.get(e.team_id, e.team_id), "qualifying": qualifying.get(e.driver_id),
+                      "pit_lane": e.driver_id in pit_lane}
                      for e in (by_car[c] for c in template.grid)],
     }
 

@@ -1,6 +1,6 @@
 # User guide
 
-How to forecast a 2026 race, try your own strategies and see how far to trust the answers. Every command runs in PowerShell from the project folder.
+How to forecast a 2026 race, try your own strategies and see how far to trust the answers. Every command runs in PowerShell from the project folder. Once the data is there ([section 1](#1-set-up)), the easiest way in is the page in your browser, in [section 5](#5-ask-what-if).
 
 `RUN_ID` stands for the id a command printed when it saved a run, such as `20261223T155234Z-2026-19-rodriguez-v7b-9ce9bc9c`. A unique start of it is enough: `20261223T1552`.
 
@@ -95,6 +95,33 @@ uv run f1sim inspect RUN_ID --sim 425 --cars LEC,HAM --against VER --laps
 `--pick` takes Ferrari's `best`, `median` or `worst` race by points; `--sim` takes any race by number. The report gives the finishing order, the events, each stint and stop, and where the time against another car came from. The race is simulated again from the stored settings and checked against the original.
 
 ## 5. Ask what if
+
+### In your browser
+
+This opens a page that answers one question for any driver in any completed race: what if they had started somewhere else?
+
+```powershell
+uv run f1sim app
+```
+
+![The page: what if Lawson had started 8th in Mexico City?](reports/what-if-page.png)
+
+- **Ask** with the three lists, or click a place in the picture of the grid. "Try" suggests drivers whom a penalty really sent back three places or more: those of the race you chose, then the biggest of the season.
+- **Grey is the forecast from the real start, blue from the place you chose.** Neither is the real result.
+- **The real start** is the official grid, published before the race. A start from the pit lane counts as the end of the grid: the model leaves out the wait at the pit exit.
+- **The answer sharpens while you watch,** from 200 to 1,000 simulated races. "Give or take" is a 95% interval for luck alone. As in [section 3](#3-forecast-it), it does not cover what the model gets wrong.
+- **The first start prepares every race,** which takes about a minute and a half. This happens again after new data or a new version of the simulator. Other starts take a few seconds.
+- **It runs on your computer only.** Ctrl+C in the PowerShell window stops it. `--no-browser` only prints the address.
+
+The numbers are those of `simulate`. This gives the answer in the picture:
+
+```powershell
+uv run f1sim simulate --event 2026-19-rodriguez -n 1000 --seed 1 --grid LAW=8
+```
+
+### On the command line
+
+Here you can change more than the starting place.
 
 **See the parameters and where each came from:**
 
@@ -239,6 +266,7 @@ uv run f1sim profiles drivers
 - **On six races it had never seen,** the model beat both simple rules, grid order and qualifying pace, in every race. It missed the finishing position by 1.3 places on average. Those races were easier than most: over all 23 the miss is 2.1.
 - **Six races are a sanity check, not proof.** That test is used up: a changed model needs new races.
 - **Favourites may be better than it says.** Over the season they won more often than forecast, 15 times in 23.
+- **The cost of a low start may be overstated.** This season 27 cars finished after a penalty that cost them three places or more. Against their forecasts they did about 0.9 places better than the other finishers (95% interval: 1.8 better to 0.2 worse). Most had new engine parts, which may have helped them and which the model does not know about.
 - **Strategy answers can flip** with the tyre costs, as in section 6.
 - **Weather is not in the current model.** It treats every race as dry.
 - **Energy deployment, car set-up and team orders are not modelled.**
@@ -269,6 +297,9 @@ Measured at Mexico City on a laptop with 12 logical processors, start to finish,
 
 | Command | Time |
 |---|---|
+| `app`, the first start, all 23 races | 1 min 26 s |
+| `app`, later starts | 2.5 s |
+| an answer on the page | under 1 s for the first, 2.5 s for all 1,000 races |
 | `simulate`, 1,000 races | 18 s |
 | `compare`, two strategies and the model's plan, 1,000 races each, both tyre costs | 26 s |
 | `sensitivity`, every parameter, 200 races per setting | 1 min |
@@ -285,6 +316,8 @@ Most of a forecast's 18 seconds goes on estimating the model from the earlier ra
 
 - **"in the frozen holdout":** the race is one of the six in section 2, and this command leaves them out.
 - **No snapshot, or missing data:** run `uv run f1sim data snapshot`, and `uv run f1sim data freeze` first if nothing has been downloaded.
+- **"cannot use port 8026":** the page is already open in another window. Use that one, or start a second one with `uv run f1sim app --port 8027`.
+- **"The simulator is not running any more"** on the page: start it again with `uv run f1sim app`.
 - **A parameter is not known:** list the names with `uv run f1sim params show --event 2026-19-rodriguez`.
 - **An older run cannot be read or reproduced exactly:** its report says which code and data it used.
 - **Help on any command:** add `--help`, for example `uv run f1sim simulate --help`.

@@ -44,7 +44,8 @@ def race(demo, sim):
     t, params = demo.template, demo.layers.resolve()
     by_car = {e.car_id: e for e in t.entries}
     page = {"race": t.event_id, "name": t.event_name, "starters": [
-        {"driver": by_car[c].driver_id, "code": by_car[c].driver_code, "name": by_car[c].driver_id.title(), "team_name": by_car[c].team_id.title()} for c in t.grid]}
+        {"driver": by_car[c].driver_id, "code": by_car[c].driver_code, "name": by_car[c].driver_id.title(), "team_name": by_car[c].team_id.title(),
+         "qualifying": i, "pit_lane": False} for i, c in enumerate(t.grid, 1)]}
     return Race(page, t, params, sim.finish(sim.start(RunSpec(t, params, SEED, FULL), 0, FULL)))
 
 
@@ -138,6 +139,15 @@ def test_a_car_that_is_never_classified_has_no_average_finish(race):
         race.template.event_id, race.page["starters"][0]["driver"], 1)
     assert a["before"]["finish"] is None and a["change"]["finish"] is None and a["before"]["out"] == 1
     json.dumps(a, allow_nan=False)
+
+
+def test_the_examples_are_the_real_grid_drops_the_biggest_first():
+    def race(name: str, *qualifying: int | None) -> Race:
+        return Race({"race": name, "starters": [{"driver": f"{name}{i}", "qualifying": q} for i, q in enumerate(qualifying, 1)]}, None, None, None)
+
+    races = {"a": race("a", 3, 1, 2, None), "b": race("b", 1, 2, 5, 6, 7, 3, 4), "c": race("c", 2, 3, 4, 5, 1, None)}
+    examples = Answers(races, None).overview()["examples"]           # a: one place lost at most. b: two drops of three. c: one of four
+    assert [tuple(e.values()) for e in examples] == [("c", "c5", 1), ("b", "b6", 3), ("b", "b7", 4)]
 
 
 def test_a_question_without_an_answer_is_refused(race, answers):
@@ -299,7 +309,7 @@ def test_a_real_race_gives_the_numbers_of_the_simulate_command(sim, tmp_path, mo
 
     monkeypatch.chdir(ROOT)
     monkeypatch.setattr(app_races, "RACES", 30)
-    event, said, results = "2026-03-suzuka", [], []
+    event, said, results = "2026-04-miami", [], []
     snapshot = latest_snapshot(ROOT / "data", 2026)
     prepared = prepare(snapshot, tmp_path, sim, say=said.append, only=(event,))
     assert list(prepared) == [event] and [p.name for p in tmp_path.iterdir()] == [f"{event}.json"] and len(said) == 2
@@ -312,7 +322,8 @@ def test_a_real_race_gives_the_numbers_of_the_simulate_command(sim, tmp_path, mo
         prepare(snapshot, tmp_path, sim, only=())
 
     page = again[event].page
-    assert page["name"] == "Japanese Grand Prix" and page["round"] == 3 and len(page["starters"]) == len(again[event].template.grid)
+    assert page["name"] == "Miami Grand Prix" and page["round"] == 4 and len(page["starters"]) == len(again[event].template.grid)
+    assert [s["code"] for s in page["starters"] if s["pit_lane"]] == ["HAD"] == [page["starters"][-1]["code"]]           # behind the grid
     russell = next(s for s in page["starters"] if s["driver"] == "russell")
     assert (russell["code"], russell["name"], russell["team"], russell["team_name"]) == ("RUS", "Russell", "mercedes", "Mercedes")
 

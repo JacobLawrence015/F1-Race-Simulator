@@ -1102,7 +1102,7 @@ Three lists:
 - **Checked:** for all six races, the parameters equal the final evaluation's (12 of 12 sets), and `simulate` at its seeds gives the same forecasts (2,313 of 2,313 probabilities).
 
 ### D-070 The what-if page: a local program that answers with the ordinary engine
-- **Date:** 2026-12-23 · **Status:** plan approved by you; step 1 of 3 committed (`ede6b25`), step 2 at its checkpoint · `f1sim/app/`, `cli/app_commands.py`
+- **Date:** 2026-12-23 · **Status:** plan approved by you; steps 1 and 2 of 3 committed (`ede6b25`, `a5d909e`), step 3 at its checkpoint · `f1sim/app/`, `cli/app_commands.py`
 - **Why.** You asked for a graphical interface in the browser: what-ifs first, any team, a clean look, simple, and something others could later use. SPEC section 4 foresaw it: "a desktop or web front end can be added later".
 - **What it answers:** "What if this driver had started there?", for every completed race and every starter. An answer puts the forecast from the real grid beside the forecast with that driver moved and the others in their order, which is `--grid CODE=PLACE` (D-068).
 - **`f1sim app`** runs on your computer and nowhere else.
@@ -1119,6 +1119,11 @@ Three lists:
   - *Marked as a forecast,* the grey bars too: they are what the model expected from the real start, not what happened.
   - *For everyone:* the grid works with the arrow keys, the bars also come as a table, and screen readers are told the final answer. Light and dark follow the computer's setting.
   - *A driver who missed a race* is replaced by the team's other car there, and the page says so. They are back at the next race they started.
+- **The examples are real:** "Try" asks what if a driver had started where they qualified.
+  - *Who:* every starter who began at least three places below their qualifying place, 29 this season, all after penalties. The biggest drop comes first, then the better qualifying place.
+  - *Three at a time:* those of the chosen race, then the biggest of the season. The page opens with the biggest of all.
+- **The real start is the official grid,** published before the race. What happened to a car after that is not in it: Lawson was 7th on the grid in Las Vegas and 21st after one lap.
+- **A start from the pit lane** counts as the end of the grid, as in every forecast (D-038), and the page says so. The time lost by waiting at the pit exit is not modelled (GRID-07).
 - **Not chosen:**
   - *A web framework* (Flask, Streamlit): a new package for three addresses.
   - *Working out every answer in advance:* about 10,500 questions, some 7 hours of simulation after every change.

@@ -1222,3 +1222,31 @@ On 2026-12-26 you said "yes, commit and build the page". This is step 2 of the p
 - The three examples are the mock-up's. The README and the user guide do not mention the app yet. Both are part of step 3.
 
 **Next step:** step 3: examples from real grid drops, the user guide and the README, then version 1.1.0.
+
+### Stage 9c: finishing the what-if page (at checkpoint)
+
+On 2026-12-26 you said "yes, commit and start step 3". This is the last step of the plan (D-070).
+
+**Built:**
+- **Real examples.** "Try" asks what if a driver had started where they qualified. This season 29 starters began three or more places below that, in 13 races. The page suggests three at a time: those of the chosen race, then the biggest of the season. It opens with the biggest of all, Lawson in Mexico City.
+- **The user guide and the README** describe the page, with a picture.
+
+**Found and fixed on the way:** the page said that Lawson "really started 22nd" in Mexico City. They started from the pit lane, as happened seven other times this season. The page now says so, and which place it counts as.
+
+**Measured:** after a real grid drop, cars finished about one place higher than the model expected, compared with the other finishers (`MODEL_PERFORMANCE.md`). That is not proof, because most of them also had new engine parts. But the gain from a better start may be smaller than the page says, and the guide says so.
+
+**Checked:**
+- **The examples:** all 69 suggestions in the 23 races lead to the right question. They cover 27 of the 29 drops: São Paulo had five.
+- **The wording** of all 500 real starts, eight of them from the pit lane.
+- **The forecasts are unchanged:** the prepared races are identical to those before, apart from the pit-lane information.
+- **The guide's command** gives the numbers in its picture: all 54 are identical.
+- **The looks and the keyboard:** light at 800 pixels wide, dark at 375, and the suggestions without a mouse.
+
+**Test evidence:** 438 passed, none skipped or failed.
+
+**Limitations:**
+- Firefox and Safari have not been tried.
+- The real start is the official grid. What happens to a car after it is published is not in it.
+- The wait at the pit exit after a start from the pit lane is not modelled.
+
+**Next step:** version 1.1.0, when you say so.

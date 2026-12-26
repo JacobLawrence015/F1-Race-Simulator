@@ -136,7 +136,6 @@ th:first-child { text-align: left; }
 // The page asks the local server (server.py) and draws what comes back. All numbers and the answer's sentence are made there.
 
 const STEP = 200;                                       // simulated races behind the first answer, and added for each sharper one
-const EXAMPLES = [["2026-06-monaco", "antonelli", 10], ["2026-21-vegas", "antonelli", 1], ["2026-19-rodriguez", "lawson", 8]];
 const USUAL = {"Monte Carlo": "Monaco", "Marina Bay": "Singapore"};                    // the data's place names, as people say them
 const AT = ["Suzuka", "Monaco", "Spielberg", "Silverstone", "Spa", "Zandvoort", "Monza", "Lusail"];       // "at Monza", but "in Miami"
 
@@ -153,6 +152,7 @@ function make(tag, properties, ...children) {
 }
 
 let races;                                              // from the server, in calendar order; starters in their real starting order
+let examples;                                           // from the server: the real grid drops, the biggest first
 let race, driver, place;                                // the question
 let wanted;                                             // the driver last picked, who is back after a race they missed
 let asking = new AbortController();                     // hangs up on the question before
@@ -160,12 +160,21 @@ let shown = null;                                       // the answer on screen
 let scale = {of: "", top: 0};                           // the chart's highest value: it only grows while the driver and race stay
 
 const start = () => race.starters.indexOf(driver) + 1;
+const started = (who, slot) => who.pit_lane ? "from the pit lane" : nth(slot);             // how they really started
 
 /* ---- the question ---- */
 
 function setRace(next) {
   race = next;                                          // without the wanted driver, their team's other car
   setDriver(race.starters.find(s => s.driver === wanted.driver) || race.starters.find(s => s.team === wanted.team) || race.starters[0]);
+}
+
+function pick(example) {
+  const next = races.find(r => r.race === example.race);
+  wanted = next.starters.find(s => s.driver === example.driver);
+  setRace(next);
+  place = example.place;
+  ask();
 }
 
 function setDriver(next) {                              // and a place worth asking about: where they qualified, or a swap of front and back
@@ -189,6 +198,16 @@ function drawQuestion() {
   $("at").textContent = at(race);
 }
 
+function drawExamples() {                               // what if they had started where they qualified? This race's own drops first
+  const near = [...examples].sort((a, b) => (b.race === race.race) - (a.race === race.race)).slice(0, 3);
+  $("examples").hidden = !near.length;
+  $("examples").replaceChildren($("examples").firstElementChild, ...near.map(example => {
+    const there = races.find(r => r.race === example.race), who = there.starters.find(s => s.driver === example.driver);
+    return make("button", {type: "button", onclick: () => pick(example), title: `Qualified ${nth(example.place)}, started ${started(who, there.starters.indexOf(who) + 1)}`,
+      textContent: `${who.name} ${example.place === 1 ? "on pole" : nth(example.place)} ${at(there)} ${city(there)}`});
+  }));
+}
+
 function drawGrid() {
   const grid = $("grid"), order = race.starters.filter(s => s !== driver);
   order.splice(place - 1, 0, driver);                   // the others keep their order
@@ -210,7 +229,7 @@ function drawGrid() {
   });
   const qualified = driver.qualifying && driver.qualifying !== start() ? `They qualified ${nth(driver.qualifying)} but really started ` : "They really started ";
   const missing = wanted.driver === driver.driver ? "" : `${wanted.name} did not start this race. `;
-  $("caption").textContent = `${missing}Click a place to move ${driver.name}. ${qualified}${nth(start())}${place === start() ? "." : " (dashed)."}`;
+  $("caption").textContent = `${missing}Click a place to move ${driver.name}. ${qualified}${started(driver, start())}${driver.pit_lane ? `, which counts as ${nth(start())}` : ""}${place === start() ? "." : " (dashed)."}`;
 }
 
 /* ---- the answer ---- */
@@ -264,7 +283,7 @@ function drawAnswer(answer) {
   $("team_points").firstElementChild.textContent = `${driver.team_name} points`;
 
   $("title").textContent = `Where ${driver.name} finishes`;
-  const names = {before: `From ${nth(answer.start)}, the real start`, after: `From ${nth(answer.place)}`};
+  const names = {before: `${driver.pit_lane ? "From the pit lane" : `From ${nth(answer.start)}`}, the real start`, after: `From ${nth(answer.place)}`};
   for (const side in names) {
     $("legend").querySelector(`.${side} span`).textContent = names[side];
     document.querySelector(`th.${side}`).textContent = names[side];
@@ -319,24 +338,15 @@ function hover(i) {
 
 /* ---- the start ---- */
 
-$("race").onchange = event => { setRace(races.find(r => r.race === event.target.value)); ask(); };
+$("race").onchange = event => { setRace(races.find(r => r.race === event.target.value)); ask(); drawExamples(); };
 $("driver").onchange = event => { wanted = race.starters.find(s => s.driver === event.target.value); setDriver(wanted); ask(); };
 $("place").onchange = event => { place = Number(event.target.value); ask(); };
 
 get("/api/races").then(content => {
-  races = content.races;
-  const pick = (next, who, slot) => { wanted = who; setRace(next); place = slot; ask(); };
-  const examples = [];
-  for (const [id, name, slot] of EXAMPLES) {
-    const next = races.find(r => r.race === id), who = next?.starters.find(s => s.driver === name);
-    if (who) examples.push(make("button", {type: "button", onclick: () => pick(next, who, slot),
-      textContent: `${who.name} ${slot === 1 ? "on pole" : nth(slot)} ${at(next)} ${city(next)}`}));
-  }
-  $("examples").append(...examples);
-  $("examples").hidden = !examples.length;
+  ({races, examples = []} = content);
   document.querySelector("main").hidden = false;
-  if (examples.length) examples[0].click();
-  else pick(races[0], races[0].starters[0], 10);
+  pick(examples[0] || {race: races[0].race, driver: races[0].starters[0].driver, place: 10});
+  drawExamples();
 }).catch(error => { document.body.textContent = error.message; });
 </script>
 </body>
