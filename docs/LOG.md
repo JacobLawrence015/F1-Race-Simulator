@@ -1250,3 +1250,11 @@ On 2026-12-26 you said "yes, commit and start step 3". This is the last step of 
 - The wait at the pit exit after a start from the pit lane is not modelled.
 
 **Next step:** version 1.1.0, when you say so.
+
+### Version 1.1.0
+
+The what-if page is finished (Stage 9, D-070). On your word the version number went from 1.0.0 to 1.1.0, tagged `v1.1.0` and pushed to GitHub.
+
+**New since 1.0.0:** `f1sim app`, and nothing else. The model, its settings, the packages, the other commands and your stored runs are as they were.
+
+**Known weaknesses:** those of 1.0.0 (R-25, R-27 and R-28). The first matters most on the page: a better start may be worth less than it says.

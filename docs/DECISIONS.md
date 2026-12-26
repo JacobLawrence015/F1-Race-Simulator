@@ -1102,7 +1102,7 @@ Three lists:
 - **Checked:** for all six races, the parameters equal the final evaluation's (12 of 12 sets), and `simulate` at its seeds gives the same forecasts (2,313 of 2,313 probabilities).
 
 ### D-070 The what-if page: a local program that answers with the ordinary engine
-- **Date:** 2026-12-23 · **Status:** plan approved by you; steps 1 and 2 of 3 committed (`ede6b25`, `a5d909e`), step 3 at its checkpoint · `f1sim/app/`, `cli/app_commands.py`
+- **Date:** 2026-12-23 · **Status:** plan approved by you; all three steps committed (`ede6b25`, `a5d909e`, `fe4b23a`) and released as version 1.1.0 · `f1sim/app/`, `cli/app_commands.py`
 - **Why.** You asked for a graphical interface in the browser: what-ifs first, any team, a clean look, simple, and something others could later use. SPEC section 4 foresaw it: "a desktop or web front end can be added later".
 - **What it answers:** "What if this driver had started there?", for every completed race and every starter. An answer puts the forecast from the real grid beside the forecast with that driver moved and the others in their order, which is `--grid CODE=PLACE` (D-068).
 - **`f1sim app`** runs on your computer and nowhere else.
