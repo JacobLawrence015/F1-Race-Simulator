@@ -149,11 +149,12 @@ legacy/  the pre-existing scripts, if you approve P-003
 
 **Built in Stage 8c** (D-067, D-068): `cli/grid_commands.py`; the speed work, which changes no result; [`USER_GUIDE.md`](USER_GUIDE.md), whose commands `tests/test_docs.py` checks.
 
-**Built in Stage 9a** (D-070): the `app` package and `cli/app_commands.py`.
+**Built in Stages 9a and 9b** (D-070): the `app` package and `cli/app_commands.py`.
 - `app/pool.py`: worker processes that stay open between questions.
 - `app/races.py`: the prepared races and when they are out of date.
 - `app/answers.py`: one answer from two sets of simulated races.
 - `app/server.py`: the local web server.
+- `app/page.html`: the page. One file that loads nothing from elsewhere: it asks the server and draws the answer.
 
 The layout above is the plan from Stage 0. Where names differ, the lists by stage say what was built. The FastF1 adapter was never needed.
 
@@ -224,7 +225,7 @@ Tables use nullable types; parameters use an explicit `Missing(reason)` marker. 
 | `f1sim experiments list / show / compare / reproduce` | History. **Implemented in Stage 7a** | 7 |
 | `f1sim validate holdout` | The final evaluation on the holdout races, once. **Implemented in Stage 8b** | 8 |
 | `f1sim sensitivity` | Which estimates change the team's points or a strategy's gain. **Implemented in Stage 8a** | 8 |
-| `f1sim app` | The what-if page. **Stage 9a: the answers behind it**; the page itself comes in 9b | 9 |
+| `f1sim app` | The what-if page in your browser | 9 |
 | `f1sim validate backtest` | Backtests and baselines. **Implemented in Stage 3** (`f1sim/validation/`, `f1sim/estimation/`) | 3 |
 | `f1sim segments build / explain / map` | Circuit segmentation from telemetry; a team's segment-level gain and loss at an event. **Implemented in Stage 4b**; the graph in Stage 7b | 4, 7 |
 | `f1sim data telemetry` | Freeze OpenF1 car telemetry for chosen sessions. **Implemented in Stage 4a** | 4 |

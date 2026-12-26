@@ -1,5 +1,6 @@
 """The page's server: Python's own `http.server`, reachable from this computer only (DECISIONS.md D-070).
 
+- `GET /`: the page, `page.html`. It needs nothing from the internet, and the browser is told to refuse anything of the kind.
 - `GET /api/races`: the races and their starters.
 - `GET /api/answer?race=ID&driver=ID&place=N[&n=RACES]`: one answer. The page asks with a growing `n`; the races already
   simulated are used again. When the browser hangs up, because something else was clicked or the page was closed, the
@@ -12,11 +13,15 @@ import os
 import select
 import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 from f1sim.app.answers import Answers
 from f1sim.errors import ConfigError
+
+PAGE = Path(__file__).with_name("page.html")
+ONLY_ITSELF = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'self'"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -26,6 +31,8 @@ class Handler(BaseHTTPRequestHandler):
         if (self.headers.get("Host") or "").partition(":")[0] not in ("127.0.0.1", "localhost"):
             return self._send(403, {"error": "only this computer can use this address"})      # a web site posing as this one
         address = urlsplit(self.path)
+        if address.path == "/":
+            return self._reply(200, "text/html", PAGE.read_bytes(), {"Content-Security-Policy": ONLY_ITSELF})
         if address.path == "/api/races":
             return self._send(200, self.server.answers.overview())
         if address.path != "/api/answer":
@@ -51,12 +58,14 @@ class Handler(BaseHTTPRequestHandler):
             return True
 
     def _send(self, status: int, content: dict[str, Any]) -> None:
-        body = json.dumps(content, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        self._reply(status, "application/json", json.dumps(content, ensure_ascii=False, allow_nan=False).encode("utf-8"))
+
+    def _reply(self, status: int, kind: str, body: bytes, headers: dict[str, str] | None = None) -> None:
         try:
             self.send_response(status)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            for name, value in {"Content-Type": f"{kind}; charset=utf-8", "Content-Length": str(len(body)), "Cache-Control": "no-store",
+                                **(headers or {})}.items():
+                self.send_header(name, value)
             self.end_headers()
             self.wfile.write(body)
         except ConnectionError:

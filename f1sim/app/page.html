@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What if? · F1 race simulator</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='2' width='6' height='5' rx='1' fill='%23257de0'/%3E%3Crect x='9' y='9' width='6' height='5' rx='1' fill='%23888'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f9f9f9; --card: #fff; --fill: rgba(11, 11, 11, .05); --line: rgba(11, 11, 11, .1); --edge: rgba(11, 11, 11, .2);
+  --ink: #191919; --quiet: #666; --axis: #c2c2c2; --before: #949494; --after: #1f6fcb; --on-after: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #111; --card: #1f1f1f; --fill: rgba(255, 255, 255, .08); --line: rgba(255, 255, 255, .1); --edge: rgba(255, 255, 255, .2);
+    --ink: #efefef; --quiet: #9c9c9c; --axis: #5c5c5c; --before: #797979; --after: #338ced; --on-after: #0b0b0b;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; padding: 32px 16px; background: var(--page); color: var(--ink); font: 16px/1.6 system-ui, "Segoe UI", sans-serif; }
+main { max-width: 720px; margin: 0 auto; padding: 20px 24px 24px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+p, dl, dd { margin: 0; }
+b, th { font-weight: 500; }
+select, button { height: 36px; padding: 0 10px; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--edge); border-radius: 8px; cursor: pointer; }
+select:hover, button:hover { border-color: var(--quiet); }
+:focus-visible, .slot:has(:focus-visible) { outline: 2px solid var(--after); outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.quiet { font-size: 13px; color: var(--quiet); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+#question { font-size: 20px; font-weight: 500; }
+#question .row { flex-wrap: nowrap; white-space: nowrap; }
+#question select { font-size: 17px; field-sizing: content; }
+#examples { margin: 14px 0 20px; }
+#examples button { font-size: 13px; }
+
+#grid { display: grid; gap: 6px 0; }
+.slot { position: relative; display: flex; flex-direction: column; align-items: center; margin: 0 2px; padding: 5px 0; line-height: 1.3;
+        font-size: 12px; color: var(--quiet); background: var(--fill); border: 1px solid transparent; border-radius: 6px; }
+.slot span { font-size: 11px; }
+.slot input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.slot:hover { border-color: var(--quiet); }
+.slot.real { border: 1px dashed var(--quiet); }
+.slot:has(:checked) { color: var(--on-after); background: var(--after); border-color: transparent; }
+#caption { margin: 8px 0 22px; }
+
+#answer > * { transition: opacity .15s .1s; }              /* a stored answer comes back before the dimming starts */
+#answer.waiting > * { opacity: .45; }
+#answer.failed > :not(#words), #answer.failed #margin { display: none; }
+#words { min-height: 77px; }                              /* room for the usual two lines and one, so that the rest stays put */
+#sentence { font-size: 18px; font-weight: 500; line-height: 1.45; }
+#margin { margin-top: 4px; }
+#boxes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 18px 0 22px; }
+#boxes div { padding: 12px 14px; background: var(--fill); border-radius: 8px; }
+#boxes dd { display: flex; align-items: baseline; gap: 6px; }
+#boxes b { font-size: 24px; }
+#boxes span { font-size: 15px; color: var(--quiet); }
+
+#legend { justify-content: space-between; margin-bottom: 10px; }
+#legend .row { gap: 16px; }
+#legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; background: var(--before); }
+#legend .after i { background: var(--after); }
+#plot { display: flex; font-size: 11px; color: var(--quiet); }
+#scale { position: relative; flex: none; width: 36px; height: 150px; }
+#scale span { position: absolute; right: 8px; transform: translateY(50%); }
+#bars { position: relative; display: flex; flex: 1; min-width: 0; height: 150px; border-bottom: 1px solid var(--axis); }
+.place { display: flex; flex: 1; align-items: flex-end; justify-content: center; gap: 2px; min-width: 0; height: 100%; }
+.place:hover { background: var(--fill); }
+.place i { width: 36%; max-width: 9px; border-radius: 3px 3px 0 0; background: var(--before); transition: height .25s; }
+.place i + i { background: var(--after); }
+#places { display: flex; margin: 4px 0 0 36px; font-size: 11px; text-align: center; color: var(--quiet); }
+#places span { flex: 1; min-width: 0; }
+#label { position: absolute; top: -6px; padding: 5px 10px; font-size: 12px; white-space: nowrap; pointer-events: none; color: var(--quiet);
+         background: var(--card); border: 1px solid var(--edge); border-radius: 8px; }
+#label b { color: var(--ink); }
+
+details { margin-top: 14px; }
+summary { width: fit-content; cursor: pointer; }
+table { margin-top: 8px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 2px 24px 2px 0; text-align: right; }
+th:first-child { text-align: left; }
+#note { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.plain .after { display: none !important; }                 /* at the real start there is nothing to compare */
+
+@media (max-width: 700px) { #boxes { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 480px) {
+  body { padding: 8px; }
+  main { padding: 16px; }
+  .slot { margin: 0 1px; font-size: 11px; letter-spacing: -.03em; }
+  #words { min-height: 150px; }
+  #places span:not(:first-child, :nth-child(5n), :last-child) { visibility: hidden; }        /* 1, 5, 10, 15, 20, Out */
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (forced-colors: active) { .slot, #legend i, .place i { forced-color-adjust: none; } }      /* Windows high contrast */
+</style>
+</head>
+<body>
+<main hidden>
+  <h1 class="unseen">What if a driver had started somewhere else?</h1>
+  <div id="question" class="row">
+    <span class="row">What if <select id="driver" aria-label="Driver"></select></span>
+    <span class="row">had started <select id="place" aria-label="Starting place"></select></span>
+    <span class="row"><span id="at">in</span> <select id="race" aria-label="Race"></select>?</span>
+  </div>
+  <div id="examples" class="row"><span class="quiet">Try</span></div>
+  <div id="grid" role="radiogroup" aria-labelledby="caption"></div>
+  <p id="caption" class="quiet"></p>
+
+  <section id="answer" class="waiting plain" aria-label="Answer">
+    <div id="words">
+      <p id="sentence">Simulating the first races ...</p>
+      <p id="margin" class="quiet"></p>
+    </div>
+    <dl id="boxes">
+      <div id="win"><dt class="quiet">Win</dt></div>
+      <div id="podium"><dt class="quiet">Podium</dt></div>
+      <div id="finish"><dt class="quiet">Average finish</dt></div>
+      <div id="team_points"><dt class="quiet">Points</dt></div>
+    </dl>
+    <div id="legend" class="row"><b id="title"></b><span class="row quiet"><span class="before"><i></i><span></span></span><span class="after"><i></i><span></span></span></span></div>
+    <div id="plot"><div id="scale" aria-hidden="true"></div><div id="bars" role="img"></div></div>
+    <div id="places" aria-hidden="true"></div>
+    <details class="quiet">
+      <summary>The bars as a table</summary>
+      <table><thead><tr><th>Finishes</th><th class="before"></th><th class="after"></th></tr></thead><tbody id="rows"></tbody></table>
+    </details>
+    <p id="note" class="quiet"></p>
+  </section>
+  <p id="spoken" class="unseen" aria-live="polite"></p>
+</main>
+<noscript>This page needs JavaScript.</noscript>
+<script>
+"use strict";
+// The page asks the local server (server.py) and draws what comes back. All numbers and the answer's sentence are made there.
+
+const STEP = 200;                                       // simulated races behind the first answer, and added for each sharper one
+const EXAMPLES = [["2026-06-monaco", "antonelli", 10], ["2026-21-vegas", "antonelli", 1], ["2026-19-rodriguez", "lawson", 8]];
+const USUAL = {"Monte Carlo": "Monaco", "Marina Bay": "Singapore"};                    // the data's place names, as people say them
+const AT = ["Suzuka", "Monaco", "Spielberg", "Silverstone", "Spa", "Zandvoort", "Monza", "Lusail"];       // "at Monza", but "in Miami"
+
+const $ = id => document.getElementById(id);
+const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+const percent = p => p > 0 && p < .005 ? "<1%" : p < 1 && p >= .995 ? ">99%" : Math.round(100 * p) + "%";
+const decimal = x => x === null ? "never" : x.toFixed(1);
+const city = race => USUAL[race.locality] || race.locality;
+const at = race => AT.includes(city(race)) ? "at" : "in";
+function make(tag, properties, ...children) {
+  const element = Object.assign(document.createElement(tag), properties);
+  element.append(...children);
+  return element;
+}
+
+let races;                                              // from the server, in calendar order; starters in their real starting order
+let race, driver, place;                                // the question
+let wanted;                                             // the driver last picked, who is back after a race they missed
+let asking = new AbortController();                     // hangs up on the question before
+let shown = null;                                       // the answer on screen
+let scale = {of: "", top: 0};                           // the chart's highest value: it only grows while the driver and race stay
+
+const start = () => race.starters.indexOf(driver) + 1;
+
+/* ---- the question ---- */
+
+function setRace(next) {
+  race = next;                                          // without the wanted driver, their team's other car
+  setDriver(race.starters.find(s => s.driver === wanted.driver) || race.starters.find(s => s.team === wanted.team) || race.starters[0]);
+}
+
+function setDriver(next) {                              // and a place worth asking about: where they qualified, or a swap of front and back
+  driver = next;
+  const {qualifying} = driver, moved = qualifying && qualifying <= race.starters.length && Math.abs(qualifying - start()) > 2;
+  place = moved ? qualifying : start() <= 5 ? 10 : 1;
+}
+
+function ask() {
+  drawQuestion();
+  drawGrid();
+  fetchAnswer();
+}
+
+function drawQuestion() {
+  const teams = Map.groupBy([...race.starters].sort((a, b) => a.name.localeCompare(b.name)), s => s.team_name);
+  $("driver").replaceChildren(...[...teams.keys()].sort().map(team => make("optgroup", {label: team},
+    ...teams.get(team).map(s => new Option(s.name, s.driver, false, s === driver)))));
+  $("place").replaceChildren(...race.starters.map((_, i) => new Option(nth(i + 1), i + 1, false, i + 1 === place)));
+  $("race").replaceChildren(...races.map(r => new Option(city(r), r.race, false, r === race)));
+  $("at").textContent = at(race);
+}
+
+function drawGrid() {
+  const grid = $("grid"), order = race.starters.filter(s => s !== driver);
+  order.splice(place - 1, 0, driver);                   // the others keep their order
+  if (grid.children.length !== order.length) {
+    grid.style.gridTemplateColumns = `repeat(${order.length + 1}, minmax(0, 1fr))`;
+    grid.replaceChildren(...order.map((_, i) => {
+      const input = make("input", {type: "radio", name: "slot", onchange: () => { place = i + 1; ask(); }});
+      const slot = make("label", {className: "slot"}, input, make("span", {textContent: i + 1}), make("b"));
+      slot.style.gridArea = `${i % 2 + 1} / ${i + 1} / auto / span 2`;                 // two staggered rows, like the real grid
+      return slot;
+    }));
+  }
+  order.forEach((starter, i) => {
+    const slot = grid.children[i], input = slot.firstChild;
+    slot.lastChild.textContent = starter.code;
+    slot.classList.toggle("real", i + 1 === start());
+    input.checked = i + 1 === place;
+    input.setAttribute("aria-label", `${nth(i + 1)}, now ${starter.name}`);
+  });
+  const qualified = driver.qualifying && driver.qualifying !== start() ? `They qualified ${nth(driver.qualifying)} but really started ` : "They really started ";
+  const missing = wanted.driver === driver.driver ? "" : `${wanted.name} did not start this race. `;
+  $("caption").textContent = `${missing}Click a place to move ${driver.name}. ${qualified}${nth(start())}${place === start() ? "." : " (dashed)."}`;
+}
+
+/* ---- the answer ---- */
+
+async function fetchAnswer() {
+  asking.abort();                                       // the server notices and drops the question before
+  asking = new AbortController();
+  const {signal} = asking;
+  $("answer").classList.add("waiting");
+  try {
+    for (let n = STEP, answer; !answer || answer.n < answer.full; n = Math.min(n + STEP, answer.full)) {
+      answer = await get(`/api/answer?race=${race.race}&driver=${driver.driver}&place=${place}&n=${n}`, signal);
+      if (signal.aborted) return;
+      drawAnswer(answer);
+    }
+  } catch (error) {
+    if (!signal.aborted) fail(error.message);
+  }
+}
+
+async function get(address, signal) {
+  let reply, content;
+  try {
+    reply = await fetch(address, {signal});
+    content = await reply.json();
+  } catch {
+    throw new Error("The simulator is not running any more. Start it again with: uv run f1sim app");
+  }
+  if (!reply.ok) throw new Error(content.error);
+  return content;
+}
+
+function fail(message) {
+  $("answer").className = "failed";
+  $("sentence").textContent = $("spoken").textContent = message;
+}
+
+function drawAnswer(answer) {
+  shown = answer;
+  const {before, after} = answer, moved = answer.place !== answer.start;
+  $("answer").className = moved ? "" : "plain";
+  $("sentence").textContent = answer.sentence;
+  $("margin").textContent = answer.margin;
+  if (answer.n === answer.full) $("spoken").textContent = `${answer.sentence} ${answer.margin}`;            // read out once, when it is final
+
+  for (const [box, words] of [["win", percent], ["podium", percent], ["finish", decimal], ["team_points", decimal]]) {
+    const now = make("b", {textContent: words(after[box])});
+    $(box).replaceChildren($(box).firstElementChild, moved ? make("dd", {}, make("span", {textContent: words(before[box])}),
+      make("span", {textContent: "→"}), now) : make("dd", {}, now));
+  }
+  $("team_points").firstElementChild.textContent = `${driver.team_name} points`;
+
+  $("title").textContent = `Where ${driver.name} finishes`;
+  const names = {before: `From ${nth(answer.start)}, the real start`, after: `From ${nth(answer.place)}`};
+  for (const side in names) {
+    $("legend").querySelector(`.${side} span`).textContent = names[side];
+    document.querySelector(`th.${side}`).textContent = names[side];
+  }
+  drawBars(answer, moved);
+  $("note").textContent = `Everything here is the model's forecast for the ${race.name}, made from what was known before the start. `
+    + `That includes the grey bars: they are not the real result. The average finish counts only the races that ${driver.name} finishes.`;
+}
+
+function drawBars({race: id, driver: who, start: from, place: to, before, after}, moved) {
+  const was = [...before.places, before.out], now = [...after.places, after.out], bars = $("bars");
+  const finish = i => i === was.length - 1 ? "Out of the race" : nth(i + 1);
+  if ($("rows").children.length !== was.length) {       // the number of starters differs between races
+    hovered = -1;
+    bars.replaceChildren(...was.map((_, i) => make("div", {className: "place", onpointerenter: () => hover(i), onpointerleave: () => hover(-1)},
+      make("i"), make("i", {className: "after"}))), make("div", {id: "label", hidden: true}));
+    $("places").replaceChildren(...was.map((_, i) => make("span", {textContent: i === was.length - 1 ? "Out" : i + 1})));
+    $("rows").replaceChildren(...was.map((_, i) => make("tr", {}, make("th", {textContent: finish(i)}), make("td"), make("td", {className: "after"}))));
+  }
+  if (scale.of !== id + who) scale = {of: id + who, top: 0};
+  scale.top = Math.max(scale.top, Math.ceil(10 * Math.max(...was, ...now) - 1e-9) / 10);
+  was.forEach((share, i) => {
+    const [grey, blue] = bars.children[i].children, [, first, second] = $("rows").children[i].children;
+    grey.style.height = 100 * share / scale.top + "%";
+    blue.style.height = 100 * now[i] / scale.top + "%";
+    first.textContent = percent(share);
+    second.textContent = percent(now[i]);
+  });
+  $("scale").replaceChildren(...[0, .5, 1].map(part => {
+    const mark = make("span", {textContent: Math.round(100 * part * scale.top) + "%"});
+    mark.style.bottom = 100 * part + "%";
+    return mark;
+  }));
+  const likeliest = ({places}, slot) => `From ${nth(slot)}, the most likely place is ${nth(places.indexOf(Math.max(...places)) + 1)}.`;
+  bars.setAttribute("aria-label", `Chance of each finishing place for ${driver.name}. ${likeliest(before, from)} ${moved ? likeliest(after, to) : ""} The table below has every value.`);
+  hover(hovered);
+}
+
+let hovered = -1;
+function hover(i) {
+  hovered = i;
+  const label = $("label");
+  label.hidden = i < 0;
+  if (i < 0) return;
+  const last = shown.before.places.length, share = side => percent(i === last ? side.out : side.places[i]);
+  label.replaceChildren(`${i === last ? "Out of the race" : nth(i + 1)}: `,
+    make("b", {textContent: share(shown.before) + (shown.place === shown.start ? "" : ` → ${share(shown.after)}`)}));
+  const left = i < last / 2;                            // beside the bars, on the side with more room
+  label.style.left = 100 * (i + left) / (last + 1) + "%";
+  label.style.transform = left ? "none" : "translateX(-100%)";
+}
+
+/* ---- the start ---- */
+
+$("race").onchange = event => { setRace(races.find(r => r.race === event.target.value)); ask(); };
+$("driver").onchange = event => { wanted = race.starters.find(s => s.driver === event.target.value); setDriver(wanted); ask(); };
+$("place").onchange = event => { place = Number(event.target.value); ask(); };
+
+get("/api/races").then(content => {
+  races = content.races;
+  const pick = (next, who, slot) => { wanted = who; setRace(next); place = slot; ask(); };
+  const examples = [];
+  for (const [id, name, slot] of EXAMPLES) {
+    const next = races.find(r => r.race === id), who = next?.starters.find(s => s.driver === name);
+    if (who) examples.push(make("button", {type: "button", onclick: () => pick(next, who, slot),
+      textContent: `${who.name} ${slot === 1 ? "on pole" : nth(slot)} ${at(next)} ${city(next)}`}));
+  }
+  $("examples").append(...examples);
+  $("examples").hidden = !examples.length;
+  document.querySelector("main").hidden = false;
+  if (examples.length) examples[0].click();
+  else pick(races[0], races[0].starters[0], 10);
+}).catch(error => { document.body.textContent = error.message; });
+</script>
+</body>
+</html>

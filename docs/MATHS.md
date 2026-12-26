@@ -543,6 +543,7 @@ Rules are evaluated in a fixed order: forced stops (damage, a stop still needed 
   - **Before** is `mean_N(x)`. **After** is `mean_n(y) + (mean_N(x) − mean_n(x))`. So before stays put while the answer sharpens, the change is the difference over the n races both have, and at n = N after is simply `mean_N(y)`, what `f1sim simulate` prints.
   - **Give or take** is half the width of the paired 95% t-interval of `y_i − x_i`. For the average finish it uses the races in which the car is classified in both. The starting place did not change whether a car was classified in any of 3,000 races compared.
   - With small n a rare share can come out below 0; it is shown as 0.
+  - **In words.** The answer's sentence states a change only when it is larger than its give or take and at least 0.095 of a place or point. Otherwise it says that there is no clear change.
 - **Where the time went** (D-058). The engine records each lap as a sum of causes, `t = Σ_c a_c`. Over the n laps cars A and B both completed, the gap is exactly `(slot_A − slot_B) + Σ_c Σ_{lap ≤ n} (a_c,A − a_c,B)`: the reference lap cancels. Car and driver pace are shown as one cause (section 1.2). It is bookkeeping, not a causal claim: under a Safety Car every car laps at the queue's pace, so what a car loses in one cause can come back in the neutralisation cause.
 
 ---

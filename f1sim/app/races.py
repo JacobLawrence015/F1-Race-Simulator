@@ -64,7 +64,7 @@ def _key(snapshot_id: str, warning: str | None) -> str:
             if p.suffix in (".py", ".yaml")] + [package / "app" / "pool.py", package / "app" / "races.py"]
     digest = hashlib.sha256()
     for path in sorted(code):
-        digest.update(path.relative_to(package).as_posix().encode() + b"\0" + path.read_bytes())
+        digest.update(path.relative_to(package).as_posix().encode() + b"\0" + path.read_bytes().replace(b"\r\n", b"\n"))      # git may change line ends
     return sha256_text(canonical_json({"snapshot": snapshot_id, "history": warning, "model": CURRENT_MODEL, "seed": SEED,
                                        "races": RACES, "code": digest.hexdigest(), "platform": platform_record()}))
 

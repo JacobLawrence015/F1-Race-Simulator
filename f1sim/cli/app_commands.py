@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import argparse
+import webbrowser
+
+from f1sim.data.snapshot import latest_snapshot
 
 
 def cmd_app(args: argparse.Namespace) -> int:
@@ -11,7 +14,6 @@ def cmd_app(args: argparse.Namespace) -> int:
     from f1sim.app.server import Server
     from f1sim.cli.data_commands import _data_dir
     from f1sim.cli.main import _positive_int, auto_workers
-    from f1sim.data.snapshot import latest_snapshot
 
     workers = auto_workers(RACES) if args.workers == "auto" else _positive_int(args.workers, "--workers")
     data_dir = _data_dir(args)
@@ -20,10 +22,9 @@ def cmd_app(args: argparse.Namespace) -> int:
         with Server(args.port) as server, Simulator(workers) as sim:        # the port first: finding it taken should not cost the wait
             races = prepare(snapshot, app_folder(data_dir), sim, workers=workers, say=lambda line: print(line, flush=True))
             server.answers = Answers(races, sim)
-            race = next(iter(races.values())).page
-            print(f"Ready at {server.url}, for this computer only. Ctrl+C stops it.\n"
-                  f"The page itself comes next. Until then, this address answers one question in raw numbers:\n"
-                  f"  {server.url}/api/answer?race={race['race']}&driver={race['starters'][0]['driver']}&place=10", flush=True)
+            print(f"Ready at {server.url}, for this computer only. Ctrl+C stops it.", flush=True)
+            if not args.no_browser:
+                webbrowser.open(server.url)
             server.serve_forever()
     except KeyboardInterrupt:
         print("Stopped.")
@@ -32,6 +33,7 @@ def cmd_app(args: argparse.Namespace) -> int:
 
 def add_commands(sub) -> None:
     p = sub.add_parser("app", help="the what-if page in your browser: what if a driver had started somewhere else?")
+    p.add_argument("--no-browser", action="store_true", help="only print the address")
     p.add_argument("--port", type=int, default=8026, help="port on this computer (default 8026)")
     p.add_argument("--workers", default="auto", help="worker processes, or auto; results never depend on it")
     p.add_argument("--season", type=int, default=2026)

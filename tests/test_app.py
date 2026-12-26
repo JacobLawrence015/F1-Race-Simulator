@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -17,11 +18,12 @@ import numpy as np
 import pytest
 
 from f1sim.app import races as app_races
-from f1sim.app.answers import Answers
+from f1sim.app.answers import Answers, _words
 from f1sim.app.pool import Runs, Simulator
 from f1sim.app.races import SEED, Race, prepare
 from f1sim.app.server import Server
 from f1sim.cli.grid_commands import apply_grid
+from f1sim.cli.main import main
 from f1sim.errors import ConfigError, MissingDataError
 from f1sim.experiments.runner import RunSpec
 
@@ -41,7 +43,8 @@ def race(demo, sim):
     """The demo race, prepared with few simulated races."""
     t, params = demo.template, demo.layers.resolve()
     by_car = {e.car_id: e for e in t.entries}
-    page = {"race": t.event_id, "name": t.event_name, "starters": [{"driver": by_car[c].driver_id, "code": by_car[c].driver_code} for c in t.grid]}
+    page = {"race": t.event_id, "name": t.event_name, "starters": [
+        {"driver": by_car[c].driver_id, "code": by_car[c].driver_code, "name": by_car[c].driver_id.title(), "team_name": by_car[c].team_id.title()} for c in t.grid]}
     return Race(page, t, params, sim.finish(sim.start(RunSpec(t, params, SEED, FULL), 0, FULL)))
 
 
@@ -101,11 +104,32 @@ def test_a_first_impression_is_never_impossible(race, answers):
         assert 0 <= a["win"] == a["places"][0] <= a["podium"] == pytest.approx(sum(a["places"][:3])) and min(*a["places"], a["out"], a["team_points"]) >= 0
 
 
+@pytest.mark.parametrize("finish, points, says", [
+    ((1.52, 0.09), (-4.02, 0.28), "Lawson would finish about 1.5 places further back on average, and Racing Bulls would score about 4.0 fewer points."),
+    ((-0.61, 0.07), (0.55, 0.08), "Lawson would finish about 0.6 places further up on average, and Racing Bulls would score about 0.6 more points."),
+    ((-0.3, 0.1), (0.2, 0.25), "Lawson would finish about 0.3 places further up on average, with no clear change in Racing Bulls points."),
+    ((0.05, 0.02), (0.3, 0.1), "Racing Bulls would score about 0.3 more points, with no clear change in where Lawson finishes."),
+    ((0.09, 0.01), (0.0, 0.0), "No clear difference from where Lawson really started."),            # clear, but too small to mention
+    ((2.0, None), (0.0, 0.0), "No clear difference from where Lawson really started."),             # one race says nothing about luck
+    ((None, None), (0.0, 0.0), "No clear difference from where Lawson really started."),            # never classified
+])
+def test_a_change_is_stated_only_when_it_is_clear(finish, points, says):
+    change, within = ({"finish": f, "team_points": p} for f, p in zip(finish, points))
+    assert _words("Lawson", "Racing Bulls", change, within, 1000, 1000)[0] == says
+
+
+def test_the_margin_says_how_many_races_are_behind_it():
+    change, within = {"finish": 1.0, "team_points": 1.0}, {"finish": 0.03, "team_points": 0.26}
+    assert _words("A", "B", change, within, 1000, 1000)[1] == "Give or take 0.03 places and 0.26 points, from luck across 1,000 simulated races."
+    assert _words("A", "B", change, within, 200, 1000)[1] == "Give or take 0.03 places and 0.26 points, from luck across 200 of 1,000 simulated races."
+
+
 def test_the_real_start_needs_no_simulation(race):
     second = race.page["starters"][1]["driver"]
     a = Answers({race.template.event_id: race}, None).ask(race.template.event_id, second, 2, 10)
     assert a["before"] == a["after"] and a["n"] == FULL
     assert set(a["change"].values()) == {0.0} and set(a["give_or_take"].values()) == {0.0}
+    assert a["sentence"].startswith("This is where ") and a["margin"] == ""
 
 
 def test_a_car_that_is_never_classified_has_no_average_finish(race):
@@ -212,11 +236,20 @@ def test_the_server_gives_the_answers_and_says_what_is_wrong(race, answers, serv
     assert get(server, question) == (200, answers.ask(event, driver, 4))
     assert get(server, question + "&n=30") == (200, answers.ask(event, driver, 4, 30))
     for path, code in ((f"/api/answer?race={event}&driver={driver}", 400), (question + "&n=many", 400), (question + "&n=0", 400),
-                       ("/api/answer?race=x&driver=y&place=1", 400), ("/", 404), ("/../pyproject.toml", 404)):
+                       ("/api/answer?race=x&driver=y&place=1", 400), ("/page.html", 404), ("/../pyproject.toml", 404)):
         status, said = get(server, path)
         assert status == code and said["error"], path
     assert get(server, "/api/races", Host="example.com")[0] == 403
     assert get(server, "/api/races", Host=f"localhost:{server.server_port}")[0] == 200
+
+
+def test_the_page_needs_nothing_from_anywhere_else(server):
+    with urllib.request.urlopen(server.url, timeout=60) as r:
+        page, kind, allowed = r.read().decode("utf-8"), r.headers["Content-Type"], r.headers["Content-Security-Policy"]
+    assert kind == "text/html; charset=utf-8" and page.startswith("<!doctype html>")
+    assert "default-src 'none'" in allowed and "connect-src 'self'" in allowed and "http" not in allowed
+    linked = re.findall(r"""(?:src|href|action)\s*=\s*["']([^"']*)|url\(([^)]*)|@import|fetch\(["'`]([^"'`]*)""", page)
+    assert [a or b or c for a, b, c in linked if not (a or b or c).startswith("data:")] == []
 
 
 def test_only_this_computer_can_reach_it_and_a_port_is_never_shared(server):
@@ -240,10 +273,26 @@ def test_hanging_up_drops_the_question(race, answers, server, monkeypatch):
     assert came_back == [None]
 
 
+def test_the_command_opens_the_page_and_ends_on_ctrl_c(race, monkeypatch, capsys):
+    opened = []
+    monkeypatch.setattr("f1sim.cli.app_commands.latest_snapshot", lambda *_: None)
+    monkeypatch.setattr("f1sim.app.races.prepare", lambda *_, **__: {race.page["race"]: race})
+    monkeypatch.setattr("webbrowser.open", opened.append)
+
+    def ctrl_c(_):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(Server, "serve_forever", ctrl_c)
+    assert main(["app", "--port", "0", "--workers", "1"]) == 0
+    assert len(opened) == 1 and opened[0].startswith("http://127.0.0.1:")
+    said = capsys.readouterr().out
+    assert f"Ready at {opened[0]}" in said and said.endswith("Stopped.\n")
+    assert main(["app", "--port", "0", "--workers", "1", "--no-browser"]) == 0 and len(opened) == 1
+
+
 @needs_data
 @pytest.mark.integration
 def test_a_real_race_gives_the_numbers_of_the_simulate_command(sim, tmp_path, monkeypatch, capsys):
-    from f1sim.cli.main import main
     from f1sim.data.snapshot import latest_snapshot
     from f1sim.estimation.models import ModelBuilder
     from f1sim.experiments import experiment

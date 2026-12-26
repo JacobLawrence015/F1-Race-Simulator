@@ -1186,3 +1186,39 @@ After version 1.0.0 you asked for a graphical interface in the browser: what-ifs
 - **After a change of data or code** the next start prepares the races again.
 
 **Next step:** step 2, the page.
+
+### Stage 9b: the what-if page (at checkpoint)
+
+On 2026-12-26 you said "yes, commit and build the page". This is step 2 of the plan (D-070).
+
+**Built:** the page, by the approved mock-up. `f1sim app` opens it in your browser; with `--no-browser` it only prints the address.
+- **The question** is a sentence with three lists. The grid is a picture: a click on a place moves the driver there.
+- **The answer** is one sentence with its give or take, four numbers and a chart of the finishing places. It sharpens from 200 to 1,000 races while you watch.
+- **A line at the bottom** says that everything is the model's forecast, the grey bars too.
+
+**Different from the mock-up:**
+- The give or take has two decimals. With one, a clear change of 0.15 ± 0.03 places read "about 0.1 places, give or take 0.1".
+- The chart's values as a table, for the keyboard and for screen readers.
+- When the driver you picked did not start a race, the page says so and shows the team's other car.
+- A note that the average finish counts only the races the driver finishes.
+
+**Checked in a browser** (the one in the Claude app, with the engine of Chrome and Edge):
+- **The numbers:** 40 questions in all 23 races. Every number, name and bar on the page equals the server's answer.
+- **The looks:** light and dark, windows from 375 to 1,000 pixels wide.
+- **The keyboard:** everything works without a mouse.
+- **Changing your mind:** of eight quick clicks only the last was answered.
+- **Stopping the app:** the page says so, and goes on after a restart without being reloaded.
+
+**Found and fixed on the way:**
+- In a narrow window the numbers under the chart ran together.
+- Going through the list of races lost the picked driver for good when they had missed one of them.
+- Git may rewrite line ends on Windows. That no longer counts as a change of code, which would prepare all races again.
+
+**Test evidence:** 437 passed, none skipped or failed.
+
+**Limitations:**
+- Firefox and Safari have not been tried.
+- That your own browser opens is tested with a stand-in only.
+- The three examples are the mock-up's. The README and the user guide do not mention the app yet. Both are part of step 3.
+
+**Next step:** step 3: examples from real grid drops, the user guide and the README, then version 1.1.0.

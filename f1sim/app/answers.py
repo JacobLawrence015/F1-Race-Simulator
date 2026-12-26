@@ -22,6 +22,7 @@ from f1sim.experiments.runner import RunSpec
 from f1sim.reporting.history import difference
 
 KEPT = 64         # questions whose simulated races stay in memory, about 0.35 MB each
+WORTH_SAYING = 0.095      # places or points: a clear but smaller change is not worth a sentence
 
 
 def _per_race(runs: Runs, car: int, team: list[int]) -> dict[str, np.ndarray]:
@@ -47,6 +48,21 @@ def _side(averages: np.ndarray) -> dict[str, Any]:
 
 def _known(x: float) -> float | None:
     return x if math.isfinite(x) else None
+
+
+def _words(name: str, team: str, change: dict[str, float | None], within: dict[str, float | None], n: int, full: int) -> tuple[str, str]:
+    """The answer in one sentence, and how far luck could move it."""
+    def clear(key: str) -> bool:
+        return None not in (change[key], within[key]) and abs(change[key]) > within[key] and abs(change[key]) >= WORTH_SAYING
+
+    finish, points = change["finish"], change["team_points"]
+    moves = clear("finish") and f"{name} would finish about {abs(finish):.1f} places further {'back' if finish > 0 else 'up'} on average"
+    scores = clear("team_points") and f"{team} would score about {abs(points):.1f} {'more' if points > 0 else 'fewer'} points"
+    sentence = (f"{moves}, and {scores}." if moves and scores else f"{moves}, with no clear change in {team} points." if moves else
+                f"{scores}, with no clear change in where {name} finishes." if scores else f"No clear difference from where {name} really started.")
+    places, points = (f"{within[key] or 0:.2f}" for key in ("finish", "team_points"))         # with one decimal, 0.15 give or take 0.03 looks unclear
+    races = f"{n:,} simulated races" if n == full else f"{n:,} of {full:,} simulated races"
+    return sentence, f"Give or take {places} places and {points} points, from luck across {races}."
 
 
 class Answers:
@@ -90,11 +106,13 @@ class Answers:
         before, after = _side(real), _side(np.maximum(moved, 0))                     # with few races a share can fall below 0
         x, y = _per_race(same, car, team), _per_race(runs, car, team)
         paired = {k: difference(x[k], y[k], True, self._confidence) for k in x}
-        return {
-            "race": race_id, "driver": driver, "place": place, "start": start, "n": n, "full": full, "before": before, "after": after,
-            "change": {k: None if None in (before[k], after[k]) else after[k] - before[k] for k in x},
-            "give_or_take": {k: _known(e.high - e.value) for k, e in paired.items()},
-        }
+        change = {k: None if None in (before[k], after[k]) else after[k] - before[k] for k in x}
+        within = {k: _known(e.high - e.value) for k, e in paired.items()}
+        who = race.page["starters"][start - 1]
+        sentence, margin = _words(who["name"], who["team_name"], change, within, n, full) if place != start else (
+            f"This is where {who['name']} really started. Pick another place to see what changes.", "")
+        return {"race": race_id, "driver": driver, "place": place, "start": start, "n": n, "full": full, "sentence": sentence,
+                "margin": margin, "before": before, "after": after, "change": change, "give_or_take": within}
 
     def _runs(self, race: Race, driver: str, place: int, n: int, stop: Callable[[], bool]) -> Runs | None:
         """The first `n` races from the moved start, going on from those already simulated."""
