@@ -1157,3 +1157,32 @@ You approved the optimiser-run format and said "commit and continue". 6b was com
 Every stage of the brief is done. On your word the version number went from 0.1.0 to 1.0.0, tagged `v1.0.0` and pushed to GitHub. Only the number changed: no model, setting or package.
 
 **Known weaknesses in this version:** too few passes (R-25), the disagreement about tyre wear (R-27) and favourites that may be underestimated (R-28).
+
+### Stage 9a: behind the what-if page (at checkpoint)
+
+After version 1.0.0 you asked for a graphical interface in the browser: what-ifs first, any team, clean and simple, and something others could later use. You approved a mock-up, then a plan in three steps (D-070). This is step 1. The page itself is step 2.
+
+**Built:** `f1sim app`. It prepares every completed race once, then answers "what if this driver had started there?" for any starter and any place. The answers are raw numbers for now.
+
+**Measured on your computer:**
+- **The first start:** 86 s to prepare all 23 races (6.6 MB). A later start takes 2.5 s.
+- **An answer:** the first after 0.5 s, from 200 races; the full one, from 1,000, after 2.5 s.
+- **Changing your mind:** after seven questions dropped within half a second, the eighth had its first answer in 0.7 s.
+
+**Checked:**
+- **The same numbers as `f1sim simulate`:** six answers in six races, with 1,000 races each. All 322 numbers are identical.
+- **Every driver of every race:** 500 of 500 pairs answered, with no problem found.
+
+**Found and fixed on the way:**
+- **Impossible first impressions:** from very few races, a win chance could come out above the podium chance, or points just below zero. The full answers were right.
+- **Workers left behind** when the app was ended from outside, about 43 MB each.
+- **Two programs on one port:** Python allows it on Windows without a word. Now the second one says that the port is taken.
+
+**Test evidence:** 427 passed, none skipped or failed.
+
+**Limitations:**
+- **There is no page yet.**
+- **Only the starting place can be changed.** Car speed, tyre wear, reliability and strategies are left for later versions.
+- **After a change of data or code** the next start prepares the races again.
+
+**Next step:** step 2, the page.

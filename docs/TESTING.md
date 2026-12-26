@@ -186,6 +186,14 @@ Results:
 
 Real-data tests read the local raw cache, are skipped with a printed reason where it is absent, and use only non-holdout rounds. The performance budget is 30 s, because run time on the laptop varies by up to about 2.5 times (LOG.md). The download tests use a fake transport and never touch the network (section 1). Markers: `integration`, `regression`, `performance`, `needs_pyarrow`, `windows`. Since P-002 (option C), tests run where the software lives, so section 2's split between the two places no longer applies.
 
+- Stage 9a: 427 passed, none skipped or failed, run as six parts side by side in 102 s.
+  - **`tests/test_app.py` (14 tests).**
+    - **Answers:** both sides equal ordinary runs, number by number. Asking in steps gives the same as asking at once. The real start needs no simulation. A first impression from ten races is never impossible: no win without a podium, nothing below zero. Bad questions are refused.
+    - **A real race:** Suzuka, prepared and read back from its file, gives the numbers of `f1sim simulate`.
+    - **Prepared races:** a file counts only while its key matches and it is complete. The key follows the data, the model, the seed and the number of races.
+    - **Workers:** a dropped question frees them. They end with the main process, even when that is ended from outside.
+    - **The server:** answers, error messages and refused host names; this computer only; a port is never shared; hanging up drops the question.
+  - **On the real records,** outside the suite: 322 numbers of six answers equal `f1sim simulate` with 1,000 races; all 500 driver-and-race pairs give a sensible answer; Ctrl+C stops the app cleanly when idle, during a question and during the preparation.
 - After Stage 8c, the holdout opened (D-069): 413 passed, none skipped or failed.
   - **`tests/test_holdout.py` (2 more tests).** Madrid is built without reading a row of Spa or of any other holdout race, and later races learn from the same races as before. Without the `opened` line the holdout is closed.
 - Stage 8c: 411 passed, none skipped or failed, run as six parts side by side in 92 s.

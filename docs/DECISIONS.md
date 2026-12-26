@@ -1101,6 +1101,23 @@ Three lists:
 - **A later season's holdout is closed** until its file carries an `opened` line.
 - **Checked:** for all six races, the parameters equal the final evaluation's (12 of 12 sets), and `simulate` at its seeds gives the same forecasts (2,313 of 2,313 probabilities).
 
+### D-070 The what-if page: a local program that answers with the ordinary engine
+- **Date:** 2026-12-23 · **Status:** plan approved by you; step 1 of 3 at its checkpoint · `f1sim/app/`, `cli/app_commands.py`
+- **Why.** You asked for a graphical interface in the browser: what-ifs first, any team, a clean look, simple, and something others could later use. SPEC section 4 foresaw it: "a desktop or web front end can be added later".
+- **What it answers:** "What if this driver had started there?", for every completed race and every starter. An answer puts the forecast from the real grid beside the forecast with that driver moved and the others in their order, which is `--grid CODE=PLACE` (D-068).
+- **`f1sim app`** runs on your computer and nowhere else.
+  - *Python's own web server,* so there is no new package. It listens on 127.0.0.1 only and has two addresses: the list of races, and one answer.
+  - *Not made for the internet.* Putting it online would need another server, and a look at the data terms first (R-16).
+- **The same numbers as the commands.** The page uses the inputs, the engine and the default model of `simulate`, with 1,000 races. `f1sim simulate --event ID --grid CODE=PLACE --seed 1` repeats any answer.
+- **One seed, always 1,** so the same question always has the same answer. The luck in it is then the same every time; the "give or take" says how much that can matter.
+- **Every race is prepared once** and kept in `data/cache/app` (git-ignored, 6.6 MB). It is prepared again when the snapshot, the model, its code or settings, or the numerical packages change. An interrupted preparation goes on where it stopped.
+- **Answers sharpen:** a first one from 200 races, then in steps up to 1,000. "Before" always comes from the full 1,000, so only the changed side moves (MATHS.md section 15).
+- **A question you leave is dropped.** The browser hangs up, and the workers are free within a fraction of a second.
+- **Not chosen:**
+  - *A web framework* (Flask, Streamlit): a new package for two addresses.
+  - *Working out every answer in advance:* about 10,500 questions, some 7 hours of simulation after every change.
+- **Checked:** six answers in six races against `simulate` with 1,000 races, all 322 numbers identical; one question for each of the 500 driver-and-race pairs; a clean stop with Ctrl+C, also in the middle of a question or of the preparation (`tests/test_app.py`).
+
 ---
 
 ## Assumptions in force

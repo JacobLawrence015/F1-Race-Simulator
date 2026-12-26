@@ -33,6 +33,10 @@ Version 1, 2026-11-10. The brief's Section 17 stays the base. This file records 
   - 8a (calibration review: the three v7 variants; `f1sim sensitivity`, D-063): done, 2026-12-23; you said "yes, switch to v7b, commit and continue" (D-064). **v7b is the current model.**
   - 8b (rounds 21 to 23 frozen, with your permission; the holdout evaluated once, with the final model, by the protocol of D-065): done, 2026-12-23; you said "yes, commit and start 8c" (commit `4e1fc85`). v7b beats the baselines on all six races.
   - 8c (performance, D-067; the starting grid, D-068; README and user guide): done, 2026-12-23; you said "yes, commit and open the six held-back races" (commit `b8d7d8f`). The races are open since (D-069). **Stage 8 is complete.**
+- Stage 9, the what-if page (D-070), is new work after the brief's stages. You approved its plan on 2026-12-23. It has three steps:
+  - 9a (behind the page: the prepared races, the answers and the local server, `f1sim app`): done and at its checkpoint, 2026-12-23.
+  - 9b (the page itself, by the approved mock-up): next.
+  - 9c (examples from real grid drops, user guide, README; version 1.1.0): after that.
 
 ## 1. Decisions needed from you
 
@@ -94,6 +98,7 @@ Testing and validation are not skipped or shortened anywhere.
 | 6 | Strategy | Reproducible optimisation; manual against optimised with paired intervals |
 | 7 | Reporting | Reports, graphs, exports, `inspect`, history |
 | 8 | Validation campaign | Holdout evaluation, calibration review, sensitivity analysis, user guide |
+| 9 | What-if page | `f1sim app` opens a page that answers "what if this driver had started there?" for every race and driver, with the numbers of `f1sim simulate` |
 
 ## 5. The rest of the 2026 season
 

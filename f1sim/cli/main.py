@@ -5,8 +5,8 @@ Implemented: `simulate` and `params show/diff` (the demo in Stage 1, real races 
 `data check-regulations` (Stage 2d); `validate backtest` (Stage 3); `strategy show/validate/create` and
 `compare` (Stage 6a); `optimise` (Stage 6b); `inspect`, `report` and `experiments` (Stage 7a:
 cli/report_commands.py); `plot` and `export` (Stage 7b: cli/export_commands.py); `sensitivity` (Stage 8a);
-`validate holdout` (Stage 8b); `grid show` and `--grid` (Stage 8c: cli/grid_commands.py). Errors exit with the code
-of their class (CONTRACTS.md section 8).
+`validate holdout` (Stage 8b); `grid show` and `--grid` (Stage 8c: cli/grid_commands.py); `app` (Stage 9:
+cli/app_commands.py). Errors exit with the code of their class (CONTRACTS.md section 8).
 """
 from __future__ import annotations
 
@@ -313,6 +313,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     from f1sim.cli.grid_commands import add_commands as add_grid_commands
     add_grid_commands(sub)
+    from f1sim.cli.app_commands import add_commands as add_app_commands
+    add_app_commands(sub)
     return parser
 
 

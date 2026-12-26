@@ -44,6 +44,7 @@ Design version 0 (Stage 0), with Stage 1 updates (2026-11-11). Stage 1 built the
  +--------------------------------------+        | G. VALIDATION (backtests) |
                                                  +---------------------------+
  H. CLI: a thin layer that calls the components above
+ I. WHAT-IF PAGE (Stage 9): the same functions behind a local web page
 ```
 
 ## 2. Components
@@ -58,6 +59,7 @@ Design version 0 (Stage 0), with Stage 1 updates (2026-11-11). Stage 1 built the
 | F | Reporting | Statistics, reports, graphs, exports, history | Stored experiments | Terminal text, files, images |
 | G | Validation | Backtests, metrics, baselines | Completed races, `DataView(as_of=race start)` | `MODEL_PERFORMANCE.md` entries |
 | H | CLI | Parse commands, call the above, print | Command line | Exit codes, output |
+| I | What-if page | Prepare every completed race, answer "what if this driver had started there?", serve it on this computer (D-070) | Snapshot, questions from the browser | Answers as JSON; the page |
 
 ## 3. The binding rules and how each is enforced
 
@@ -147,6 +149,12 @@ legacy/  the pre-existing scripts, if you approve P-003
 
 **Built in Stage 8c** (D-067, D-068): `cli/grid_commands.py`; the speed work, which changes no result; [`USER_GUIDE.md`](USER_GUIDE.md), whose commands `tests/test_docs.py` checks.
 
+**Built in Stage 9a** (D-070): the `app` package and `cli/app_commands.py`.
+- `app/pool.py`: worker processes that stay open between questions.
+- `app/races.py`: the prepared races and when they are out of date.
+- `app/answers.py`: one answer from two sets of simulated races.
+- `app/server.py`: the local web server.
+
 The layout above is the plan from Stage 0. Where names differ, the lists by stage say what was built. The FastF1 adapter was never needed.
 
 This follows the brief's suggested layout with three changes: `estimation/pit`, `estimation/incidents` and `estimation/overtaking` are added because those parameters are estimated from data like the rest; the engine gains `traffic` and `integrity`; FastF1 becomes `fastf1_optional` (proposal P-001).
@@ -216,6 +224,7 @@ Tables use nullable types; parameters use an explicit `Missing(reason)` marker. 
 | `f1sim experiments list / show / compare / reproduce` | History. **Implemented in Stage 7a** | 7 |
 | `f1sim validate holdout` | The final evaluation on the holdout races, once. **Implemented in Stage 8b** | 8 |
 | `f1sim sensitivity` | Which estimates change the team's points or a strategy's gain. **Implemented in Stage 8a** | 8 |
+| `f1sim app` | The what-if page. **Stage 9a: the answers behind it**; the page itself comes in 9b | 9 |
 | `f1sim validate backtest` | Backtests and baselines. **Implemented in Stage 3** (`f1sim/validation/`, `f1sim/estimation/`) | 3 |
 | `f1sim segments build / explain / map` | Circuit segmentation from telemetry; a team's segment-level gain and loss at an event. **Implemented in Stage 4b**; the graph in Stage 7b | 4, 7 |
 | `f1sim data telemetry` | Freeze OpenF1 car telemetry for chosen sessions. **Implemented in Stage 4a** | 4 |
